@@ -3,6 +3,18 @@
 Version numbers in code comments and test names (1.15 ... 1.26) are development builds
 from before the 1.0 restart.
 
+## Engines (seq4all, wave4all, sample4all)
+
+They live in their own repos next to daw4all (`../seq4all`, `../wave4all`, `../sample4all`).
+Change an engine there, then:
+
+```sh
+make sync    # copies them into third_party/, writes third_party/ENGINES
+make test
+```
+
+and commit. Never edit the copies in `third_party/` directly: the next sync overwrites them.
+
 This is the short map for anyone taking over the code. The goal is a small,
 predictable C11 engine + renderer for the R36 Ultra (RK3326, Cortex-A35,
 720x720) that also builds and runs on the desktop.

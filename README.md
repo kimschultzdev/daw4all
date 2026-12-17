@@ -31,6 +31,10 @@ The first numbered release. Highlights:
 - **In and out:** WAV export, stems, MIDI file export and import, recording
   from the mix or the audio input.
 
+**Engines inside:** seq4all 0.11 (GEN), wave4all 0.1 (WAVE) and sample4all 1.0
+(drum kits and instruments). Each is its own project; daw4all builds in a copy of each one
+(`third_party/`, versions in `third_party/ENGINES`, also in SETTINGS > SONG).
+
 Use **SELECT** for editing, **START** for the project and **FN** for the
 current channel. Hold any of them to see the bindings. Start with the
 [controller reference](port/daw4all/CONTROLS.md) and [R36 notes](docs/R36.md).

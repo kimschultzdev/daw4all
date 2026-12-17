@@ -29,7 +29,7 @@ static const uint8_t DMAP[3][NDV] = {
 typedef struct {
     volatile uint8_t state;          /* 0 free, 1 waiting: main loop 0->1, tick 1->0 */
     uint8_t st, d1, d2, ports, part;
-    uint8_t src;                     /* daw4all: the engine that made it (out_src) */
+    uint8_t src;                     /* host (daw4all): the engine that made it (out_src) */
     uint16_t inst;
     uint32_t at;
 } Ev;
@@ -37,7 +37,7 @@ static Ev ev[NEV];
 static uint16_t next_inst = 1;
 static int ev_hint;
 
-typedef struct { uint8_t ch, note, ports, part; uint16_t inst; uint8_t src; } Snd;   /* a note that is sounding (daw4all: + the engine that played it) */
+typedef struct { uint8_t ch, note, ports, part; uint16_t inst; uint8_t src; } Snd;   /* a note that is sounding (+ the engine that played it) */
 #define NSND 128
 static Snd snd[NSND];
 static int nsnd;
@@ -64,9 +64,9 @@ static int pool_free(void)
     return n;
 }
 
-/* daw4all: who the event being sent belongs to (read by daw4all's pf_midi) */
+/* host (daw4all): who the event being sent belongs to (read by daw4all's pf_midi) */
 int s4a_fire_part = -1, s4a_fire_src = -1;
-/* daw4all: a note-off for a sounding note goes to the engine and part that started it (two engines can
+/* host (daw4all): a note-off for a sounding note goes to the engine and part that started it (two engines can
  * play the same note on the same channel; the off used to follow whoever fired last and the note hung) */
 static void snd_off(const Snd *n)
 {
@@ -226,7 +226,7 @@ void clock_stop(void)
 }
 void clock_toggle(void) { if (T.running) clock_stop(); else clock_start(); }
 
-/* daw4all: the host's playhead drives the pulses (sample-accurate, Link and loop aware) */
+/* host (daw4all): the host's playhead drives the pulses (sample-accurate, Link and loop aware) */
 void clock_follow_start(uint32_t p) { if (T.running) { T.running = 0; app_transport(0); } start_at(p); }
 void clock_follow(uint32_t p) { T.pulse = p; clock_service(); dispatch(p); }
 

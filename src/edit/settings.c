@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
 /* Part of edit.c (included there, in order: not compiled on its own). */
 /* ---- settings ------------------------------------------------------------------------- */
-enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, NSONG };
+enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, NSONG };
 enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
 enum { TH_THEME, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -117,6 +117,7 @@ const char *settings_row(int i, int *hdr) {
     }
     case SR_TOUR: snprintf(b, sizeof b, "WALKTHROUGH  %s", g_tour >= 0 ? "< ON: step %d of 7 >" : "(A starts it)"); if (g_tour >= 0) { char tmp[64]; snprintf(tmp, sizeof tmp, b, g_tour + 1); snprintf(b, sizeof b, "%s", tmp); } break;
     case SR_ABOUT: snprintf(b, sizeof b, "daw4all %s  -  %s", D4A_VERSION, D4A_CREDIT); *hdr = 1; break;
+    case SR_ENGINES: snprintf(b, sizeof b, "ENGINES  %s", D4A_ENGINES); *hdr = 1; break;
     }
     return b;
 }

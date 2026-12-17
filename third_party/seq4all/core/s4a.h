@@ -10,7 +10,7 @@
 #include "s4a_platform.h"
 
 #define S4A_NAME "seq4all"
-#define S4A_VERSION "0.1"
+#define S4A_VERSION "0.11"
 #define S4A_CREDIT "Kim Schultz"
 #define S4A_CREDIT2 "@kimschultz.jpg"
 #define S4A_CREDIT3 "kimschultz.com.br"

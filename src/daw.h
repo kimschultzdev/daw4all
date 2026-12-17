@@ -16,6 +16,9 @@
 
 #define D4A_NAME    "daw4all"
 #define D4A_VERSION "1.0"
+#ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
+#define D4A_ENGINES "?"
+#endif
 #define D4A_CREDIT  "Kim Schultz \xC2\xB7 @kimschultz.jpg \xC2\xB7 kimschultz.com.br"
 
 void d4a_log(const char *fmt, ...);
