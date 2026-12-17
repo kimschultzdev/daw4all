@@ -63,7 +63,7 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
 | `src/ui.c` + `src/ui/*.c` | `base` (themes, primitives, fonts, layout), `bars` (top bar, hints, HUDs), one file per tab, `overlays`, `frame` (ui_draw) |
 | `src/input.c` | physical buttons -> actions, four mapping layers, repeat |
 | `src/fn.c` | Linux FN discovery and key-state polling, with portable stubs |
-| `src/sample4all/` | Independent C11 sample bank, pad mapping and voice playback. See its [host contract](../src/sample4all/README.md). |
+| `third_party/sample4all/` | Independent C11 sample bank, pad mapping and voice playback. See its [host contract](../third_party/sample4all/README.daw4all.md). |
 | `src/midi.c` | raw ALSA MIDI in/out (reader and writer threads, timestamped), USB/WiFi switches, MIDI learn/save |
 | `src/midiclock.c` | MIDI clock in: tempo / phase fit over the pulses, start / stop / SPP, seqlock snapshot |
 | `src/midifile.c` | standard MIDI file export (type 1) and import (type 0 / 1) |

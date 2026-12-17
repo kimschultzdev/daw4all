@@ -22,7 +22,7 @@
  * block (~1.5 ms). The audio thread never waits. */
 #pragma once
 #include <stdint.h>
-#include "sample4all/sample4all.h"
+#include "../third_party/sample4all/sample4all.h"
 
 #define TPB          96          /* ticks per beat */
 #define FILE1_TPB    24          /* ticks per beat in "daw4all 1.1" files (1.1 - 1.19) */

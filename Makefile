@@ -16,8 +16,8 @@
 
 VERSION = 1.0
 BIN     = daw4all
-SRC = src/main.c src/fn.c src/sample4all/sample4all.c src/ui.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = src/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h $(wildcard src/edit/*.c src/ui/*.c)
+SRC = src/main.c src/fn.c third_party/sample4all/sample4all.c src/ui.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
+HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h $(wildcard src/edit/*.c src/ui/*.c)
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_DIR  = third_party/seq4all
@@ -70,7 +70,7 @@ endif
 LINK_INC = -DD4A_LINK=1 -Ithird_party/link/include -Ithird_party/asio/include $(LINK_PLATFORM)
 LINK_INC_ARM = -DD4A_LINK=1 -Ithird_party/link/include -Ithird_party/asio/include -DLINK_PLATFORM_LINUX=1
 
-HOST_OBJ = $(SRC:src/%.c=build/host/%.o)
+HOST_OBJ = $(patsubst third_party/sample4all/%.c,build/host/sa/%.o,$(SRC:src/%.c=build/host/%.o))
 S4A_HOST = $(patsubst %.c,build/host/s4a/%.o,$(notdir $(S4A_SRC)))
 RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
@@ -80,6 +80,9 @@ vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(HOST_FLAGS) -c $< -o $@
+build/host/sa/%.o: third_party/sample4all/%.c $(HDR)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(HOST_FLAGS) -c $< -o $@
 build/link.host.o: src/link.cpp $(HDR)
@@ -113,7 +116,7 @@ build/$(BIN).host: $(HOST_OBJ) $(EXTRA_HOST) build/link.host.o
 # Smoke test 2: the demo through every tab, a WAV render, and a song save + reload.
 test: build/$(BIN).host
 	mkdir -p build/test
-	$(CC) $(CFLAGS) -Isrc/sample4all test/sample4all.c src/sample4all/sample4all.c -lm -o build/test/sample4all
+	$(CC) $(CFLAGS) -Ithird_party/sample4all test/sample4all.c third_party/sample4all/sample4all.c -lm -o build/test/sample4all
 	./build/test/sample4all
 	$(CC) $(CFLAGS) test/midiclock.c src/midiclock.c -lm -o build/test/midiclock
 	./build/test/midiclock
