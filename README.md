@@ -200,3 +200,15 @@ quick health checks.
 - Sample decoding: dr_wav / dr_mp3 / dr_flac (public domain / MIT).
 
 Licence: **GPL-3.0-or-later**. Bug reports: Instagram @kimschultz.jpg.
+
+## The 4all family
+
+| Project | What it is |
+|--|--|
+| [decks4all](https://github.com/kimschultzdev/decks4all) | DJ app |
+| [daw4all](https://github.com/kimschultzdev/daw4all) | DAW, with the three engines below built in |
+| [seq4all](https://github.com/kimschultzdev/seq4all) | MIDI sequencer engine and app (GEN in daw4all) |
+| [wave4all](https://github.com/kimschultzdev/wave4all) | wavetable synth engine and app (WAVE in daw4all) |
+| [sample4all](https://github.com/kimschultzdev/sample4all) | sampler engine (drum kits and instruments in daw4all) |
+
+Contributions: [CONTRIBUTING.md](CONTRIBUTING.md) · third-party code: [THIRD_PARTY.md](THIRD_PARTY.md)
