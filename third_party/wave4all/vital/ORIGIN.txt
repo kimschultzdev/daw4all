@@ -1,0 +1,3 @@
+Vital source: https://github.com/mtytel/vital commit 636ca0ef517a4db087a6a08a6a8a5e704e21f836 (Apr 20 2022), GPL-3.0-or-later, Copyright Matt Tytel.
+src/ = Vital's sound engine (src/synthesis + parts of src/common), unchanged except where marked 'wave4all:'.
+reference/ = Vital files kept only to read while porting (preset loading, tuning, MIDI); not compiled.

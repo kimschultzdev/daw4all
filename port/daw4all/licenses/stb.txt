@@ -1,0 +1,1 @@
+stb_truetype and stb_image_write: public domain / MIT, see the header of each file.

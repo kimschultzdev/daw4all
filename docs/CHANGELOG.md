@@ -1,0 +1,284 @@
+# Changelog
+
+## 1.0 · first numbered release
+
+daw4all restarts its version numbers here. 1.0 is the code that was
+developed as 1.1 to 1.26; the entries below are that development history,
+kept for reference (their numbers are the old ones).
+
+# Development history (before 1.0)
+
+## 1.26 · GEN PRINT prints what you heard
+
+- With song swing on, printed off-beat notes were swung a second time on
+  playback. PRINT now stores them so the clip sounds where GEN played them.
+- A note held over the loop end printed 1 tick long; lengths are now measured
+  in elapsed time.
+- Notes still sounding when you press PRINT (pads, long chords) are included.
+- A note GEN had just started when you pressed PRINT was lost; PRINT now reads
+  up to the latest note.
+- New test: `test/genprint.py` compares the printed clip's playback with the
+  pass GEN played, note by note.
+
+## 1.25 · fixes, better sounds, editing tools
+
+Fixes
+- GEN: notes no longer hang. A note-off now goes to the engine and part that
+  started the note, and held LITE notes are released when a channel changes
+  engine, is deleted, or the transport stops (1.24 left 4 notes held after
+  switching engines in the test).
+- GEN PRINT keeps only the last pass of the loop (1.24 printed every pass on top
+  of each other: 75 notes instead of 33 in the test).
+
+Sound
+- LITE: 48 new presets, original sounds built on common wavetable-synth
+  techniques (supersaw, Reese, sine pluck, wobble, shimmer ...), level-matched
+  within 1 dB. 5 new voice controls: OSC 2 PITCH, FILTER DECAY, VEL > FILTER,
+  SUB, WIDTH (stereo unison). Songs keep their sound: the new controls load as 0.
+- sample4all: 7 new kits (808 BOOM, 909 PUNCH, LO-FI TAPE, TECHNO STEEL,
+  TRAP CRISP, ACOUSTIC ROOM, HAND PERC). Every pad of a kit can have its own
+  knobs, envelope and pan (A on a knob row: ALL PADS / THIS PAD).
+- New channels start at -4 dB.
+- MIX: EQ MID (±12 dB at 1 kHz) and DUCK (sidechain from a source channel) on
+  every channel strip.
+- Metronome: 5 sounds and a volume (SETTINGS > RECORD).
+
+Editing
+- Split at the playhead: hold A + L3 in ARRANGE.
+- Song markers: hold A + R3 in ARRANGE; START + LEFT / RIGHT jump between them.
+- Duplicate a bar range: Y in LOOP EDIT (SELECT + R2).
+- Quantise / humanise existing clips: SELECT + L2, tapped again for the next
+  setting.
+- ROLL: hold A + L2 / R2 scales velocities, hold A + L3 makes the clip legato.
+- CUT: X chops an audio clip at its hits onto a new sample4all channel.
+- Undo history in the hold-SELECT sheet.
+- Both sticks edit four controls at once in SYNTH (a knob row or the ADSR),
+  MIX and GEN, shown with L/R arrows.
+
+Screen
+- Holding SELECT or START shows the buttons only in the pop-up sheet; the
+  bottom bar shows status instead (undo / redo, selected clip, clipboard,
+  record quantise; tempo, swing, loop, click, record mode, MIDI clock, Link).
+- Light themes: DAW LIGHT, PAPER, DAYLIGHT.
+
+- The song file adds `mark`, `duck` and `sapad` lines and 7 values on `tp`;
+  older versions ignore them.
+- New tests: gen, split, pads, metronome, markers, duprange, quantise,
+  rolltools, duck, chop.
+
+## 1.24 · stems, MIDI files, MIDI clock out and in
+
+- SETTINGS > SONG > EXPORT STEMS: one pass from bar 1 to the song end writes
+  `renders/<song>-<time> STEMS/` with one 32-bit float WAV per channel (post
+  fader and pan, before the master), `FX A DELAY.wav`, `FX B REVERB.wav` and
+  a 16-bit `MIX.wav`. Silent stems are left out. The stems add up to the mix
+  before the master bus (compressor, limiter, soft clip).
+- EXPORT MIDI FILE: type 1, 96 PPQ, tempo, 4/4 and key; one track per
+  channel with swing applied. Kits go on channel 10. GEN and WAVE-only
+  channels need PRINT first (the toast says which).
+- IMPORT MIDI FILE: a browser over `midi/`, `renders/` and `roms/music/`.
+  Type 0 or 1, any PPQ. Each track + channel becomes a new channel (channel
+  10 a sample4all kit), cut into clips at bar lines (up to 16 bars and 192
+  notes each), placed at the ARRANGE cursor bar. An empty song takes the
+  file's tempo. One undo step.
+- SETTINGS > MIDI / LINK > MIDI CLOCK < OFF / SEND / FOLLOW >, saved in
+  settings.conf. SEND: 24 pulses per beat with start, continue, stop and
+  song position pointer (also after a locate and at the loop end),
+  timed to the sample against the audio output. FOLLOW: tempo, start / stop /
+  continue and song position come from a master; the playhead locks to the
+  master's phase (measured within ±1 ms on a ±3 ms jittery clock in the tests).
+- MIDI OUT is timestamped: messages leave when their audio is heard, not
+  when a block is rendered. MIDI IN runs on its own thread and timestamps
+  bytes as they arrive.
+- Fix: clip notes on MIDI OUT channels now send note-offs, and keep their
+  timing inside the audio block (before 1.24 they started up to a block
+  early and some hung).
+- New tests: `test/midiclock.c`, `test/stems.py`, `test/midifile.py`,
+  `test/midiclock.py`.
+
+## 1.23 · per-tab source files, AUDIO BUFFER setting
+
+- edit.c and ui.c are split into src/edit/ (16 parts) and src/ui/ (11
+  parts), one per tab or job. edit.c and ui.c include them in order, so they
+  remain one translation unit each: the compiled edit.o and ui.o are
+  byte-identical to 1.22's.
+- SETTINGS > SONG > AUDIO BUFFER: AUTO (the launcher's 512, or 1024 on
+  AURKNIX PipeWire), 256, 512 or 1024 frames, from the next start. The row
+  shows the block in use, its length in ms, and "late": callbacks that used
+  more than 90 % of their time (dropout risk). See docs/R36.md, check 5.
+- settings.conf gains `audioblock`; it wins over D4A_BLOCK when set.
+- Fix: autosave now notices edits made only on the GEN tab (its patterns
+  live outside the song; their saved form is hashed too). GEN playing on
+  its own does not trigger saves.
+
+## 1.22 · walkthrough, recording strip, MIX arming, fixed button map
+
+- First-run walkthrough: a card that moves on as you do each step (make or
+  pick a clip, place four notes, play / stop, FN + A to arm, START + A for
+  REC, record a take). It shows once on a new install (no settings.conf)
+  and closes itself 10 s after the last step. SETTINGS > SONG >
+  WALKTHROUGH starts or stops it.
+- While REC is on, a strip above the button hints says what will be
+  recorded: notes (+ sticks) into which channels, OVERDUB / REPLACE,
+  quantise and count-in, or THE MIX / AUDIO INPUT into a new audio clip.
+  Turning REC on shows the same line. (Not drawn in MIX, where the red R
+  buttons show it.)
+- MIX: plain A on a knob or fader no longer arms the channel; arm with the
+  strip's R button or FN + A anywhere. The hints show what A does on each
+  row.
+- The default button map is fixed for 1.x. `make test` compares it with
+  `test/mapping-1.x.conf`. CONTROLS.md now starts recording with the
+  three-step flow.
+
+## 1.21 · linked clips, channel and master automation lanes
+
+- Linked clips. Hold A + Y on a MIDI clip in ARRANGE: a linked copy right
+  after it (again on any copy: one more in the same group). Notes and clip
+  automation are shared: change any copy in ROLL, by recording or with
+  REPLACE, and every copy changes. Copies keep their own length and place.
+  Linked clips show "L1", "L2"... and a solid foot. Hold A + B unlinks the
+  clip under the cursor (it keeps its notes). Plain duplicate (Y) and paste
+  make independent copies as before.
+- Automation lanes on the channel. Hold A + X in ARRANGE opens AUTOMATION
+  for the channel under the cursor: left / right moves a beat, A sets a
+  point, hold A + up / down changes its value, hold A + left / right moves
+  it by a 1/16, B deletes it, X picks the parameter (any channel setting,
+  including volume, pan, sends and EQ), SELECT + B clears the lane, Y closes.
+  Up from the first channel is the MASTER lane: volume, FX A return or FX B
+  return. A lane draws a line from point to point over the whole song and
+  plays while the transport runs; inside a clip, the clip's own lanes win
+  for their parameter. Up to 128 points per lane.
+- Stick automation recorded where the armed channel has no clip goes into
+  its lane (each pass replaces what it passes over). Steady holds and
+  straight moves are stored as a few points; jumps keep their exact tick.
+- Saved as `env`, `menv` and `link` lines. Older versions ignore them: the
+  lanes are skipped and linked copies load as ordinary copies.
+- `make test` runs `test/automation.py`: linked copy / edit / unlink by
+  button, a MASTER fade drawn by button and measured in the audio, and stick
+  recording into a channel lane.
+
+## 1.20 · 96 ticks per beat, unquantised recording, old-song tests
+
+- Song time is 96 ticks per beat (was 24): about 5 ms per tick at 120 BPM.
+  Swing, launch quantise, GEN channels and the grid work as before.
+- RECORD QUANTISE in SETTINGS > RECORD: 1/16 (as before), 1/32 or OFF
+  (as played). Shortest recorded note: a 1/32. Two notes of the same pitch
+  inside one 1/16 are both kept when unquantised. QUANTIZE in the piano
+  roll still moves notes onto the 1/16 grid afterwards, and cells select
+  off-grid notes that start inside them.
+- Recorded notes are timed from when the button, key or touch event
+  arrived and from the beat you were hearing then (the audio block's start
+  plus the clock time since, minus one device block of output latency),
+  instead of the playhead as of the last audio block and screen frame.
+- Song files are "daw4all 1.2". Files from 1.1 - 1.19 ("daw4all 1.1",
+  24 ticks per beat) are scaled on load and render bit-identical to 1.19.
+  Earlier versions refuse 1.2 files rather than playing them 4x slower.
+- `make test` runs `test/oldsongs.py`: songs saved by 1.1, 1.9, 1.15, 1.18
+  and 1.19 (test/songs/) must load, keep every record with its timing,
+  play, and save the same twice.
+
+## 1.19 · swing, count-in, overdub / replace loop recording
+
+- SWING in SETTINGS > SONG, 50 % (straight) to 75 % in 1 % steps (66-67 %
+  is a triplet feel). CHANNEL SWING on the same page sets the current
+  channel to follow the song or to its own amount (A goes back to SONG).
+  Notes stay on the grid in the song; playback warps time inside each 1/8,
+  so the off-beat 1/16 is late and nothing crosses a 1/8 line. Swing is
+  applied to MIDI clips and launched clips. GEN channels and audio clips
+  are not swung.
+- Recording un-swings what you play: a note played on a swung off-beat is
+  saved on its straight 1/16.
+- COUNT-IN in SETTINGS > RECORD: OFF, 1 BAR or 2 BARS. With REC armed, PLAY
+  clicks the count-in on the beat (even with the metronome off) and a toast
+  counts the beats down; then the song starts where the playhead was. Notes
+  played during the count-in are not recorded; the MIX / INPUT recorder
+  starts after it. Ableton Link starts at once, without a count-in.
+- LOOP RECORDING in SETTINGS > RECORD: OVERDUB (as before: add notes) or
+  REPLACE. In REPLACE, old notes on armed channels are erased just ahead of
+  the playhead while REC runs, so each pass of the loop replaces the one
+  before and stopping keeps what is past the playhead. Undo restores them.
+- Swing is saved in the song (`swing`, `chswing` lines; old versions ignore
+  them). Count-in and loop recording are device settings (settings.conf).
+- `make test` runs `test/timing.py`: swing offsets, count-in timing and
+  OVERDUB / REPLACE takes from rendered audio and saved songs. A song with
+  swing off renders bit-identical to 1.18.
+
+## 1.18 · wavetables per octave, new reverb, mono legato fix
+
+- Every wavetable is built at seven harmonic limits, one per octave. Each
+  voice plays the richest one that stays below Nyquist (detune and vibrato
+  included). Notes around 350-700 Hz no longer alias (about 24 dB less
+  alias energy on a bright saw at C5) and notes above 700 Hz keep their top
+  end instead of stopping at 8 harmonics. Notes below about 345 Hz are
+  bit-identical to 1.17.
+- FX B is a new 8-line feedback delay network with input diffusion. SIZE and
+  DAMP keep their decay times and level, so saved songs keep their balance,
+  but the tail is denser from the first 30 ms and less metallic.
+- Fix: BASS and LEAD (mono) ignored the pitch of a note that overlapped a
+  held one: legato lines, held pads and overlapping GEN notes stayed on the
+  first note. The voice now glides to the new note (15 ms).
+- Cost: about 5% of the host demo benchmark. Check `bench.sh` on the R36.
+
+## 1.17 · safer sessions, cleaner sound
+
+- Autosave a few seconds after editing pauses, at least once a minute while
+  you keep editing, and on exit. Never while a button is held or a take is
+  recording. Saves are flushed to the card before they replace the old file.
+- Undo and redo keep 64 steps each (was 12).
+- Stolen voices fade out over about 10 ms instead of cutting off, so dense
+  kits and long pads no longer click when all 20 voices are busy.
+- Automation draws a line from each point to the next instead of jumping
+  every 1/16. Continuous controls (cutoff, levels, pan, sends, EQ, drive,
+  sample4all tone and gain) glide over 5 ms, so sticks, faders and the
+  matrix no longer zipper. Selectors and envelopes still change at once.
+  Songs with automation lanes will sound smoother than in 1.16.
+
+## 1.16 · controller layout and sample4all
+
+- Hold FN for channel shortcuts. SELECT edits and START controls the project.
+  START + X opens Settings, START + R2 toggles loop and START + R3 silences voices.
+  Preserve user maps and leave FN + directions free for ArkOS4Clone.
+- Add sample4all to SYNTH with three 16-pad kits, four pitched sounds, file
+  replacements, a folded drum roll, two live pad banks and DRUMMER support.
+- Handle taps separately from value edits. Keep note releases on the original
+  channel and make both returns and MASTER reachable from MIX.
+- Fix LITE oscillator DC offset. Existing LITE songs may sound different.
+  Correct legacy sampler reverse and sample selection. Refresh parameters
+  before new notes and clear queued transport commands before offline export.
+- Limit decoding to three minutes, reuse clip lookups and shorten the time
+  spent holding the song lock. Add a handheld drum benchmark, standalone DSP
+  checks and controller-driven recording, recall and export tests.
+
+## 1.15 -- GEN channels, WAVE engine, loop warp (December 2026)
+
+- **GEN tab**: seq4all's engines (STEPS, BUBBLES, MOODS, TUNES, SONG, DICE, DRUMMER) play
+  daw4all channels live. They run on the audio thread, pulse by pulse (96 per beat), on the
+  song's grid: sample-accurate, and loop / locate / Ableton Link apply to them. A channel can
+  take every part of an engine or only one (LEAD, BASS, CHORDS ...). Knobs, pages and the eight
+  tricks are on the tab; the song's key is the engines' key; their patterns save with the song.
+- **PRINT** (Y on GEN): what a GEN channel played in the loop / the last 4 bars becomes a
+  normal MIDI clip at the same place, ready for ROLL.
+- **WAVE engine** (SETTINGS > SONG > SYNTH ENGINE): wave4all's sound engine (Vital's synthesis)
+  as a channel instrument with wave4all's 51 sounds. **LITE stays the default**; WAVE is for
+  stronger devices, limited to WAVE CHANNELS instances (default 3). Stereo channel path.
+- **WARP**: an audio loop (up to 64 s) that reads as 1/2/4/8/16 bars near the song tempo is
+  fitted to the song tempo with key lock when it lands in ARRANGE.
+- Better audio editing: key lock / stretch now use **Signalsmith Stretch** (MIT) in one pass,
+  and pitching / sample-rate conversion use **audio-resampler** (BSD-3, sinc) instead of
+  linear steps. Both run once when a clip changes, never while playing. WSOLA stays as fallback.
+- Bench (`daw4all bench.sh`) also measures WAVE on 1-3 channels and a GEN channel.
+- Version 1.15. PortMaster: aarch64, glibc 2.29.
+
+## 1.14 -- roll/cut sticks and mixer arm (December 2026)
+
+- **ROLL (piano roll)**: left stick moves the cursor fast (X = step, Y = pitch);
+  right stick changes the note under the cursor (X = length, Y = velocity). Creating a
+  note now repeats the last note's length.
+- **CUT (audio)**: left stick is the fast/coarse edit of the selected box, right stick is
+  the precise edit. Field selection stays on the d-pad.
+- **MIX**: A anywhere on a channel strip now arms/disarms that channel (not just the R
+  row), so disarming is one press. Removed the `ARMED/AUTO` text that overlapped the top
+  knob.
+- Version 1.14. PortMaster: aarch64, glibc 2.29.
+
+## 1.13 -- popup z-order + mixer sticks (December 2026)

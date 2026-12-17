@@ -1,0 +1,62 @@
+#!/bin/bash
+# PORTMASTER: daw4all.zip, daw4all.sh
+# daw4all -- a DAW for handhelds. Kim Schultz · @kimschultz.jpg · kimschultz.com.br
+XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+if [ -d "/opt/system/Tools/PortMaster/" ]; then controlfolder="/opt/system/Tools/PortMaster"
+elif [ -d "/opt/tools/PortMaster/" ]; then controlfolder="/opt/tools/PortMaster"
+elif [ -d "$XDG_DATA_HOME/PortMaster/" ]; then controlfolder="$XDG_DATA_HOME/PortMaster"
+else controlfolder="/roms/ports/PortMaster"; fi
+source "$controlfolder/control.txt"
+[ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
+get_controls
+
+GAMEDIR="/$directory/ports/daw4all"
+BINARY="daw4all.${DEVICE_ARCH}"
+cd "$GAMEDIR"
+> "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
+echo "== daw4all launcher == $(date)"
+echo "CFW=${CFW_NAME} ${CFW_VERSION} device=${DEVICE_NAME} panel=${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}"
+echo "cpu governor: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null)"
+
+# Pad: read natively by PHYSICAL position from the firmware's map (ROCKNIX);
+# elsewhere the app opens it as an SDL game controller.
+for p in SOUTH EAST NORTH WEST SELECT START DPAD_UP:UP DPAD_DOWN:DOWN DPAD_LEFT:LEFT DPAD_RIGHT:RIGHT TL:L1 TR:R1 TL2:L2 TR2:R2 THUMBL:L3 THUMBR:R3; do
+  src="${p%%:*}"; dst="${p#*:}"
+  v="$(eval echo "\${DEVICE_BTN_${src}:-}")"
+  [ -n "$v" ] && export "D4A_BTN_${dst}=$v"
+done
+[ -f "$GAMEDIR/pad.conf" ] && { set -a; . "$GAMEDIR/pad.conf"; set +a; }
+
+export D4A_HANDHELD=1
+export D4A_DATA="$GAMEDIR/data"
+# audio block: AURKNIX's PipeWire runs at 1024 frames (smaller blocks crackle there)
+if [ -f /storage/.config/pipewire/pipewire.conf.d/50-decks4all-audio.conf ]; then
+  export D4A_BLOCK=${D4A_BLOCK:-1024}
+else
+  export D4A_BLOCK=${D4A_BLOCK:-512}
+fi
+# USB MIDI / WiFi MIDI switches in Settings > MIDI (the r36midi scripts, if installed)
+[ -d "/$directory/ports/r36midi" ] && export D4A_R36MIDI="/$directory/ports/r36midi"
+mkdir -p "$D4A_DATA"
+# where the browser looks for audio: put your one-shots / loops in ports/daw4all/samples,
+# and the MUSIC root shows the same music folder decks4all uses (roms/music)
+export D4A_SAMPLES="$GAMEDIR/samples"
+export D4A_WAVE="$GAMEDIR/wave"            # WAVE engine presets (wave4all sounds)
+export D4A_MUSIC="/$directory/music"
+mkdir -p "$D4A_SAMPLES"
+export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
+
+$ESUDO chmod +x "$GAMEDIR/$BINARY"
+# gptokeyb only as the Select+Start kill switch; every key is unassigned.
+$GPTOKEYB2 "$BINARY" -c "$GAMEDIR/daw4all.gptk" > /dev/null 2>&1 &
+pm_platform_helper "$GAMEDIR/$BINARY"
+
+./"$BINARY" &
+APP=$!
+( while kill -0 $APP 2>/dev/null; do sleep 15
+    r=$(awk '/^VmRSS/{print $2}' /proc/$APP/status 2>/dev/null); a=$(awk '/^MemAvailable/{print $2}' /proc/meminfo)
+    [ -n "$r" ] && echo "[mem] daw4all RSS $((r/1024)) MB, MemAvailable $((a/1024)) MB"; done ) &
+wait $APP
+echo "[launcher] exit $?"
+sync
+pm_finish

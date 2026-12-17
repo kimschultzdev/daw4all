@@ -1,0 +1,144 @@
+/* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
+ * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
+/* Part of ui.c (included there, in order: not compiled on its own). */
+/* ---- overlays: browser + settings ------------------------------------------------------- */
+static void draw_list_overlay(const char *title, int n, const char *(*row)(int, int *), const char *const *names, const char *foot) {
+    int u = g_lay.u, W = g_lay.W;
+    SDL_Rect b = g_lay.body;
+    int x = u, y = b.y + u / 2, w = W - 2 * u, h = b.h - u;
+    fill(0, b.y, W, b.h, alpha(BG, 200));
+    rbox(x, y, w, h, u / 3, PANEL);
+    frame(x, y, w, h, 1, LINE2);
+    text_fit(F_BOLD, S_MD, x + u / 2, y + u / 3, w - u, ACCENT, title);
+    int rh = text_h(S_MD) + u / 2, ly = y + u * 3 / 2, rows = (h - u * 3) / rh;
+    if (g_ui.ov_sel < g_ui.ov_scroll) g_ui.ov_scroll = g_ui.ov_sel;
+    if (g_ui.ov_sel >= g_ui.ov_scroll + rows) g_ui.ov_scroll = g_ui.ov_sel - rows + 1;
+    for (int i = g_ui.ov_scroll; i < n && i < g_ui.ov_scroll + rows; i++) {
+        int yy = ly + (i - g_ui.ov_scroll) * rh, hdr = 0;
+        const char *s = row ? row(i, &hdr) : names[i];
+        if (i == g_ui.ov_sel) rbox(x + u / 4, yy, w - u / 2, rh - 2, u / 5, PANEL2);
+        if (i == g_ui.ov_sel) fill(x + u / 4, yy, 3, rh - 2, ACCENT);
+        text_fit(hdr ? F_SEMI : F_BOLD, S_MD, x + u, vcen(S_MD, yy, rh - 2), w - u * 2, hdr ? DIM : i == g_ui.ov_sel ? TEXT : mixc(TEXT, DIM, 0.3f), s);
+    }
+    if (!n) text(F_SEMI, S_MD, x + u, ly, DIM, "(empty)");
+    if (foot) text_fit(F_SEMI, S_SM, x + u / 2, y + h - text_h(S_SM) - u / 4, w - u, FAINT, foot);
+}
+
+/* ---- settings: category tabs + rows --------------------------------------------------- */
+static const char *SET_TAB[SET_COUNT] = { "SONG", "RECORD", "THEME", "PADS", "MIDI / LINK" };
+static const char *SET_SUB[SET_COUNT] = { "save / load / tempo / key", "what gets recorded + record source",
+                                          "colours and contrast", "gamepad layers and mappings",
+                                          "USB / WiFi MIDI and Ableton Link" };
+static void draw_settings(void) {
+    int u = g_lay.u, W = g_lay.W;
+    SDL_Rect b = g_lay.body;
+    int x = u, y = b.y + u / 2, w = W - 2 * u, h = b.h - u;
+    fill(0, b.y, W, b.h, alpha(BG, 200));
+    rbox(x, y, w, h, u / 3, PANEL);
+    frame(x, y, w, h, 1, LINE2);
+    text_fit(F_BOLD, S_MD, x + u / 2, y + u / 3, w - u * 2, ACCENT, "SETTINGS");
+    if (g_ui.set_page >= 0 && g_ui.set_page < SET_COUNT)
+        text_r(F_SEMI, S_SM, x + w - u / 2, y + u / 2, DIM, SET_SUB[g_ui.set_page]);
+    int ty = y + u * 3 / 2, th = u * 3 / 2;
+    int tw = (w - u) / SET_COUNT;
+    for (int i = 0; i < SET_COUNT; i++) {
+        int tx = x + u / 2 + i * tw;
+        int on = i == g_ui.set_page;
+        rbox(tx, ty, tw - 2, th, u / 5, on ? PANEL2 : PANEL);
+        if (on) fill(tx, ty + th - 3, tw - 2, 3, ACCENT);
+        text_c(F_BOLD, S_SM, tx + (tw - 2) / 2.f, vcen(S_SM, ty, th), on ? TEXT : FAINT, SET_TAB[i]);
+    }
+    int rh = text_h(S_MD) + u / 2;
+    int ly = ty + th + u / 3;
+    int foot = text_h(S_SM) + u / 3;
+    int sw_h = g_ui.set_page == SET_THEME ? u * 2 : 0;
+    int rows = (y + h - ly - foot - sw_h) / rh;
+    if (rows < 1) rows = 1;
+    int n = settings_rows();
+    if (g_ui.ov_sel < g_ui.ov_scroll) g_ui.ov_scroll = g_ui.ov_sel;
+    if (g_ui.ov_sel >= g_ui.ov_scroll + rows) g_ui.ov_scroll = g_ui.ov_sel - rows + 1;
+    for (int i = g_ui.ov_scroll; i < n && i < g_ui.ov_scroll + rows; i++) {
+        int yy = ly + (i - g_ui.ov_scroll) * rh, hdr = 0;
+        const char *s = settings_row(i, &hdr);
+        if (i == g_ui.ov_sel) rbox(x + u / 4, yy, w - u / 2, rh - 2, u / 5, PANEL2);
+        if (i == g_ui.ov_sel) fill(x + u / 4, yy, 3, rh - 2, ACCENT);
+        text_fit(hdr ? F_SEMI : F_BOLD, S_MD, x + u, vcen(S_MD, yy, rh - 2), w - u * 2, hdr ? DIM : i == g_ui.ov_sel ? TEXT : mixc(TEXT, DIM, 0.3f), s);
+    }
+    if (!n) text(F_SEMI, S_MD, x + u, ly, DIM, "(empty)");
+    if (g_ui.set_page == SET_THEME) {
+        int sy = y + h - foot - sw_h + u / 2;
+        text(F_SEMI, S_SM, x + u / 2, sy - text_h(S_SM) - u / 4, FAINT, "PREVIEW");
+        Col sw[8] = { BG, PANEL2, TEXT, DIM, ACCENT, PLAYC, TRACKC[0], TRACKC[4] };
+        int swid = (w - u) / 8;
+        for (int i = 0; i < 8; i++) {
+            int sx = x + u / 2 + i * swid;
+            rbox(sx, sy, swid - 2, u, u / 5, sw[i]);
+            frame(sx, sy, swid - 2, u, 1, LINE2);
+        }
+    }
+    text_fit(F_SEMI, S_SM, x + u / 2, y + h - foot, w - u, FAINT,
+             "L1 / R1 category   \xC2\xB7   <> change   \xC2\xB7   A do it   \xC2\xB7   B close");
+}
+
+static void draw_overlay(void) {
+    if (g_ui.overlay == OV_BROWSER) {
+        int n; const char **names; const char *dir;
+        browser_list(&n, &names, &dir);
+        char t[200]; snprintf(t, sizeof t, "%s  \xC2\xB7  %s", g_ui.browse_for == 3 ? "IMPORT MIDI FILE (NEW CHANNELS)" : g_ui.browse_for == 2 ? "SAMPLE4ALL" : g_ui.browse_for ? "SAMPLE FOR THE SAMPLER" : "IMPORT AUDIO AT THE CURSOR", dir);
+        draw_list_overlay(t, n, NULL, names, g_ui.browse_for == 3 ? ".MID  \xC2\xB7  A import  \xC2\xB7  B back  \xC2\xB7  <> page" : "WAV / MP3 / FLAC  \xC2\xB7  A open  \xC2\xB7  B back  \xC2\xB7  <> page");
+    } else if (g_ui.overlay == OV_PLUGINS) {
+        draw_plugins();
+    } else if (g_ui.overlay == OV_SETTINGS) {
+        draw_settings();
+    }
+}
+
+
+/* ---- MATRIX source/destination picker -------------------------------------------------- */
+static void draw_matrix_pick(void) {
+    int u = g_lay.u, W = g_lay.W;
+    SDL_Rect b = g_lay.body;
+    int kind = g_ui.mat_pick;
+    int nc;
+    const PickCat *cats = matrix_categories(kind, &nc);
+    int cat = g_ui.mat_pick_cat < 0 ? 0 : g_ui.mat_pick_cat >= nc ? nc - 1 : g_ui.mat_pick_cat;
+    int x = u, y = b.y + u / 2, w = W - 2 * u, h = b.h - u;
+    fill(0, b.y, W, b.h, alpha(BG, 215));
+    rbox(x, y, w, h, u / 3, PANEL);
+    frame(x, y, w, h, 1, ACCENT);
+    char title[96];
+    snprintf(title, sizeof title, "%s   \xC2\xB7   SLOT %d", kind == 1 ? "MODULATION SOURCE" : "MODULATION DESTINATION", g_ui.mat_pick_row + 1);
+    text_fit(F_BOLD, S_MD, x + u / 2, y + u / 3, w - u, ACCENT, title);
+
+    int ty = y + u * 3 / 2, th = u * 3 / 2;
+    int tw = (w - u) / nc;
+    for (int i = 0; i < nc; i++) {
+        int tx = x + u / 2 + i * tw;
+        int on = i == cat;
+        rbox(tx, ty, tw - 2, th, u / 5, on ? PANEL2 : PANEL);
+        if (on) fill(tx, ty + th - 3, tw - 2, 3, ACCENT);
+        text_c(F_BOLD, S_SM, tx + (tw - 2) / 2.f, vcen(S_SM, ty, th), on ? TEXT : FAINT, cats[i].name);
+    }
+
+    const Track *tr = &g_song.tr[g_ui.track];
+    int cur = kind == 1 ? tr->mod[g_ui.mat_pick_row].src : tr->mod[g_ui.mat_pick_row].dst;
+    int rh = text_h(S_MD) + u / 2;
+    int ly = ty + th + u / 3;
+    int rows = (y + h - ly - text_h(S_SM) - u) / rh;
+    int n = cats[cat].n;
+    int sel = g_ui.mat_pick_sel < 0 ? 0 : g_ui.mat_pick_sel >= n ? n - 1 : g_ui.mat_pick_sel;
+    int scroll = sel - rows + 1;
+    if (scroll < 0) scroll = 0;
+    for (int i = scroll; i < n && i < scroll + rows; i++) {
+        int yy = ly + (i - scroll) * rh;
+        const PickItem *it = &cats[cat].items[i];
+        int on = i == sel, active = it->value == cur;
+        if (on) rbox(x + u / 4, yy, w - u / 2, rh - 2, u / 5, PANEL2);
+        if (on) fill(x + u / 4, yy, 3, rh - 2, ACCENT);
+        Col c = on ? TEXT : active ? ACCENT : mixc(TEXT, DIM, 0.3f);
+        text_fit(F_BOLD, S_MD, x + u, vcen(S_MD, yy, rh - 2), w - u * 4, c, it->name);
+        if (active) text_r(F_BOLD, S_SM, x + w - u, vcen(S_SM, yy, rh - 2), ACCENT, "CURRENT");
+    }
+    text_fit(F_SEMI, S_SM, x + u / 2, y + h - text_h(S_SM) - u / 4, w - u, FAINT,
+             "L/R or L1/R1 category   \xC2\xB7   up/down item   \xC2\xB7   A choose   \xC2\xB7   B back");
+}

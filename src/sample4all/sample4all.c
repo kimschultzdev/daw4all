@@ -1,0 +1,237 @@
+/* sample4all · Kim Schultz · @kimschultz.jpg · kimschultz.com.br
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+#include "sample4all.h"
+#include <math.h>
+
+const char *const sa_macros[] = { "TUNE", "START", "LENGTH", "REVERSE", "TONE", "GAIN", "VELOCITY", "MODE" };
+const SaPreset sa_presets[] = {
+    /*                 tune start len rev tone gain vel mode    A   D   S   R */
+    { "CLUB KIT",       {64, 0, 127, 0, 119,  87, 108,  0}, {0,  0,127, 23} },
+    { "DUST KIT",       {64, 0, 127, 0,  82,  92, 118,  0}, {0,  0,127, 19} },
+    { "ELECTRO KIT",    {64, 0, 127, 0, 127,  84,  88,  0}, {0,  0,127, 14} },
+    { "FELT KEYS",      {64, 0, 127, 0, 102,  75, 112, 64}, {9, 74, 72, 76} },
+    { "GLASS MALLET",   {64, 0, 127, 0, 121,  76, 100,  0}, {0, 75, 42, 76} },
+    { "ROUND BASS",     {64, 0, 127, 0,  78,  91,  84, 64}, {3, 62,100, 50} },
+    { "TAPE STRINGS",   {64, 0, 127, 0,  75,  68,  80, 64}, {68,92, 98, 90} },
+    /* 1.25 kits */
+    { "808 BOOM",       {64, 0, 127, 0, 112,  86, 104,  0}, {0,  0,127, 30} },
+    { "909 PUNCH",      {64, 0, 127, 0, 127,  84, 100,  0}, {0,  0,127, 22} },
+    { "LO-FI TAPE",     {64, 0, 127, 0,  76,  92, 112,  0}, {0,  0,127, 18} },
+    { "TECHNO STEEL",   {64, 0, 127, 0, 127,  82,  92,  0}, {0,  0,127, 16} },
+    { "TRAP CRISP",     {64, 0, 127, 0, 124,  84, 108,  0}, {0,  0,127, 28} },
+    { "ACOUSTIC ROOM",  {64, 0, 127, 0, 108,  88, 120,  0}, {0,  0,127, 26} },
+    { "HAND PERC",      {64, 0, 127, 0, 115,  88, 116,  0}, {0,  0,127, 20} }
+};
+/* Two banks of eight. D-pad plays hats against face-button kick/snare. */
+const uint8_t sa_notes[] = { 42,46,39,37, 38,36,45,49, 51,70,54,56, 47,50,63,75 };
+const char *const sa_pad_names[] = {
+    "C.HAT","O.HAT","CLAP","RIM","SNARE","KICK","TOM L","CRASH",
+    "RIDE","SHAKE","TAMB","BELL","TOM M","TOM H","CONGA","CLAVE"
+};
+int sa_pad(int note) {
+    if (note == 35) note = 36;
+    if (note == 40) note = 38;
+    if (note == 44) note = 42;
+    if (note == 41 || note == 43) note = 45;
+    for (int i = 0; i < SA_PADS; i++) if (note == sa_notes[i]) return i;
+    return -1;
+}
+int sa_mode(float v) { return v < 0.25f ? SA_SHOT : v < 0.75f ? SA_GATE : SA_LOOP; }
+float sa_tune(float v) {
+    float offset = v * 127.f - 64.f;
+    return fabsf(offset) < .0001f ? 0 : offset * (offset < 0 ? 24.f/64.f : 24.f/63.f);
+}
+
+/* Render original one-shots once. No decoder, filesystem, random generator
+ * or oscillator needed when playing the bank. One bank shared by all channels. */
+#define RATE 24000
+#define TAU 6.28318530718f
+static const int ms[SA_PADS] = { 110,510,310,115,340,630,500,1100, 880,180,230,320,420,380,370,130 };
+static float pcm[RATE * 96];
+static SaSource sources[SA_PRESETS][SA_PADS];
+
+static float drum(int kit, int note, float t, float noise, float high) {
+    float u = t * (kit == 1 ? 0.88f : kit == 2 ? 1.17f : 1.f);
+    float phase = TAU * u;
+    switch (note) {
+    case 36: {
+        float body = kit == 1 ? 60 : kit == 2 ? 47 : 52;
+        float sweep = (kit == 2 ? 7.f : 3.8f) * (1.f - expf(-u * 57.f));
+        return .91f * sinf(phase * body + sweep * TAU) * expf(-u * (kit == 2 ? 6 : 9))
+             + .24f * noise * expf(-u * 360);
+    }
+    case 38:
+        return .56f * sinf(phase * 184 + 7 * (1 - expf(-90*u))) * expf(-u*25)
+             + (.48f * noise + .12f * high) * expf(-u*(kit == 1 ? 14 : 21));
+    case 39:
+        return .63f * noise * (u < .033f ? expf(-fmodf(u,.011f)*175) : expf(-19*(u-.033f)));
+    case 42: case 46: case 49: case 51: case 70: case 54: {
+        float decay = note == 42 ? 66 : note == 46 ? 12 : note == 49 ? 5 : note == 51 ? 7 : 31;
+        float metal = sinf(phase*3321) + sinf(phase*4847) + sinf(phase*7112);
+        float ping = note == 51 ? .18f * sinf(phase*1861) : 0;
+        return (.28f * high + metal * (kit == 2 ? .11f : .045f) + ping) * expf(-u * decay);
+    }
+    case 56: return .35f * (sinf(phase*540) + sinf(phase*813)) * expf(-u*16);
+    case 37: case 75:
+        return (.58f * sinf(phase*(note == 37 ? 580 : 1270)) + .27f*noise) * expf(-u*54);
+    default: {
+        float hz = note == 45 ? 105 : note == 47 ? 139 : note == 50 ? 180 : 275;
+        return .74f * sinf(phase*hz + 4*(1-expf(-u*70))) * expf(-u*13) + .16f*noise*expf(-u*96);
+    }
+    }
+}
+/* 1.25 kits: one drum voice per pad, shaped by the kit's table below */
+typedef struct {
+    float kick_hz, kick_sweep, kick_rate, kick_decay, kick_click, kick_len;   /* kick: body, pitch drop, its speed, decay, click, seconds */
+    float sn_hz, sn_tone, sn_wire, sn_noise, sn_high;                       /* snare: tone, its decay, wire decay, noise, brightness */
+    float clap_decay, clap_high;
+    float hat_mul, hat_closed, hat_open, hat_metal, hat_noise;              /* hats: metal pitch, decays, metal / noise mix */
+    float cym;                                                              /* cymbal decay scale (< 1 longer) */
+    float tom_mul, tom_decay, perc_mul;
+    float drive, len;                                                       /* saturation, length scale */
+    int   crush;                                                            /* bits, 0 = clean */
+} KitDef;
+static const KitDef KITS[7] = {
+    /* 808 BOOM: long sub kick, soft snare, sizzly metal hats, deep toms, the cowbell */
+    { 47, 3.0f, 18, 1.6f, .05f, 1.5f,  205, 28, 16, .40f, .25f,  14, .45f,  1.0f, 50,  9, .16f, .16f, .9f, .78f, 6.5f, 1.0f, 1.5f, 1.0f, 0 },
+    /* 909 PUNCH: fast-dropping punchy kick, noisy snare, bright open hats */
+    { 56, 7.0f, 46, 6.5f, .32f, .55f,  192, 22, 15, .58f, .34f,  16, .55f,  1.15f, 72, 10, .06f, .32f, 1.0f, 1.0f, 11, 1.05f, 1.35f, 1.0f, 0 },
+    /* LO-FI TAPE: rounded kick, dusty snare, dull hats, 8-bit grit */
+    { 58, 3.5f, 30, 9.0f, .10f, .55f,  176, 26, 19, .46f, .12f,  18, .20f,  .85f, 60,  12, .07f, .20f, 1.3f, .92f, 13, .95f, 1.25f, 1.0f, 8 },
+    /* TECHNO STEEL: hard driven kick, tight snare, steely hats, metallic percussion */
+    { 51, 5.5f, 38, 5.0f, .22f, .62f,  225, 34, 24, .50f, .40f,  20, .50f,  1.35f, 84, 12, .15f, .22f, 1.1f, 1.1f, 14, 1.3f, 2.2f, .95f, 0 },
+    /* TRAP CRISP: long distorted 808, crisp snare and clap, very short hats */
+    { 44, 4.0f, 24, 1.3f, .08f, 1.7f,  238, 30, 22, .52f, .50f,  15, .60f,  1.2f, 115, 11, .08f, .30f, 1.0f, .85f, 8.0f, 1.1f, 2.4f, 1.0f, 0 },
+    /* ACOUSTIC ROOM: woody kick with a beater, snare wires, airy hats, open toms */
+    { 64, 2.5f, 60, 11.0f, .38f, .50f,  208, 30, 9.0f, .62f, .30f,  12, .45f,  .9f, 46,  7, .04f, .42f, .8f, 1.0f, 8.5f, 1.0f, 1.15f, 1.1f, 0 },
+    /* HAND PERC: soft kick, rim-like snare, shakers, tuned congas and bongos */
+    { 60, 2.0f, 40, 12.0f, .12f, .40f,  330, 40, 30, .28f, .20f,  20, .35f,  .95f, 70, 14, .03f, .40f, 1.2f, 1.25f, 10, 1.15f, 1.0f, .9f, 0 }
+};
+static float drum_kit(const KitDef *d, int note, float t, float noise, float high) {
+    float ph = TAU * t;
+    switch (note) {
+    case 36: {
+        float sweep = d->kick_sweep * (1.f - expf(-t * d->kick_rate));
+        float body = sinf(ph * d->kick_hz + sweep * TAU) * expf(-t * d->kick_decay);
+        float click = d->kick_click * (noise * .5f + sinf(ph * 1800)) * expf(-t * 300);
+        return .95f * body + click;
+    }
+    case 38: {
+        float tone = .55f * (sinf(ph * d->sn_hz + 6 * (1 - expf(-80 * t))) + .4f * sinf(ph * d->sn_hz * 1.62f)) * expf(-t * d->sn_tone);
+        return tone * (1 - d->sn_noise * .5f) + (d->sn_noise * noise + d->sn_high * high) * expf(-t * d->sn_wire);
+    }
+    case 39: {                                                          /* three hands, then the tail */
+        float burst = t < .036f ? expf(-fmodf(t, .012f) * 190) : expf(-d->clap_decay * (t - .036f));
+        return .62f * (noise * (1 - d->clap_high) + high * d->clap_high * 1.6f) * burst;
+    }
+    case 42: case 46: case 49: case 51: {
+        float decay = note == 42 ? d->hat_closed : note == 46 ? d->hat_open : (note == 49 ? 4.5f : 6.5f) * d->cym;
+        float m = d->hat_mul;
+        float metal = sinf(ph * 3321 * m) + sinf(ph * 4847 * m) + sinf(ph * 7112 * m) + sinf(ph * 5603 * m) * .6f;
+        float ping = note == 51 ? .2f * sinf(ph * 1861 * m) * expf(-t * 3) : 0;
+        return (d->hat_noise * high * 1.4f + metal * d->hat_metal + ping) * expf(-t * decay);
+    }
+    case 70: return .42f * high * (t < .02f ? t / .02f : expf(-(t - .02f) * 38)) * d->hat_noise * 2.5f;   /* shaker */
+    case 54: return (.35f * high + .12f * sinf(ph * 6200) * (sinf(ph * 23) > 0)) * expf(-t * 22);           /* tambourine */
+    case 56: return .36f * (sinf(ph * 540 * d->perc_mul) + sinf(ph * 813 * d->perc_mul)) * expf(-t * 15);  /* bell */
+    case 37: case 75: return (.6f * sinf(ph * (note == 37 ? 520 : 2500) * d->perc_mul) + .22f * noise) * expf(-t * (note == 37 ? 48 : 60));
+    case 63: {                                                          /* conga: a slap, then the tuned skin */
+        float hz = 330 * d->perc_mul;
+        return .7f * sinf(ph * hz + 1.5f * (1 - expf(-t * 90))) * expf(-t * 11) + .25f * noise * expf(-t * 160);
+    }
+    default: {                                                          /* toms */
+        float hz = (note == 45 ? 98 : note == 47 ? 132 : 172) * d->tom_mul;
+        return .78f * sinf(ph * hz + 3.5f * (1 - expf(-t * 60))) * expf(-t * d->tom_decay) + .14f * noise * expf(-t * 90);
+    }
+    }
+}
+static float instrument(int p, float t) {
+    float a = TAU * 261.625565f * t;
+    switch (p - SA_KITS) {
+    case 0: return .53f * sinf(a)*expf(-2*t) + (.22f*sinf(2.004f*a)+.14f*sinf(3.01f*a))*expf(-6*t);
+    case 1: return .51f*sinf(a)*expf(-4*t) + .27f*sinf(3.98f*a)*expf(-7*t) + .16f*sinf(9.12f*a)*expf(-17*t);
+    case 2: return (.66f*sinf(a) + .19f*sinf(2*a) + .08f*sinf(3*a)*expf(-12*t))*expf(-2.4f*t);
+    default: return .23f*(sinf(.996f*a)+sinf(1.004f*a)+sinf(a)) + .15f*sinf(2*a)+.08f*sinf(3*a);
+    }
+}
+void sa_init(void) {
+    uint32_t seed = 302199;
+    int used = 0;
+    for (int p = 0; p < SA_PRESETS; p++) {
+        const KitDef *kd = p >= 7 ? &KITS[p - 7] : 0;
+        for (int k = 0; k < (sa_kit(p) ? SA_PADS : 1); k++) {
+            int len_ms = !sa_kit(p) ? 1800 : !kd ? ms[k] : sa_notes[k] == 36 ? (int)(kd->kick_len * 1000) : (int)(ms[k] * kd->len);
+            int n = RATE * len_ms / 1000;
+            if (n > (int)(sizeof pcm / sizeof *pcm) - used) return;
+            float prev = 0;
+            sources[p][k] = (SaSource){ pcm + used, n, 1, RATE };
+            for (int i = 0; i < n; i++) {
+                seed = seed * 1664525u + 1013904223u;
+                float noise = (seed >> 8) * (1.f / 8388608.f) - 1.f, t = i / (float)RATE;
+                float v = kd ? drum_kit(kd, sa_notes[k], t, noise, noise - prev) : p < SA_KITS ? drum(p, sa_notes[k], t, noise, noise - prev) : instrument(p, t);
+                prev = noise;
+                if (p == 1) v = roundf(v * 100) * .01f;
+                if (kd) {
+                    if (kd->drive > 1.01f) v = tanhf(v * kd->drive) / tanhf(kd->drive) * .92f;
+                    if (kd->crush) { float q = (float)(1 << (kd->crush - 1)); v = roundf(v * q) / q; }
+                }
+                pcm[used++] = v * fminf(1, (n - 1 - i) / (sa_kit(p) ? 240.f : 3600.f));
+            }
+        }
+    }
+}
+SaSource sa_factory(int p, int k) {
+    if (p < 0 || p >= SA_PRESETS || k < 0 || k >= SA_PADS) return (SaSource){0};
+    return sources[p][sa_kit(p) ? k : 0];
+}
+
+int sa_start(SaVoice *v, SaSource s, int rate, int kit, int note, int vel, const float *m) {
+    if (!s.pcm || s.frames < 2 || rate <= 0 || s.rate <= 0 || (s.channels != 1 && s.channels != 2)) return 0;
+    *v = (SaVoice){0};
+    v->mode = sa_mode(m[SA_MODE]);
+    v->choke = kit && (note == 42 || note == 44 || note == 46);
+    v->first = (int)(m[SA_START] * (s.frames - 2));
+    v->end = v->first + 2 + (int)(m[SA_LENGTH] * (s.frames - v->first - 2));
+    if (v->end > s.frames) v->end = s.frames;
+    v->step = (double)s.rate / rate * exp2f(((kit ? 0 : note - 60) + sa_tune(m[SA_TUNE])) / 12.f);
+    v->inverse = 1.0 / v->step;
+    v->pos = v->first;
+    if (m[SA_REVERSE] >= .5f) { v->pos = v->end - 1; v->step = -v->step; }
+    v->velocity = 1.f + m[SA_VELOCITY] * (vel / 127.f - 1.f);
+    v->fade_gain = 1;
+    return 1;
+}
+void sa_choke(SaVoice *v, int delay) { v->fade = 1; v->fade_delay = delay; }
+
+int sa_next(SaVoice *v, SaSource s, const float *m, float *out) {
+    if (!s.pcm || v->end > s.frames) return 0;
+    if (v->pos < v->first || v->pos >= v->end) {
+        if (v->mode != SA_LOOP) return 0;
+        double len = v->end - v->first;
+        v->pos -= floor((v->pos - v->first) / len) * len;
+    }
+    if (v->fade) {
+        if (v->fade_delay > 0) v->fade_delay--;
+        else if ((v->fade_gain -= 1.f/64) <= 0) return 0;
+    }
+    int i = (int)v->pos, j = i+1 < v->end ? i+1 : i;
+    float f = (float)(v->pos - i);
+    float a = s.pcm[i*s.channels], b = s.pcm[j*s.channels];
+    if (s.channels == 2) {
+        a = .5f*(a + s.pcm[i*2+1]);
+        b = .5f*(b + s.pcm[j*2+1]);
+    }
+    float tone = .012f + .988f*m[SA_TONE]*m[SA_TONE];
+    v->low += tone * (a + f*(b-a) - v->low);
+    /* Short fade at a crop or loop seam, including reversed playback. */
+    double remaining = v->step > 0 ? v->end - v->pos : v->pos - v->first + 1;
+    float fade = (float)(remaining * v->inverse);
+    float edge = fade < 32 ? fade/32 : 1;
+    if (v->mode == SA_LOOP) {
+        float start = (float)((v->end - v->first - remaining) * v->inverse);
+        if (start < 32) edge *= start > 0 ? start/32 : 0;
+    }
+    *out = v->low * v->velocity * v->fade_gain * edge * (m[SA_GAIN]*1.5f);
+    v->pos += v->step;
+    return 1;
+}

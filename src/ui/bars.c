@@ -1,0 +1,239 @@
+/* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
+ * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
+/* Part of ui.c (included there, in order: not compiled on its own). */
+/* ---- top bar: tabs + transport -------------------------------------------------- */
+static void draw_top(void) {
+    int u = g_lay.u, h = g_lay.top_h, W = g_lay.W;
+    fill(0, 0, W, h, PANEL);
+    hline(0, h - 1, W, LINE);
+    /* transport block on the right: play state, position, tempo */
+    char pos[32], bpm[32];
+    double b = atomic_load(&g_play.tick_x1000) / 1000.0 / TPB;
+    int bar = (int)(b / 4) + 1, beat = (int)fmod(b, 4) + 1, six = (int)(fmod(b, 1) * 4) + 1;
+    snprintf(pos, sizeof pos, "%03d.%d.%d", bar, beat, six);
+    int bx100 = atomic_load(&g_play.bpm_x100);
+    snprintf(bpm, sizeof bpm, bx100 % 100 ? "%.2f" : "%.0f", bx100 / 100.0);
+    float wpos = text_w(F_BOLD, S_LG, "000.0.0"), wbpm = text_w(F_BOLD, S_LG, "000.00") * 0.8f;
+    int right = W - g_lay.pad * 2;
+    int bpm_x = right - (int)wbpm - (int)text_w(F_SEMI, S_SM, "BPM") - u / 4;
+    text_r(F_SEMI, S_SM, right, vcen(S_SM, 0, h) + u * 0.12f, DIM, "BPM");
+    text_r(F_BOLD, S_LG, right - text_w(F_SEMI, S_SM, "BPM") - u / 4, vcen(S_LG, 0, h), TEXT, bpm);
+    int pos_x = bpm_x - u / 2 - (int)wpos;
+    text(F_BOLD, S_LG, pos_x, vcen(S_LG, 0, h), TEXT, pos);
+    /* play / stop icon */
+    int ix = pos_x - u - u / 2, iy = h / 2, ir = u * 2 / 5;
+    if (atomic_load(&g_play.playing)) tri(ix - ir * 0.8f, iy - ir, ix - ir * 0.8f, iy + ir, ix + ir, iy, PLAYC);
+    else fill(ix - ir + 1, iy - ir + 1, ir * 2 - 2, ir * 2 - 2, DIM);
+    if (atomic_load(&g_play.metronome)) {
+        int mx = ix - u - u / 3;
+        tri(mx, iy - ir, mx - ir * 0.7f, iy + ir, mx + ir * 0.7f, iy + ir, alpha(TEXT, 150));
+        vline(mx, iy - ir + 2, ir, PANEL);
+    }
+    if (g_ui.rec) disc(ix - u * 2 - u / 2, iy, ir * 0.8f, RECC);
+    {   /* audio CPU load, small, under the tempo: the number to watch on the R36 */
+        char cpu[32];
+        if (link_enabled()) snprintf(cpu, sizeof cpu, "LINK %d  %d%%", link_peers(), (atomic_load(&g_play.cpu_x10) + 5) / 10);
+        else snprintf(cpu, sizeof cpu, "%d%%", (atomic_load(&g_play.cpu_x10) + 5) / 10);
+        text_r(F_SEMI, S_SM, right, h - text_h(S_SM), link_enabled() ? PLAYC : FAINT, cpu);
+    }
+    int tabs_right = ix - u * 3 - u / 2;
+    /* tabs on the left: as wide as fits; numbers only when squeezed */
+    int x = g_lay.pad;
+    int full = 0;
+    for (int t = 0; t < NTABS; t++) full += (int)text_w(F_BOLD, S_MD, TAB_NAME[t]) + u;
+    int squeeze = x + full + (NTABS - 1) * g_lay.pad > tabs_right;
+    for (int t = 0; t < NTABS; t++) {
+        char lab[24];
+        if (squeeze) snprintf(lab, sizeof lab, t == g_ui.tab ? "%s" : "%.3s", TAB_NAME[t]);
+        else snprintf(lab, sizeof lab, "%s", TAB_NAME[t]);
+        int w = (int)text_w(F_BOLD, S_MD, lab) + u;
+        int on = t == g_ui.tab;
+        int ty = g_lay.pad + 1, th = h - 2 * g_lay.pad - 2;
+        if (on) rbox(x, ty, w, th, u / 4, PANEL2);
+        if (on) fill(x + u / 4, ty + th - 2, w - u / 2, 2, ACCENT);
+        text_c(F_BOLD, S_MD, x + w / 2.f, vcen(S_MD, ty, th), on ? TEXT : DIM, lab);
+        x += w + g_lay.pad;
+    }
+}
+
+/* ---- bottom bar: button hints for the layer held now ---------------------------- */
+static const char *SHORT[NACT] = {
+    [ACT_UP] = "up", [ACT_DOWN] = "down", [ACT_LEFT] = "left", [ACT_RIGHT] = "right",
+    [ACT_OK] = "place", [ACT_BACK] = "erase", [ACT_ALT] = "alt", [ACT_MENU] = "options",
+    [ACT_TAB_PREV] = "tab", [ACT_TAB_NEXT] = "tab", [ACT_ZOOM_OUT] = "zoom-", [ACT_ZOOM_IN] = "zoom+",
+    [ACT_PLAY_STOP] = "play", [ACT_UNDO] = "undo", [ACT_REDO] = "redo", [ACT_COPY] = "copy",
+    [ACT_PASTE] = "paste", [ACT_DUPLICATE] = "duplicate", [ACT_DELETE] = "delete", [ACT_QUANTIZE] = "quantise",
+    [ACT_SELECT_MODE] = "loop edit", [ACT_NUDGE_UP] = "nudge", [ACT_NUDGE_DOWN] = "nudge",
+    [ACT_NUDGE_LEFT] = "nudge", [ACT_NUDGE_RIGHT] = "nudge", [ACT_RECORD] = "rec arm", [ACT_LOOP] = "loop",
+    [ACT_METRONOME] = "click", [ACT_SAVE] = "save", [ACT_TEMPO_UP] = "tempo", [ACT_TEMPO_DOWN] = "tempo",
+    [ACT_REWIND] = "bar", [ACT_FORWARD] = "bar", [ACT_TO_START] = "to start", [ACT_TRACK_PREV] = "track",
+    [ACT_TRACK_NEXT] = "track", [ACT_SETTINGS] = "settings", [ACT_TAP_TEMPO] = "tap",
+    [ACT_RESET_ZOOM] = "reset", [ACT_ARM] = "arm", [ACT_MUTE] = "mute", [ACT_SOLO] = "solo",
+    [ACT_AUDITION] = "listen", [ACT_INSTRUMENT] = "synth", [ACT_PADS] = "pads",
+    [ACT_PRESET_PREV] = "prev", [ACT_PRESET_NEXT] = "next", [ACT_PANIC] = "panic",
+};
+static const char *KEYNAME[B_COUNT] = { "Z", "X", "S", "A", "Q", "W", "1", "2", "3", "4",
+                                        "SHIFT", "ENTER", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x90", "\xE2\x86\x92", "TAB" };
+
+static int hint_chip(int x, int y, int h, const char *btn, const char *what, Col c) {
+    int u = g_lay.u;
+    int bw = (int)text_w(F_BOLD, S_SM, btn) + u / 2;
+    if (bw < h) bw = h;
+    rbox(x, y, bw, h, u / 5, LINE2);
+    text_c(F_BOLD, S_SM, x + bw / 2.f, vcen(S_SM, y, h), TEXT, btn);
+    x += bw + u / 5;
+    x += (int)text(F_SEMI, S_SM, x, vcen(S_SM, y, h), c, what);
+    return x + u / 2 + u / 6;
+}
+
+/* d-pad chip with two drawn arrows (the font has no arrow glyphs): axis 0 = up/down, 1 = left/right */
+
+/* Show actual assignments, including stick clicks which rarely fit in the footer. */
+static void draw_shortcuts(void) {
+    int l = pad_layer(), u = g_lay.u, p = g_lay.pad;
+    if (!l || g_ui.overlay || g_ui.mat_pick) return;
+    int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;   /* ARRANGE: the stick panel sits below */
+    const Track *tr = &g_song.tr[g_ui.track];
+    const char **bn = g_ui.kb_hints ? KEYNAME : BNAME;
+    const int order[] = { B_A,B_B, B_X,B_Y, B_L1,B_R1, B_L2,B_R2, B_L3,B_R3, B_LEFT,B_RIGHT, B_UP,B_DOWN };
+    int rows = 7;
+    if (l == LAYER_FN && !(g_pad_map[l][B_UP] || g_pad_map[l][B_DOWN] ||
+        g_pad_map[l][B_LEFT] || g_pad_map[l][B_RIGHT])) rows = 5;
+    int rh = u * 3 / 2, w = g_lay.W - 6*p, x = 3*p;
+    if (w > 32*u) { w = 32*u; x = (g_lay.W - w)/2; }
+    int hist = l == LAYER_EDIT ? 3 : 0;                       /* 1.25: the undo history under the buttons */
+    int h = rh*(rows+1+hist) + 4*p + (hist ? p : 0), y = g_lay.H - g_lay.hint_h - h - p;
+    if (above_hud) y -= u * 8 + p;
+    if (y < g_lay.top_h + p) y = g_lay.top_h + p;
+    Col c = l == LAYER_FN ? TRACKC[3] : l == LAYER_EDIT ? g_theme.edit_fg : g_theme.proj_fg;
+    rbox(x, y, w, h, u/3, PANEL);
+    frame(x, y, w, h, 1, LINE2);
+    fill(x, y, w, 3, c);
+    text(F_BOLD, S_MD, x+u/2, y+p, c, l == LAYER_FN ? "CHANNEL" : l == LAYER_EDIT ? "EDIT" : "TRANSPORT");
+    char info[96];
+    snprintf(info, sizeof info, "%02d   %s   /   %s",g_ui.track+1,tr->name,preset_name(tr->engine,tr->preset));
+    text_r(F_SEMI, S_SM, x+w-u/2, vcen(S_SM,y+p,rh), TEXT, info);
+    hline(x+u/2,y+rh+2*p,w-u,LINE);
+    for (int i = 0; i < rows*2; i++) {
+        int b = order[i], a = g_pad_map[l][b], xx = x + w/2*(i%2) + u/2, yy = y+3*p+rh*(1+i/2);
+        int on = (a == ACT_ARM && tr->armed) || (a == ACT_SOLO && tr->solo) || (a == ACT_MUTE && tr->mute) ||
+                 (a == ACT_LOOP && g_song.loop_on) || (a == ACT_RECORD && g_ui.rec) ||
+                 (a == ACT_METRONOME && atomic_load(&g_play.metronome));
+        int lit = on || g_pad.down[b];
+        rbox(xx,yy,3*u,rh-p,u/5,lit ? c : LINE);
+        text_c(F_BOLD,S_SM,xx+1.5f*u,vcen(S_SM,yy,rh-p),lit ? BG : TEXT, b>=B_UP ? BNAME[b] : bn[b]);
+        const char *name = ACT_NAME[a];
+        if (g_ui.tab == TAB_PERFORM && (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN))
+            name = track_kit(tr) ? (a == ACT_NUDGE_UP ? "Drum bank 2" : "Drum bank 1") :
+                                   (a == ACT_NUDGE_UP ? "Octave up" : "Octave down");
+        text_fit(F_SEMI,S_SM,xx+3*u+p,vcen(S_SM,yy,rh-p),w/2-5*u,on ? c : TEXT,name);
+    }
+    if (hist) {                                                /* newest first: what Y undoes, then older; X redoes */
+        int yy = y + 3*p + rh*(1+rows) + p;
+        hline(x+u/2, yy - p/2, w-u, LINE);
+        text(F_BOLD, S_SM, x+u/2, vcen(S_SM, yy, rh), DIM, "HISTORY");
+        static char hd[4][64]; static int hok[4]; static double ht;   /* compared 4 times a second, not every frame */
+        if (now_seconds() - ht > 0.25) { ht = now_seconds(); hok[0] = undo_describe(1, 0, hd[0], 64); for (int k = 0; k < 3; k++) hok[k+1] = undo_describe(0, k, hd[k+1], 64); }
+        char d[64], line[160];
+        if (hok[0] && snprintf(d, sizeof d, "%s", hd[0]) >= 0) { snprintf(line, sizeof line, "X redoes: %s%s", d, undo_steps(1) > 1 ? "  (+ more)" : ""); text_fit(F_SEMI, S_SM, x+6*u, vcen(S_SM, yy, rh), w-12*u, FAINT, line); }
+        for (int k = 0; k < 3; k++) {
+            int ry = yy + rh*(k+1);
+            if (!hok[k+1] || snprintf(d, sizeof d, "%s", hd[k+1]) < 0) { if (!k) text(F_SEMI, S_SM, x+u/2, vcen(S_SM, ry - rh/3, rh), FAINT, "nothing to undo"); break; }
+            snprintf(line, sizeof line, "%s%s", k ? "then  " : "Y undoes:  ", d);
+            text_fit(F_SEMI, S_SM, x+u/2, vcen(S_SM, ry - rh/3, rh), w-u, k ? DIM : TEXT, line);
+        }
+        if (undo_steps(0) > 3) { char m[24]; snprintf(m, sizeof m, "%d steps", undo_steps(0)); text_r(F_SEMI, S_SM, x+w-u/2, vcen(S_SM, yy, rh), FAINT, m); }
+    }
+}
+static void draw_hints(void) {
+    int u = g_lay.u, y0 = g_lay.H - g_lay.hint_h, h = g_lay.hint_h, W = g_lay.W;
+    int layer = pad_layer();
+    fill(0, y0, W, h, layer == LAYER_PLAIN || layer == LAYER_FN ? PANEL : layer == LAYER_EDIT ? g_theme.edit_bg : g_theme.proj_bg);
+    hline(0, y0, W, LINE);
+    int ch = h - g_lay.pad * 2 - 2, cy = y0 + (h - ch) / 2;
+    int x = g_lay.pad * 2;
+    const char **BN = g_ui.kb_hints ? KEYNAME : BNAME;
+    if (layer == LAYER_PLAIN) {
+        /* what A B X Y mean on this tab; "hold A" = change values with the d-pad */
+        const char *a = "", *bb = "", *xx = "", *yy = "", *ha = NULL;
+        int audio = g_ui.clip >= 0 && g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_AUDIO;
+        if (g_ui.overlay == OV_BROWSER) { a = "open"; bb = "back"; xx = "close"; }
+        else if (g_ui.overlay == OV_SETTINGS) { a = g_ui.set_page == SET_PAD ? "reset button" : "choose"; bb = "back"; ha = NULL; }
+        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; }
+        else switch (g_ui.tab) {
+        case TAB_ARRANGE:
+            if (g_ui.arr_env) { a = "point"; bb = "delete point"; xx = "parameter"; yy = "done"; ha = "value/move"; }
+            else if (g_ui.arr_loop) { a = "on/off"; bb = "done"; xx = ""; yy = ""; ha = "move/length"; }
+            else if (g_ui.arr_chan) { a = "arm"; bb = "delete"; xx = "add"; yy = "copy"; ha = NULL; }
+            else { a = "clip"; bb = "delete"; xx = "import"; yy = "duplicate"; ha = "size/move \xC2\xB7 +X auto \xC2\xB7 +Y link"; }
+            break;
+        case TAB_ROLL:
+            if (audio) { a = "apply"; bb = "reset"; xx = "chop to pads"; yy = "play"; ha = "change"; }
+            else if (g_ui.lane != LANE_NOTES) { a = "lane param"; bb = "clear"; xx = "lane"; ha = "draw"; }
+            else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch"; }
+            break;
+        case TAB_SYNTH: a = g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen"; bb = "reset"; xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets"; yy = "listen"; ha = "change"; break;
+        case TAB_MATRIX: a = "add / pick"; bb = "clear"; xx = "source"; yy = "dest"; ha = "amount/change"; break;
+        case TAB_GEN: a = g_ui.gen_row == 0 ? "on / off" : g_ui.gen_row == 3 ? "trick" : "--"; bb = g_ui.gen_row >= 2 ? "page -" : "off"; xx = "page +"; yy = "PRINT"; ha = "turn knob"; break;
+        case TAB_MIX: {
+            int r = g_ui.mix_row, ch = g_ui.mix_ch;
+            int knob = r < 7 || r >= 11;
+            a = ch < 0 ? "" : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : "";
+            bb = knob ? "reset" : ""; xx = "automation"; yy = "listen"; ha = knob || ch < 0 ? "change" : NULL;
+            break;
+        }
+        case TAB_PERFORM:
+            if (!g_ui.pads) { a = "launch"; bb = "stop"; xx = "scene"; yy = "arrange"; }
+            else x = hint_chip(x,cy,ch,"D-PAD + ABXY",track_kit(&g_song.tr[g_ui.track]) ? "drums" : "notes",DIM);
+            x = hint_chip(x,cy,ch,BN[B_R2],track_kit(&g_song.tr[g_ui.track]) ? "bank" : "octave",DIM);
+            break;
+        }
+        if (g_ui.tab == TAB_SYNTH && !g_ui.overlay && g_ui.syn_row < 2)
+            bb = g_ui.syn_row == 1 && g_song.tr[g_ui.track].engine == ENG_SA ? "restore" : "";
+        if (*a) x = hint_chip(x, cy, ch, BN[B_A], a, DIM);
+        if (*bb) x = hint_chip(x, cy, ch, BN[B_B], bb, DIM);
+        if (*xx) x = hint_chip(x, cy, ch, BN[B_X], xx, DIM);
+        if (*yy) x = hint_chip(x, cy, ch, BN[B_Y], yy, DIM);
+        if (ha && x + text_w(F_BOLD, S_SM, "hold A") + text_w(F_SEMI, S_SM, ha) + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "hold Z" : "hold A", ha, DIM);
+        if (g_ui.tab == TAB_PERFORM && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "pads", DIM);
+        else if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "hold FX", DIM);
+        else if (g_ui.tab == TAB_MIX && !g_ui.overlay && x + u * 8 < W) x = hint_chip(x, cy, ch, "STICKS", "edit strip", DIM);
+        if (!g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_FN], "channel", DIM);
+        if (x + text_w(F_BOLD, S_SM, "hold SELECT") + u * 3 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "SHIFT" : "SELECT", "edit", DIM);
+        if (x + text_w(F_BOLD, S_SM, "ENTER") + text_w(F_SEMI, S_SM, "play / project") + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "ENTER" : "START", "play / project", DIM);
+    } else {
+        if (layer == LAYER_FN) {
+            text(F_BOLD,S_SM,x,vcen(S_SM,cy,ch),TRACKC[3], g_ui.kb_hints ? "TAB   /   CHANNEL" : "FN   /   CHANNEL");
+            if (!g_ui.overlay && !g_ui.mat_pick && !g_pad_map[layer][B_UP] && !g_pad_map[layer][B_DOWN] &&
+                !g_pad_map[layer][B_LEFT] && !g_pad_map[layer][B_RIGHT])
+                text_r(F_SEMI,S_SM,W-u/2,vcen(S_SM,cy,ch),DIM,"D-PAD   /   SYSTEM VOLUME + BRIGHTNESS");
+            return;
+        }
+        Col lc = layer == LAYER_EDIT ? g_theme.edit_fg : g_theme.proj_fg;
+        x += (int)text(F_BOLD, S_SM, x, vcen(S_SM, cy, ch), lc, layer == LAYER_EDIT ? "EDIT" : "PROJECT") + u / 2;
+        /* 1.25: the buttons are on the sheet above (as with FN); the bar shows the state instead */
+        char st[256];
+        layer_status(layer, st, sizeof st);
+        text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - x - u / 2, TEXT, st);
+    }
+}
+
+/* ---- shared bits ------------------------------------------------------------------ */
+/* bar ruler: numbers every bar (or every 2 / 4 when bars are narrow) */
+static void ruler(int x, int y, int w, int h, int bar_w, int first_bar) {
+    fill(x, y, w, h, PANEL);
+    int step = bar_w >= g_lay.u * 2 ? 1 : bar_w >= g_lay.u ? 2 : 4;
+    for (int b = 0; x + b * bar_w < x + w; b++) {
+        int bx = x + b * bar_w, n = first_bar + b;
+        vline(bx, y + h / 2, h / 2, n % 4 == 0 ? LINE2 : LINE);
+        if (n % step == 0) {
+            char s[8]; snprintf(s, sizeof s, "%d", n + 1);
+            text(F_SEMI, S_SM, bx + 3, vcen(S_SM, y, h), n % 4 == 0 ? TEXT : DIM, s);
+        }
+    }
+    hline(x, y + h - 1, w, LINE);
+}
+
+static void cursor_box(int x, int y, int w, int h) {
+    frame(x - 1, y - 1, w + 2, h + 2, 2, ACCENT);
+}

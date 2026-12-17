@@ -1,0 +1,424 @@
+/* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
+ * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
+/* Part of edit.c (included there, in order: not compiled on its own). */
+/* ---- per frame ---------------------------------------------------------------------------- */
+/* ---- analog sticks edit the selected SYNTH knob -------------------------------------
+ * Both sticks do the same thing: the axis pushed furthest turns the knob under the
+ * cursor (rows 2-4), with a cubic response so small pushes are precise and a full
+ * push covers the range in about half a second. The audio thread stops moving the
+ * two stick_p parameters while this is active, so the two jobs never fight. */
+/* ARRANGE + hold SELECT: left stick = horizontal (X) and vertical (Y) zoom,
+ * right stick = loop start (X) and loop length (Y). The right stick moves in
+ * bar steps; R3 toggles the loop, L3 resets the zoom. */
+static float stick_rate(float v, float max) {
+    float a = fabsf(v);
+    if (a < 0.12f) return 0;
+    float s = v < 0 ? -1.f : 1.f;
+    return s * (0.30f + 0.70f * a * a) * max;
+}
+
+static void stick_zoom_loop(double t) {
+    static double last;
+    static float zx, zy, lx, ly;
+    double dt = last > 0 ? t - last : 0;
+    last = t;
+    if (dt < 0) dt = 0;
+    if (dt > 0.05) dt = 0.05;
+    int active = g_ui.tab == TAB_ARRANGE && !g_ui.overlay && pad_layer() == LAYER_EDIT;
+    atomic_store(&g_play.zoom_layer, active);
+    if (!active) { zx = zy = lx = ly = 0; return; }
+    float x = atomic_load(&g_play.stick[0]) / 1000.f;
+    float y = -atomic_load(&g_play.stick[1]) / 1000.f;
+    float rx = atomic_load(&g_play.stick[2]) / 1000.f;
+    float ry = -atomic_load(&g_play.stick[3]) / 1000.f;
+    float s;
+    if ((s = stick_rate(x, 7.f)) != 0) {
+        zx += s * (float)dt;
+        int st = (int)zx;
+        if (st) { zx -= st; g_ui.zoom = clampi(g_ui.zoom + st, 0, 5); g_ui.dirty = 1; }
+    } else zx = 0;
+    if ((s = stick_rate(y, 7.f)) != 0) {
+        zy += s * (float)dt;
+        int st = (int)zy;
+        if (st) { zy -= st; g_ui.track_zoom = clampi(g_ui.track_zoom + st, -1, 3); g_ui.dirty = 1; }
+    } else zy = 0;
+    int pos = 0, len = 0;
+    if ((s = stick_rate(rx, 5.f)) != 0) {
+        lx += s * (float)dt;
+        int st = (int)lx;
+        if (st) { lx -= st; g_ui.dirty = 1; pos = st; }
+    } else lx = 0;
+    if ((s = stick_rate(ry, 5.f)) != 0) {
+        ly += s * (float)dt;
+        int st = (int)ly;
+        if (st) { ly -= st; g_ui.dirty = 1; len = st; }
+    } else ly = 0;
+    if (!pos && !len) return;
+    undo_push(960);
+    song_lock();
+    if (g_song.loop_len <= 0) { g_song.loop_start = g_ui.bar * BAR_TICKS; g_song.loop_len = 4 * BAR_TICKS; }
+    if (pos) { g_song.loop_start += pos * BAR_TICKS; if (g_song.loop_start < 0) g_song.loop_start = 0; }
+    if (len) {
+        g_song.loop_len += len * BAR_TICKS;
+        if (g_song.loop_len < BAR_TICKS) g_song.loop_len = BAR_TICKS;
+        if (g_song.loop_len > 256 * BAR_TICKS) g_song.loop_len = 256 * BAR_TICKS;
+    }
+    g_song.loop_on = 1;                 /* moving the right stick starts the loop immediately */
+    song_unlock();
+}
+
+/* ---- two sticks, four knobs (1.25) ----------------------------------------------------------
+ * Where a screen shows a group of related knobs, each stick axis turns one of them at the same
+ * time: axis 0 = left stick sideways, 1 = left up/down, 2 = right sideways, 3 = right up/down.
+ * SYNTH macros / envelope: the cursor's row of four (envelope: A D S R). GEN: the four knobs.
+ * MIX: a channel strip's VOL / PAN / SEND A / SEND B (cursor on COMP or EQ: EQ LO / COMP / EQ HI),
+ * an FX or master strip's own knobs. g_ui.quad[] says what each axis drives (for the drawing). */
+typedef struct { float acc[4]; int key[4]; } Quad;
+static void quad_axes(float ax[4]) {
+    ax[0] = atomic_load(&g_play.stick[0]) / 1000.f; ax[1] = -atomic_load(&g_play.stick[1]) / 1000.f;
+    ax[2] = atomic_load(&g_play.stick[2]) / 1000.f; ax[3] = -atomic_load(&g_play.stick[3]) / 1000.f;
+}
+/* detents for axis i this frame (cubic: small pushes are fine steps, full push ~210 a second) */
+static int quad_step(Quad *q, int i, int key, float v, double dt, float rate) {
+    if (key != q->key[i]) { q->key[i] = key; q->acc[i] = 0; }
+    if (fabsf(v) < 0.10f) { q->acc[i] = 0; return 0; }
+    q->acc[i] += v * v * v * rate * (float)dt;
+    int st = (int)q->acc[i];
+    q->acc[i] -= st;
+    return st;
+}
+static double quad_dt(double *last, double t) {
+    double dt = *last > 0 ? t - *last : 0;
+    *last = t;
+    return dt < 0 ? 0 : dt > 0.05 ? 0.05 : dt;
+}
+
+static void stick_knobs(double t) {
+    static double last; static Quad q;
+    double dt = quad_dt(&last, t);
+    int active = g_ui.tab == TAB_SYNTH && !g_ui.overlay && g_ui.syn_row >= 2 && g_ui.syn_row <= 4;
+    if (!active) { atomic_store(&g_play.stick_edit, 0); memset(&q, 0, sizeof q); if (g_ui.tab == TAB_SYNTH) g_ui.quad_on = 0; return; }
+    atomic_store(&g_play.stick_edit, 1);
+    g_ui.quad_on = 1;
+    int tr = g_ui.track;
+    if (tr < 0 || tr >= MAX_TRACKS) return;
+    float ax[4]; quad_axes(ax);
+    for (int i = 0; i < 4; i++) {
+        int k = g_ui.syn_row == 4 ? P_ATK + i : P_M1 + (g_ui.syn_row - 2) * 4 + i;
+        int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
+        if (!st) continue;
+        int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
+        if (nv == cur) continue;
+        undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+        syn_set(tr, k, nv);
+        g_ui.dirty = 1;
+    }
+}
+
+/* MIX: the strip under the cursor follows the sticks, no modifier needed (the track's own
+ * stick assignments pause meanwhile). */
+static uint8_t *mix_fx_ref(int ch, int row) {
+    if (ch == MIX_FX_A) return row == 0 ? &g_song.dly_time : row == 1 ? &g_song.dly_fb : row == 2 ? &g_song.ret_a : NULL;
+    if (ch == MIX_FX_B) return row == 0 ? &g_song.rev_size : row == 1 ? &g_song.rev_damp : row == 2 ? &g_song.ret_b : NULL;
+    if (ch == MIX_MASTER) return row == 0 ? &g_song.comp : row == 6 ? &g_song.master_vol : NULL;
+    return NULL;
+}
+/* the four rows each axis drives on this strip (-1 = none); MIX_ROW_PARAM order:
+ * 0 COMP, 1 SEND A, 2 SEND B, 3 EQ LO, 4 EQ HI, 5 PAN, 6 VOL */
+void mix_quad_rows(int ch, int row, int out[4]) {
+    out[0] = out[1] = out[2] = out[3] = -1;
+    if (ch >= 0 && ch < g_song.track_count) {
+        if (row == 0 || row == 3 || row == 4 || row == 11 || row == 12) { out[0] = 0; out[1] = 3; out[2] = 11; out[3] = 4; }
+        else if (row >= 0 && row <= 6) { out[0] = 5; out[1] = 6; out[2] = 2; out[3] = 1; }
+    } else if (ch == MIX_FX_A || ch == MIX_FX_B) { out[0] = 0; out[1] = 1; out[3] = 2; }
+    else if (ch == MIX_MASTER) { out[0] = 0; out[1] = 6; }
+}
+static void mix_stick_knobs(double t) {
+    static double last; static Quad q;
+    double dt = quad_dt(&last, t);
+    if (g_ui.tab != TAB_MIX || g_ui.overlay) { memset(&q, 0, sizeof q); if (g_ui.tab == TAB_MIX) g_ui.quad_on = 0; return; }
+    int ch = g_ui.mix_ch, rows[4];
+    mix_quad_rows(ch, g_ui.mix_row, rows);
+    if (rows[0] < 0 && rows[1] < 0) { memset(&q, 0, sizeof q); g_ui.quad_on = 0; return; }
+    atomic_store(&g_play.stick_edit, 1);
+    g_ui.quad_on = 1;
+    float ax[4]; quad_axes(ax);
+    for (int i = 0; i < 4; i++) {
+        int row = rows[i];
+        if (row < 0) continue;
+        int st = quad_step(&q, i, (ch + 4) * 100 + row, ax[i], dt, 210.f);
+        if (!st) continue;
+        uint8_t *ref = ch >= 0 && ch < g_song.track_count ? &g_song.tr[ch].p[MIX_ROW_PARAM[row]] : mix_fx_ref(ch, row);
+        if (!ref) continue;
+        int nv = clampi(*ref + st, 0, 127);
+        if (nv == *ref) continue;
+        undo_push(850 + (ch + 4) * 100 + row);
+        song_lock(); *ref = (uint8_t)nv; song_unlock();
+        g_ui.dirty = 1;
+    }
+}
+
+/* REPLACE loop recording: while REC runs, old notes on armed channels are
+ * erased a little ahead of the playhead (at least a 1/16 or 80 ms, more than
+ * the UI and audio lag), so they neither play nor survive. Each loop pass
+ * replaces the one before. The sweep runs in unwrapped time: every loop wrap
+ * adds the loop length, so the erase front never jumps back over a take. */
+static double rp_prev = -1, rp_off, rp_front = -1;
+static void erase_notes(double x0, double x1) {
+    for (int t = 0; t < g_song.track_count; t++) {
+        if (!g_song.tr[t].armed) continue;
+        for (int ci = 0; ci < MAX_CLIPS; ci++) {
+            Clip *c = &g_song.clip[ci];
+            if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
+            if (c->start >= x1 || c->start + c->len <= x0) continue;
+            int hit = 0;
+            for (int k = 0; k < c->nnotes; k++) { double st = c->start + c->notes[k].t; if (st >= x0 && st < x1) { hit = 1; break; } }
+            if (!hit) continue;
+            undo_push(600);
+            song_lock();
+            int w = 0;
+            for (int k = 0; k < c->nnotes; k++) { double st = c->start + c->notes[k].t; if (st < x0 || st >= x1) c->notes[w++] = c->notes[k]; }
+            c->nnotes = (uint16_t)w;
+            song_unlock();
+            g_ui.dirty = 1;
+        }
+    }
+}
+static void rec_replace_tick(void) {
+    if (!g_rec_replace || !g_ui.rec || g_song.rec_src != REC_NOTES || !playing() || countin_left() > 0) { rp_prev = rp_front = -1; rp_off = 0; return; }
+    double now = play_tick(), ls = g_song.loop_start, ll = g_song.loop_len, lend = ls + ll;
+    int loop = g_song.loop_on && ll > 0;
+    if (rp_prev >= 0 && now + 0.5 < rp_prev) {                     /* the playhead went back */
+        if (loop && rp_prev > lend - TPB && now < ls + TPB) rp_off += ll;
+        else { rp_off = 0; rp_front = -1; }                            /* a locate: start again here */
+    }
+    rp_prev = now;
+    double ahead = 0.08 * g_song.bpm * TPB / 60.0;
+    if (ahead < STEP_TICKS) ahead = STEP_TICKS;
+    double u_now = now + rp_off, u_to = u_now + ahead;
+    if (rp_front < 0) rp_front = floor(u_now / STEP_TICKS) * STEP_TICKS;   /* from the 1/16 where the take starts */
+    if (loop && u_to - rp_front > ll) rp_front = u_to - ll;            /* never more than one pass at once */
+    while (rp_front < u_to - 1e-9) {
+        double x = rp_front, seg = u_to - rp_front;
+        if (loop && x >= lend) x = ls + fmod(x - lend, ll);
+        if (loop && x < lend && x + seg > lend) seg = lend - x;
+        erase_notes(x, x + seg);
+        rp_front += seg;
+    }
+}
+static void countin_tick(void) {
+    static int last;
+    double left = countin_left();
+    int beats = left > 0 ? (int)ceil(left / TPB - 1e-6) : 0;
+    if (beats && beats != last) ui_toast("Count-in  %d", beats);
+    last = beats;
+}
+
+/* Idle autosave: a crash or a flat battery costs at most a minute of work.
+ * Hashing the song is cheap, so edits that skip undo_push are caught too.
+ * The file is written once edits pause, never while a button is held or a
+ * take is recording, so the UI thread can't stall in the middle of a hit. */
+#define AUTOSAVE_EVERY 2.0
+#define AUTOSAVE_QUIET 6.0
+#define AUTOSAVE_MAX   60.0
+static uint64_t song_hash(void) {
+    const unsigned char *b = (const unsigned char *)&g_song;
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i + 4 <= sizeof g_song; i += 4) {
+        uint32_t w; memcpy(&w, b + i, 4);
+        h = (h ^ w) * 1099511628211ull;
+    }
+    return (h ^ gen_hash()) * 1099511628211ull;   /* GEN patterns live outside g_song */
+}
+static void autosave_tick(double t) {
+    static int init; static uint64_t saved, seen; static double next, changed, first;
+    if (t < next) return;
+    next = t + AUTOSAVE_EVERY;
+    uint64_t h = song_hash();
+    if (!init) { init = 1; saved = seen = h; return; }
+    if (h != seen) { seen = h; changed = t; if (first == 0) first = t; }
+    if (h == saved) { first = 0; return; }
+    if (t - changed < AUTOSAVE_QUIET && t - first < AUTOSAVE_MAX) return;
+    if (playing() && atomic_load(&g_rec_on)) return;
+    for (int b = 0; b < B_COUNT; b++) if (g_pad.down[b]) return;
+    char p[1200]; snprintf(p, sizeof p, "%s/autosave.d4a", g_proj_dir);
+    if (song_save(p) != 0) { d4a_log("autosave failed: %s", p); return; }
+    saved = h; first = 0;
+    d4a_log("autosave: %s", p);
+}
+
+void edit_tick(double t) {
+    if (g_aud.track >= 0 && t >= g_aud.off_at) { cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 }); g_aud.track = -1; }
+    if (g_render_at > 0 && t >= g_render_at) { g_render_at = 0; if (g_ui.clip >= 0) audio_clip_render(g_ui.clip); g_ui.dirty = 1; }
+    atomic_store(&g_play.cur_track, g_ui.track);
+    atomic_store(&g_play.fx_layer, pad_fx() ? 1 : g_ui.tab == TAB_PERFORM && !g_ui.overlay ? 2 : 0);
+    stick_zoom_loop(t);
+    int bits = 0;
+    for (int b = B_A; b <= B_R2; b++)
+        if (g_pad.down[b] && g_pad.layer_at_press[b] <= LAYER_PLAIN) bits |= 1 << b;
+    atomic_store(&g_play.mod_buttons, bits);
+    stick_knobs(t);
+    roll_sticks(t);
+    cut_sticks(t);
+    mix_stick_knobs(t);
+    gen_sticks(t);
+    gen_frame();
+    wave_sync();
+    rec_sticks();
+    int pl = playing();
+    if (g_rec_was_playing && !pl && atomic_load(&g_rec_on) && atomic_load(&g_rec_frames) > 0) {
+        rec_finish_audio();                                    /* stopping ends an audio take; the next play records a new one */
+        atomic_store(&g_rec_on, 1);
+    }
+    g_rec_was_playing = pl;
+    countin_tick();
+    rec_replace_tick();
+    links_sync();
+    tour_tick(t);
+    autosave_tick(t);
+}
+
+static void mkdirs(const char *p) { mkdir(p, 0755); }
+/* Small app settings that belong to the device, not the song: for now the
+ * Ableton Link switch. Kept in data/settings.conf. */
+static void app_settings_save(void) {
+    char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
+    FILE *f = fopen(p, "w");
+    if (!f) return;
+    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock));
+    fclose(f);
+}
+static void app_settings_load(void) {
+    char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
+    FILE *f = fopen(p, "r");
+    if (!f) { if (!getenv("D4A_TEST")) tour_start(); return; }   /* first start */
+    char k[32]; int v;
+    while (fscanf(f, "%31s %d", k, &v) == 2) {
+        if (!strcmp(k, "link") && v) { link_enable(1); link_set_tempo(g_song.bpm); }
+        else if (!strcmp(k, "theme")) theme_set(v);
+        else if (!strcmp(k, "engine")) g_wave_mode = v ? 1 : 0;   /* no line = LITE (first start) */
+        else if (!strcmp(k, "wavemax")) wave_set_max(clampi(v, 1, 8));
+        else if (!strcmp(k, "countin")) g_countin = clampi(v, 0, 2);
+        else if (!strcmp(k, "recmode")) g_rec_replace = v ? 1 : 0;
+        else if (!strcmp(k, "recq")) g_rec_quant = clampi(v, 0, 2);
+        else if (!strcmp(k, "audioblock")) g_audio_block_pref = v == 256 || v == 512 || v == 1024 ? v : 0;
+        else if (!strcmp(k, "midiclock")) atomic_store(&g_midi_clock, clampi(v, MCLK_OFF, MCLK_FOLLOW));
+        else if (!strcmp(k, "tour")) { /* seen or turned off: no walkthrough at start */ }
+    }
+    fclose(f);
+}
+static int load_sample_from(const char *name) {
+    char p[1200];
+    const char *dirs[3] = { g_samples_dir, "samples", "port/daw4all/samples" };
+    for (int i = 0; i < 3; i++) {
+        snprintf(p, sizeof p, "%s/%s", dirs[i], name);
+        struct stat st;
+        if (stat(p, &st) == 0) return sample_load(p);
+    }
+    return -1;
+}
+
+/* The launch demo gets one audio example. DEMO_LOOP.wav is a CC0 placeholder
+ * two-bar percussion loop in samples/; PLUCK.wav is the sampler's test sound. */
+void demo_load_audio(void) {
+    int have = 0;
+    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) have = 1;
+    if (!have) load_sample_from("PLUCK.wav");
+    int si = load_sample_from("DEMO_LOOP.wav");
+    if (si < 0) return;
+    int t = -1;
+    for (int i = 0; i < g_song.track_count; i++) if (!strcmp(g_song.tr[i].name, "AUDIO")) { t = i; break; }
+    if (t < 0) { t = song_add_track(); if (t < 0) return; song_lock(); snprintf(g_song.tr[t].name, sizeof g_song.tr[t].name, "AUDIO"); g_song.tr[t].engine = ENG_SAMPLER; song_unlock(); }
+    song_lock();
+    for (int b = 0; b < 16; b += 2) {
+        int ci = clip_alloc(t, b * BAR_TICKS, 2 * BAR_TICKS, CLIP_AUDIO);
+        if (ci >= 0) g_song.clip[ci].sample = (int16_t)si;
+    }
+    song_unlock();
+    for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i);
+    d4a_log("demo audio: DEMO_LOOP.wav (CC0 placeholder) on %s", g_song.tr[t].name);
+}
+
+void edit_init(const char *data_dir) {
+    snprintf(g_data, sizeof g_data, "%s", data_dir);
+    gen_init();
+    {   /* WAVE presets: wave4all's sounds (.w4p) bundled in the port's wave/ folder */
+        char wp[1200]; const char *we = getenv("D4A_WAVE");
+        const char *cand[4] = { we, NULL, "wave", "port/daw4all/wave" };
+        snprintf(wp, sizeof wp, "%s/../wave", data_dir); cand[1] = wp;
+        for (int i = 0; i < 4; i++) {
+            struct stat st;
+            if (cand[i] && *cand[i] && stat(cand[i], &st) == 0 && wave_init(g_rate, 3, cand[i]) > 0) break;
+        }
+    }
+    snprintf(g_proj_dir, sizeof g_proj_dir, "%s/projects", data_dir); mkdirs(g_proj_dir);
+    snprintf(g_rec_dir, sizeof g_rec_dir, "%s/recordings", data_dir); mkdirs(g_rec_dir);
+    const char *sd = getenv("D4A_SAMPLES"), *md = getenv("D4A_MUSIC");
+    snprintf(g_samples_dir, sizeof g_samples_dir, "%s", sd && *sd ? sd : data_dir); if (!sd || !*sd) { size_t l = strlen(g_samples_dir); snprintf(g_samples_dir + l, sizeof g_samples_dir - l, "/samples"); }
+    mkdirs(g_samples_dir);
+    snprintf(g_music_dir, sizeof g_music_dir, "%s", md && *md ? md : g_samples_dir);
+    snprintf(g_renders_dir, sizeof g_renders_dir, "%s/../renders", data_dir);
+    snprintf(g_midi_dir, sizeof g_midi_dir, "%s/../midi", data_dir); mkdirs(g_midi_dir);
+    g_ui.clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.pad_oct = 4;
+    g_ui.track_zoom = -1;
+    g_ui.sa_pad = sa_pad(36);
+    undo_init();
+    char p[1200]; snprintf(p, sizeof p, "%s/autosave.d4a", g_proj_dir);
+    if (song_load(p) != 0) { song_demo(); demo_load_audio(); }
+    track_clamp_ui();
+    cmd_send((Cmd){ CMD_REC_SRC, g_song.rec_src, 0, 0, 0 });
+    midi_load(g_data);
+    app_settings_load();
+    /* A fresh song has no samples, so the SAMPLER presets would be silent.
+     * Load the small bundled PLUCK.wav (the port installs it in samples/);
+     * any song that already has samples is left alone. */
+    int have_sample = 0;
+    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) have_sample = 1;
+    if (!have_sample) {
+        char sp[1200];
+        snprintf(sp, sizeof sp, "%s/PLUCK.wav", g_samples_dir);
+        struct stat st;
+        if (stat(sp, &st) == 0 && sample_load(sp) >= 0) d4a_log("sample: loaded %s", sp);
+    }
+}
+void edit_quit(void) {
+    app_settings_save();
+    char p[1200]; snprintf(p, sizeof p, "%s/autosave.d4a", g_proj_dir);
+    if (song_save(p) != 0) d4a_log("autosave failed: %s", p);
+}
+
+/* ---- 1.25: what the bottom bar says while SELECT or START is held ------------------------------
+ * The buttons are on the sheet above; the bar keeps what you would otherwise have to look up. */
+void layer_status(int layer, char *b, int n) {
+    int o = 0;
+    #define ADD(...) do { if (o < n) o += snprintf(b + o, (size_t)(n - o), __VA_ARGS__); } while (0)
+    const char *SEP = "   \xC2\xB7   ";
+    b[0] = 0;
+    if (layer == LAYER_EDIT) {
+        ADD("UNDO %d  /  REDO %d", undo_steps(0), undo_steps(1));
+        int ci = g_ui.clip;
+        if (ci >= 0 && g_song.clip[ci].used) {
+            const Clip *c = &g_song.clip[ci];
+            if (c->kind == CLIP_MIDI) ADD("%sCLIP %s  %d.%d  %d bar%s  %d notes%s", SEP, g_song.tr[c->track].name, c->start / BAR_TICKS + 1, c->start % BAR_TICKS / TPB + 1,
+                                          c->len / BAR_TICKS, c->len / BAR_TICKS == 1 ? "" : "s", c->nnotes, c->link ? "  linked" : "");
+            else ADD("%sAUDIO CLIP %s  %d.%d  %d bar%s", SEP, g_song.tr[c->track].name, c->start / BAR_TICKS + 1, c->start % BAR_TICKS / TPB + 1, c->len / BAR_TICKS, c->len / BAR_TICKS == 1 ? "" : "s");
+        } else ADD("%sNO CLIP SELECTED", SEP);
+        if (g_have_clip) ADD("%sCOPIED: %s, %d bar%s", SEP, g_clipboard.kind == CLIP_MIDI ? "MIDI" : "AUDIO", g_clipboard.len / BAR_TICKS, g_clipboard.len / BAR_TICKS == 1 ? "" : "s");
+        static const char *Q[3] = { "1/16", "1/32", "OFF" };
+        ADD("%sREC QUANTISE %s", SEP, Q[clampi(g_rec_quant, 0, 2)]);
+    } else {
+        ADD("%.1f BPM", g_song.bpm);
+        if (g_song.swing > 50) ADD("  SWING %d%%", g_song.swing);
+        if (g_song.loop_on && g_song.loop_len > 0) ADD("%sLOOP %d-%d", SEP, g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
+        else ADD("%sLOOP OFF", SEP);
+        ADD("%sCLICK %s", SEP, atomic_load(&g_play.metronome) ? "ON" : "OFF");
+        ADD("%sREC %s %s", SEP, g_song.rec_src == REC_NOTES ? "NOTES" : g_song.rec_src == REC_MIX ? "MIX" : "INPUT", g_rec_replace ? "REPLACE" : "OVERDUB");
+        if (g_countin) ADD("  COUNT-IN %d", g_countin);
+        int mc = atomic_load(&g_midi_clock);
+        if (mc) ADD("%sMIDI CLOCK %s", SEP, mc == MCLK_SEND ? "SEND" : "FOLLOW");
+        if (link_enabled()) ADD("%sLINK %d", SEP, link_peers());
+        int late = atomic_load(&g_play.late);
+        if (late) ADD("%sLATE %d", SEP, late);
+    }
+    #undef ADD
+}

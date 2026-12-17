@@ -1,0 +1,1 @@
+Ableton Link a8486ac (github.com/Ableton/link, Dec 7 2026): include/ + licences only. asio from its submodule (8806a68): asio/include only.

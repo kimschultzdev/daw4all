@@ -1,0 +1,101 @@
+/* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
+ * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
+/* Part of edit.c (included there, in order: not compiled on its own). */
+static char g_data[1024], g_proj_dir[1100], g_rec_dir[1100], g_samples_dir[1100], g_music_dir[1100];
+static char g_midi_dir[1100], g_renders_dir[1100];   /* 1.24: MIDI files to import, exports */
+static void app_settings_save(void);
+static int g_audio_block_pref;   /* AUDIO BUFFER: 0 = the launcher's choice, else 256 / 512 / 1024 (next start) */
+const char *CUT_NAME[NCUT] = { "START", "END", "GAIN", "FADE IN", "FADE OUT", "PITCH", "FINE", "MODE", "STRETCH", "REVERSE", "NORMALISE", "FIT TO CLIP" };
+
+/* midi.c */
+typedef struct { uint8_t used, is_cc, num, kind, id; } MidiMap;
+#define MIDI_MAPS 32
+extern MidiMap g_midi_map[MIDI_MAPS];
+extern int g_midi_learn, g_midi_learn_id;
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static double play_tick(void) { return atomic_load(&g_play.tick_x1000) / 1000.0; }
+static int playing(void) { return atomic_load(&g_play.playing); }
+static double countin_left(void) { return atomic_load(&g_play.countin_x1000) / 1000.0; }
+/* where a played note goes: the tick the player heard when the button or key went down */
+static double rec_tick(void) { return audio_heard_tick(g_event_wall > 0 ? g_event_wall : now_seconds()); }
+/* recording preferences, saved in settings.conf */
+static int g_countin;        /* bars of count-in before a recording starts: 0, 1, 2 */
+static int g_rec_replace;    /* loop recording: 0 = overdub (add), 1 = replace each pass */
+static int g_rec_quant;      /* recorded note starts: 0 = 1/16, 1 = 1/32, 2 = off (as played) */
+static const char *REC_Q_NAME[3] = { "1/16", "1/32", "OFF  (as played)" };
+
+/* the button mapped to A ("Select / place") held down: d-pad changes values */
+int ok_held(void) {
+    /* A tap is dispatched on release. A chord uses the latched action. */
+    int a_down = 0, other = 0;
+    for (int b = 0; b < B_COUNT; b++) {
+        if (!g_pad.down[b]) continue;
+        if (g_pad.action[b] == ACT_OK && g_pad.layer_at_press[b] == pad_layer()) a_down = 1;
+        else other = 1;
+    }
+    return a_down && other;
+}
+
+/* ---- audition: a short note so you hear what you touch ------------------------ */
+static struct { int track, note; double off_at; } g_aud = { -1, 0, 0 };
+static void audition(int t, int note, int vel) {
+    if (g_aud.track >= 0) cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 });
+    cmd_send((Cmd){ CMD_NOTE_ON, t, note, vel, 0 });
+    g_aud.track = t; g_aud.note = note; g_aud.off_at = now_seconds() + 0.35;
+}
+static int track_note(int t) {     /* a typical note to audition a track with */
+    if (track_kit(&g_song.tr[t])) return sa_notes[g_ui.sa_pad];
+    int f = plugin_flags(g_song.tr[t].engine);
+    return (f & PF_MONO) ? 45 : 60;
+}
+
+/* ---- the song changes everyone makes ------------------------------------------ */
+static void set_param(int t, int k, int v) {
+    song_lock(); g_song.tr[t].p[k] = (uint8_t)clampi(v, 0, 127); song_unlock();
+}
+
+/* ---- arm + automation ------------------------------------------------------------- */
+static void rec_toggle(void);
+
+/* ---- arm + automation ------------------------------------------------------------- */
+static void arm_toggle(int t) {
+    if (t < 0 || t >= g_song.track_count) return;
+    undo_push(0);
+    song_lock(); g_song.tr[t].armed ^= 1; song_unlock();
+    if (g_song.tr[t].armed) ui_toast("%s ARMED  \xC2\xB7  A again to disarm  \xC2\xB7  REC + play", g_song.tr[t].name);
+    else ui_toast("%s disarmed", g_song.tr[t].name);
+}
+
+/* Add a visible automation mapping: a stick -> a channel parameter. The first
+ * press puts STICK L X -> CUTOFF in the matrix; later presses add the next
+ * parameter/stick pair. It also enables auto-write and the channel arm. */
+static void automation_add(int t) {
+    if (t < 0 || t >= g_song.track_count) return;
+    Track *tr = &g_song.tr[t];
+    int free_slot = -1, stick_slots = 0;
+    for (int m = 0; m < MAX_MODS; m++) {
+        if (tr->mod[m].amount == 0 && free_slot < 0) free_slot = m;
+        if (tr->mod[m].amount && tr->mod[m].src >= MOD_LX && tr->mod[m].src <= MOD_RY) stick_slots++;
+    }
+    if (free_slot < 0) { ui_toast("Automation matrix is full (%d slots)", MAX_MODS); return; }
+    static const int DST[8] = { P_M5, P_M6, P_M7, P_M2, P_M1, P_M8, P_SENDA, P_SENDB };
+    int src = MOD_LX + (stick_slots % 4);
+    int dst = DST[stick_slots % 8];
+    undo_push(0);
+    song_lock();
+    tr->mod[free_slot].src = (uint8_t)src;
+    tr->mod[free_slot].dst = (uint8_t)dst;
+    tr->mod[free_slot].amount = 64;
+    tr->auto_write = 1;
+    tr->armed = 1;
+    song_unlock();
+    if (g_song.rec_src != REC_NOTES) { song_lock(); g_song.rec_src = REC_NOTES; song_unlock(); cmd_send((Cmd){ CMD_REC_SRC, REC_NOTES, 0, 0, 0 }); }
+    if (!g_ui.rec) rec_toggle();
+    ui_toast("AUTO %d: %s -> %s  \xC2\xB7  armed + REC  \xC2\xB7  PLAY over a MIDI clip and move the stick", free_slot + 1, MOD_SRC_NAME[src], track_param(t, dst));
+}
+static int scale_note(int degree, int base_oct) {   /* degree 0.. in the song's scale */
+    static const int MIN[7] = { 0, 2, 3, 5, 7, 8, 10 }, MAJ[7] = { 0, 2, 4, 5, 7, 9, 11 };
+    int o = degree / 7, d = degree % 7;
+    return 12 * (base_oct + 1) + g_song.key + (g_song.scale ? MAJ[d] : MIN[d]) + 12 * o;
+}

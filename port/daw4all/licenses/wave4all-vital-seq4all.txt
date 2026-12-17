@@ -1,0 +1,13 @@
+daw4all includes, under the GNU GPL version 3 or later (see LICENSE):
+
+- The WAVE engine: wave4all's sound engine (Kim Schultz), which is the synthesis engine
+  of Vital by Matt Tytel (github.com/mtytel/vital, GPL-3.0-or-later), with small changes
+  marked "wave4all:". daw4all is not made by or affiliated with Vital Audio. No Vital
+  factory presets are included: the sounds in wave/ are wave4all's own.
+- The GEN engines: seq4all's engines (Kim Schultz, GPL-3.0-or-later), with small changes
+  marked "daw4all:". seq4all's harmony follows the functional harmony of Carlos Almada,
+  Ian Guest and Almir Chediak; break patterns are approximate transcriptions credited to
+  their drummers.
+- pffft (Julien Pommier, hayguen fork; BSD-like, pffft-BSD.txt), audio-resampler
+  (David Bryant, BSD-3-Clause), Signalsmith Stretch and Signalsmith Linear (Signalsmith
+  Audio, MIT).

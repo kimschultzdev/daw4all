@@ -1,0 +1,363 @@
+/* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
+ * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
+/* Part of edit.c (included there, in order: not compiled on its own). */
+/* ---- settings ------------------------------------------------------------------------- */
+enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, NSONG };
+enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
+enum { TH_THEME, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
+static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG%d.d4a", g_proj_dir, slot + 1); }
+static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
+enum { MR_USB, MR_WIFI, MR_LINK, MR_CLOCK, MR_IN, MR_LEARN_SET, MR_LEARN_ACT, MR_MAP0 };
+int settings_rows(void) {
+    if (g_ui.set_page == SET_PAD) return 1 + B_COUNT - 3;
+    if (g_ui.set_page == SET_MIDI) { int n = MR_MAP0; for (int i = 0; i < MIDI_MAPS; i++) n += g_midi_map[i].used; return n; }
+    if (g_ui.set_page == SET_RECORD) return NRECORD;
+    if (g_ui.set_page == SET_THEME) return NTHEME_ROWS;
+    return NSONG;
+}
+static int pad_row_button(int r) { int b = r - 1; if (b >= B_SELECT) b += 2; return b; }   /* skip SELECT / START */
+static int learn_action = ACT_UP;
+static int midi_row_map(int r) { int k = r - MR_MAP0; for (int i = 0; i < MIDI_MAPS; i++) if (g_midi_map[i].used && k-- == 0) return i; return -1; }
+const char *settings_row(int i, int *hdr) {
+    static char b[160];
+    *hdr = 0;
+    if (g_ui.set_page == SET_PAD) {
+        if (i == 0) { snprintf(b, sizeof b, "LAYER   < %s >", g_ui.map_layer == 0 ? "PLAIN" : g_ui.map_layer == 1 ? "HOLD SELECT" : g_ui.map_layer == LAYER_FN ? "HOLD FN" : "HOLD START"); *hdr = 1; return b; }
+        int bt = pad_row_button(i);
+        snprintf(b, sizeof b, "%-7s %s", BNAME[bt], ACT_NAME[g_pad_map[g_ui.map_layer][bt]]);
+        return b;
+    }
+    if (g_ui.set_page == SET_MIDI) {
+        if (i == MR_USB) {
+            if (!midi_switch_available()) snprintf(b, sizeof b, "USB MIDI       NOT AVAILABLE  (no r36midi)");
+            else if (midi_switch_busy()) snprintf(b, sizeof b, "USB MIDI       < WORKING... >");
+            else snprintf(b, sizeof b, "USB MIDI       < %s >%s", midi_usb_on() ? "ON" : "OFF", midi_usb_on() ? "   cable in" : "");
+            return b;
+        }
+        if (i == MR_WIFI) {
+            if (!midi_switch_available()) snprintf(b, sizeof b, "WiFi MIDI      NOT AVAILABLE  (no r36midi)");
+            else if (midi_switch_busy()) snprintf(b, sizeof b, "WiFi MIDI      < WORKING... >");
+            else snprintf(b, sizeof b, "WiFi MIDI      < %s >   %s", midi_wifi_on() ? "ON" : "OFF", midi_net_name());
+            return b;
+        }
+        if (i == MR_LINK) {
+            snprintf(b, sizeof b, "ABLETON LINK   < %s >   %d peer%s", link_enabled() ? "ON" : "OFF", link_peers(), link_peers() == 1 ? "" : "s");
+            return b;
+        }
+        if (i == MR_CLOCK) {
+            int m = atomic_load(&g_midi_clock);
+            if (m == MCLK_SEND) snprintf(b, sizeof b, "MIDI CLOCK     < SEND >   gear follows daw4all (start / stop / bar)");
+            else if (m == MCLK_FOLLOW) {
+                MclkSnap xs; double bpm = mclk_get(&xs) ? mclk_bpm(&xs, now_seconds()) : 0;
+                if (link_enabled()) snprintf(b, sizeof b, "MIDI CLOCK     < FOLLOW >   Link is on: Link leads");
+                else if (bpm > 0) snprintf(b, sizeof b, "MIDI CLOCK     < FOLLOW >   %.1f BPM in, %s", bpm, xs.running ? "playing" : "stopped");
+                else snprintf(b, sizeof b, "MIDI CLOCK     < FOLLOW >   waiting for a clock...");
+            } else snprintf(b, sizeof b, "MIDI CLOCK     < OFF >");
+            return b;
+        }
+        if (i == MR_IN) { snprintf(b, sizeof b, "MIDI IN: %s", midi_status()); *hdr = 1; return b; }
+        if (i == MR_LEARN_SET) { snprintf(b, sizeof b, "LEARN SETTING  < %s >%s", track_param(g_ui.track, g_midi_learn_id < NPARAMS ? g_midi_learn_id : 0), g_midi_learn == 1 ? "   (move a knob...)" : "   A = learn"); return b; }
+        if (i == MR_LEARN_ACT) { snprintf(b, sizeof b, "LEARN BUTTON   < %s >%s", ACT_NAME[learn_action], g_midi_learn == 2 ? "   (press a key / pad...)" : "   A = learn"); return b; }
+        int m = midi_row_map(i);
+        if (m < 0) return "";
+        MidiMap *mm = &g_midi_map[m];
+        snprintf(b, sizeof b, "%s %3d  ->  %s   (B removes)", mm->is_cc ? "CC  " : "NOTE", mm->num, mm->kind ? ACT_NAME[mm->id % NACT] : track_param(g_ui.track, mm->id % NPARAMS));
+        return b;
+    }
+    char p[1200];
+    if (g_ui.set_page == SET_THEME) {
+        switch (i) {
+        case TH_THEME: snprintf(b, sizeof b, "THEME  < %s >", theme_name(theme_current())); break;
+        case TH_PREVIEW: snprintf(b, sizeof b, "PREVIEW   panel / text / accent / track colours"); *hdr = 1; break;
+        case TH_INFO: snprintf(b, sizeof b, "Saved in data/settings.conf   \xC2\xB7   left/right or A changes"); *hdr = 1; break;
+        }
+        return b;
+    }
+    if (g_ui.set_page == SET_RECORD) {
+        switch (i) {
+        case RR_SOURCE: snprintf(b, sizeof b, "RECORD SOURCE  < %s >", g_song.rec_src == REC_NOTES ? "NOTES + STICKS" : g_song.rec_src == REC_MIX ? "THE MIX (resample)" : "AUDIO INPUT"); break;
+        case RR_COUNTIN: snprintf(b, sizeof b, "COUNT-IN  < %s >", g_countin == 0 ? "OFF" : g_countin == 1 ? "1 BAR" : "2 BARS"); break;
+        case RR_LOOPREC: snprintf(b, sizeof b, "LOOP RECORDING  < %s >", g_rec_replace ? "REPLACE  (each pass replaces the last)" : "OVERDUB  (add to what is there)"); break;
+        case RR_QUANT: snprintf(b, sizeof b, "RECORD QUANTISE  < %s >", REC_Q_NAME[g_rec_quant]); break;
+        case RR_NOTES: snprintf(b, sizeof b, "NOTES + STICKS   pads / MIDI notes + stick automation"); *hdr = 1; break;
+        case RR_MIX: snprintf(b, sizeof b, "THE MIX   resample the master into a new audio clip"); *hdr = 1; break;
+        case RR_INPUT: snprintf(b, sizeof b, "AUDIO INPUT   line in / microphone"); *hdr = 1; break;
+        case RR_WRITE: snprintf(b, sizeof b, "AUTO on a MIX strip sets this source and turns REC on"); *hdr = 1; break;
+        case RR_CLOSE: snprintf(b, sizeof b, "Arm the channel with R on its strip, then play"); *hdr = 1; break;
+        }
+        return b;
+    }
+    switch (i) {
+    case SR_SAVE: slot_path(p, sizeof p, g_ui.slot); snprintf(b, sizeof b, "SAVE SONG    < slot %d >%s", g_ui.slot + 1, file_exists(p) ? "  (overwrites)" : ""); break;
+    case SR_LOAD: slot_path(p, sizeof p, g_ui.slot); snprintf(b, sizeof b, "LOAD SONG    < slot %d >%s", g_ui.slot + 1, file_exists(p) ? "" : "  (empty)"); break;
+    case SR_NEW: snprintf(b, sizeof b, "NEW SONG"); break;
+    case SR_DEMO: snprintf(b, sizeof b, "LOAD THE DEMO"); break;
+    case SR_EXPORT: snprintf(b, sizeof b, "EXPORT SONG AS WAV  (renders/)"); break;
+    case SR_STEMS: snprintf(b, sizeof b, "EXPORT STEMS  one WAV per channel + FX, all from bar 1"); break;
+    case SR_MIDI_EXPORT: snprintf(b, sizeof b, "EXPORT MIDI FILE  (.mid, one track per channel)"); break;
+    case SR_MIDI_IMPORT: snprintf(b, sizeof b, "IMPORT MIDI FILE  as new channels (midi/ folder)"); break;
+    case SR_TEMPO: snprintf(b, sizeof b, "TEMPO      < %.0f BPM >", g_song.bpm); break;
+    case SR_KEY: snprintf(b, sizeof b, "KEY        < %s %s >", NOTE_NAMES[g_song.key % 12], g_song.scale ? "major" : "minor"); break;
+    case SR_SWING: { int v = g_song.swing > 50 ? g_song.swing : 50;
+        snprintf(b, sizeof b, "SWING      < %d %% >%s", v, v == 50 ? "  straight" : v >= 66 && v <= 67 ? "  triplet feel" : ""); break; }
+    case SR_CHSWING: { int t = clampi(g_ui.track, 0, g_song.track_count - 1), v = g_song.tr[t].swing;
+        if (v) snprintf(b, sizeof b, "CHANNEL SWING  %s  < %d %% >", g_song.tr[t].name, v);
+        else snprintf(b, sizeof b, "CHANNEL SWING  %s  < SONG (%d %%) >", g_song.tr[t].name, swing_pct(&g_song, t));
+        break; }
+    case SR_ENGINE: snprintf(b, sizeof b, "SYNTH ENGINE  < %s >", g_wave_mode ? "WAVE  (wave4all, heavier)" : "LITE  (light, every channel)"); break;
+    case SR_WAVEMAX: snprintf(b, sizeof b, "WAVE CHANNELS < %d >   %d in use%s", wave_max(), wave_count(), g_wave_mode ? "" : "  (WAVE is off)"); break;
+    case SR_BUFFER: {
+        int now = audio_block();
+        char want[24]; if (g_audio_block_pref) snprintf(want, sizeof want, "%d", g_audio_block_pref); else snprintf(want, sizeof want, "AUTO");
+        if (now) snprintf(b, sizeof b, "AUDIO BUFFER < %s >   now %d (%.1f ms)  \xC2\xB7  late %d%s", want, now, now * 1000.0 / g_rate,
+                          atomic_load(&g_play.late), g_audio_block_pref && g_audio_block_pref != now ? "  \xC2\xB7  restart to apply" : "");
+        else snprintf(b, sizeof b, "AUDIO BUFFER < %s >   (no audio device)", want);
+        break;
+    }
+    case SR_TOUR: snprintf(b, sizeof b, "WALKTHROUGH  %s", g_tour >= 0 ? "< ON: step %d of 7 >" : "(A starts it)"); if (g_tour >= 0) { char tmp[64]; snprintf(tmp, sizeof tmp, b, g_tour + 1); snprintf(b, sizeof b, "%s", tmp); } break;
+    case SR_ABOUT: snprintf(b, sizeof b, "daw4all %s  -  %s", D4A_VERSION, D4A_CREDIT); *hdr = 1; break;
+    }
+    return b;
+}
+static void settings_action(int a) {
+    static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
+    if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) {
+        int k = 0;
+        for (int i = 0; i < SET_COUNT; i++) if (ORDER[i] == g_ui.set_page) k = i;
+        if (g_ui.set_page == SET_PAD) mapping_save(g_data);
+        if (g_ui.set_page == SET_MIDI) { g_midi_learn = 0; midi_save(g_data); }
+        k = (k + (a == ACT_TAB_NEXT ? 1 : SET_COUNT - 1)) % SET_COUNT;
+        g_ui.set_page = ORDER[k]; g_ui.ov_sel = 0; g_ui.ov_scroll = 0;
+        return;
+    }
+    int n = settings_rows(), r = g_ui.ov_sel;
+    int d = a == ACT_RIGHT ? 1 : a == ACT_LEFT ? -1 : 0;
+    if (a == ACT_UP) { g_ui.ov_sel = clampi(r - 1, 0, n - 1); return; }
+    if (a == ACT_DOWN) { g_ui.ov_sel = clampi(r + 1, 0, n - 1); return; }
+    if (g_ui.set_page == SET_PAD) {
+        if (a == ACT_BACK) { mapping_save(g_data); g_ui.overlay = OV_NONE; ui_toast("Gamepad mapping saved"); return; }
+        if (r == 0 && d) { g_ui.map_layer = (g_ui.map_layer + d + NLAYERS) % NLAYERS; return; }
+        if (r > 0 && d) {
+            int bt = pad_row_button(r);
+            int *m = &g_pad_map[g_ui.map_layer][bt];
+            *m = (*m + d + NACT) % NACT;
+            if (g_ui.map_layer == LAYER_PLAIN && (bt == B_L1 || bt == B_R1) && *m != ACT_TAB_PREV && *m != ACT_TAB_NEXT) ui_toast("Careful: keep a button for changing tabs");
+            return;
+        }
+        if (a == ACT_OK && r > 0) {                           /* A: this button back to its default */
+            int save[NLAYERS][B_COUNT]; memcpy(save, g_pad_map, sizeof save);
+            mapping_defaults();
+            int bt = pad_row_button(r), def = g_pad_map[g_ui.map_layer][bt];
+            memcpy(g_pad_map, save, sizeof save);
+            g_pad_map[g_ui.map_layer][bt] = def;
+        }
+        return;
+    }
+    if (g_ui.set_page == SET_MIDI) {
+        if (r == MR_LEARN_SET && d) { g_midi_learn_id = (g_midi_learn_id + d + NPARAMS) % NPARAMS; return; }
+        if (r == MR_LEARN_ACT && d) { learn_action = (learn_action + d + NACT) % NACT; if (!learn_action) learn_action = d > 0 ? 1 : NACT - 1; return; }
+        if (a == ACT_OK && r == MR_USB && midi_switch_available() && !midi_switch_busy()) {
+            midi_switch(0, !midi_usb_on()); ui_toast("USB MIDI %s...", midi_usb_on() ? "off" : "on"); return;
+        }
+        if (a == ACT_OK && r == MR_WIFI && midi_switch_available() && !midi_switch_busy()) {
+            midi_switch(1, !midi_wifi_on()); ui_toast("WiFi MIDI %s...", midi_wifi_on() ? "off" : "on"); return;
+        }
+        if (a == ACT_OK && r == MR_LINK) {
+            int on = !link_enabled();
+            link_enable(on);
+            if (on) link_set_tempo(g_song.bpm);
+            else cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });   /* back to the song's tempo */
+            app_settings_save();
+            ui_toast("Ableton Link %s", on ? "on - following the session tempo" : "off");
+            return;
+        }
+        if (r == MR_CLOCK && (d || a == ACT_OK)) {
+            int m = (atomic_load(&g_midi_clock) + (d ? d : 1) + 3) % 3;
+            atomic_store(&g_midi_clock, m);
+            app_settings_save();
+            ui_toast(m == MCLK_SEND ? "MIDI clock: SEND - drum machines and sequencers follow daw4all" :
+                     m == MCLK_FOLLOW ? "MIDI clock: FOLLOW - tempo, start and stop come from the MIDI master" : "MIDI clock: off");
+            if (m != MCLK_FOLLOW) cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });   /* back to the song's tempo */
+            return;
+        }
+        if (a == ACT_OK && r == MR_LEARN_SET) { g_midi_learn = 1; return; }
+        if (a == ACT_OK && r == MR_LEARN_ACT) { g_midi_learn = 2; g_midi_learn_id = learn_action; return; }
+        if (a == ACT_BACK) {
+            int m = midi_row_map(r);
+            if (m >= 0) { g_midi_map[m].used = 0; midi_save(g_data); return; }
+            g_midi_learn = 0; midi_save(g_data); g_ui.overlay = OV_NONE; return;
+        }
+        return;
+    }
+    if (g_ui.set_page == SET_THEME) {
+        if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
+        if (r == TH_THEME && (d || a == ACT_OK)) {
+            int n = (theme_current() + (d ? d : 1) + theme_count()) % theme_count();
+            theme_set(n); app_settings_save();
+            ui_toast("Theme: %s", theme_name(n));
+        }
+        return;
+    }
+    if (g_ui.set_page == SET_RECORD) {
+        if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
+        if (r == RR_COUNTIN && (d || a == ACT_OK)) {
+            g_countin = (g_countin + (d ? d : 1) + 3) % 3; app_settings_save();
+            ui_toast("Count-in: %s", g_countin == 0 ? "off" : g_countin == 1 ? "1 bar" : "2 bars");
+        }
+        if (r == RR_QUANT && (d || a == ACT_OK)) {
+            g_rec_quant = (g_rec_quant + (d ? d : 1) + 3) % 3; app_settings_save();
+            ui_toast("Record quantise: %s", REC_Q_NAME[g_rec_quant]);
+        }
+        if (r == RR_LOOPREC && (d || a == ACT_OK)) {
+            g_rec_replace = !g_rec_replace; app_settings_save();
+            ui_toast(g_rec_replace ? "Loop recording: REPLACE" : "Loop recording: OVERDUB");
+        }
+        if (r == RR_SOURCE && (d || a == ACT_OK)) {
+            if (a == ACT_OK && !d) d = 1;
+            song_lock(); g_song.rec_src = (uint8_t)((g_song.rec_src + d + 3) % 3); song_unlock();
+            cmd_send((Cmd){ CMD_REC_SRC, g_song.rec_src, 0, 0, 0 });
+            ui_toast("Record source: %s", g_song.rec_src == REC_NOTES ? "NOTES + STICKS" : g_song.rec_src == REC_MIX ? "THE MIX" : "AUDIO INPUT");
+        }
+        return;
+    }
+    char p[1200];
+    if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
+    switch (r) {
+    case SR_SAVE: case SR_LOAD:
+        if (d) { g_ui.slot = (g_ui.slot + d + 8) % 8; break; }
+        if (a != ACT_OK) break;
+        slot_path(p, sizeof p, g_ui.slot);
+        if (r == SR_SAVE) ui_toast(song_save(p) == 0 ? "Saved to slot %d" : "Could not save slot %d", g_ui.slot + 1);
+        else {
+            cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 });
+            if (song_load(p) == 0) { undo_push(0); track_clamp_ui(); ui_toast("Loaded slot %d", g_ui.slot + 1); g_ui.clip = -1; g_ui.overlay = OV_NONE; }
+            else ui_toast("Slot %d is empty", g_ui.slot + 1);
+        }
+        break;
+    case SR_NEW: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.overlay = OV_NONE; ui_toast("New song"); } break;
+    case SR_DEMO: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_demo(); demo_load_audio(); track_clamp_ui(); g_ui.clip = -1; g_ui.overlay = OV_NONE; ui_toast("Demo loaded"); } break;
+    case SR_EXPORT: case SR_STEMS:
+        if (a == ACT_OK) {
+            int32_t end = song_end();
+            if (!end) { ui_toast("Nothing to export"); break; }
+            char name[64], safe[40]; time_t now = time(NULL); strftime(name, sizeof name, "%Y%m%d-%H%M%S", localtime(&now));
+            snprintf(safe, sizeof safe, "%s", g_song.name);
+            for (char *c = safe; *c; c++) if (*c == '/' || *c == '\\') *c = '_';
+            mkdir(g_renders_dir, 0755);
+            cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 });
+            double t0 = now_seconds();
+            if (r == SR_EXPORT) {
+                snprintf(p, sizeof p, "%s/%s-%s.wav", g_renders_dir, safe, name);
+                int ok = export_wav(p, 0, end) == 0;
+                ui_toast(ok ? "Exported in %.1f s: renders/%s-%s.wav" : "Export failed", now_seconds() - t0, safe, name);
+            } else {
+                char dir[1200]; snprintf(dir, sizeof dir, "%s/%s-%s STEMS", g_renders_dir, safe, name);
+                mkdir(dir, 0755);
+                snprintf(p, sizeof p, "%s/MIX.wav", dir);
+                int ns = 0, ok = export_render(p, dir, 0, end, &ns) == 0;
+                if (ok) ui_toast("%d stems + MIX in %.1f s: renders/%s-%s STEMS/", ns, now_seconds() - t0, safe, name);
+                else ui_toast("Stem export failed (card full?)");
+            }
+        }
+        break;
+    case SR_MIDI_EXPORT:
+        if (a == ACT_OK) {
+            char name[64], safe[40], msg[200]; time_t now = time(NULL); strftime(name, sizeof name, "%Y%m%d-%H%M%S", localtime(&now));
+            snprintf(safe, sizeof safe, "%s", g_song.name);
+            for (char *c = safe; *c; c++) if (*c == '/' || *c == '\\') *c = '_';
+            mkdir(g_renders_dir, 0755);
+            snprintf(p, sizeof p, "%s/%s-%s.mid", g_renders_dir, safe, name);
+            midi_file_export(p, msg, sizeof msg);
+            ui_toast("%s", msg);
+        }
+        break;
+    case SR_MIDI_IMPORT:
+        if (a == ACT_OK) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = 3; g_br_dir[0] = 0; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
+        break;
+    case SR_TEMPO: if (d) {
+        song_lock(); g_song.bpm = (float)clampi((int)g_song.bpm + d, 20, 300); song_unlock();
+        cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
+        if (link_enabled()) link_set_tempo(g_song.bpm);
+    } break;
+    case SR_KEY: if (d) { song_lock(); int k = g_song.key + g_song.scale * 12 + d; k = (k + 24) % 24; g_song.key = (uint8_t)(k % 12); g_song.scale = (uint8_t)(k / 12); song_unlock(); } break;
+    case SR_SWING: if (d) {
+        undo_push(960);
+        song_lock(); g_song.swing = (uint8_t)clampi((g_song.swing > 50 ? g_song.swing : 50) + d, 50, 75); song_unlock();
+    } break;
+    case SR_CHSWING: if (d || a == ACT_OK) {
+        int t = clampi(g_ui.track, 0, g_song.track_count - 1), v = g_song.tr[t].swing;
+        if (a == ACT_OK && !d) v = 0;                                   /* A: follow the song again */
+        else v = v == 0 ? (d > 0 ? 50 : 75) : v + d;                    /* SONG <-> 50 .. 75 */
+        if (v < 50 || v > 75) v = 0;
+        undo_push(961);
+        song_lock(); g_song.tr[t].swing = (uint8_t)v; song_unlock();
+    } break;
+    case SR_ENGINE: if (d || a == ACT_OK) {
+        g_wave_mode = !g_wave_mode;
+        cmd_send((Cmd){ CMD_PANIC, 0, 0, 0, 0 });
+        undo_push(0);
+        song_lock();   /* the knobs mean different things in each engine: reload every synth channel's preset */
+        for (int t = 0; t < g_song.track_count; t++) {
+            Track *tr = &g_song.tr[t];
+            if (tr->engine <= ENG_PLUCK) preset_apply(tr, tr->engine, g_wave_mode ? tr->wpre : tr->preset);
+        }
+        song_unlock();
+        wave_sync();
+        app_settings_save();
+        ui_toast(g_wave_mode ? "WAVE: synth channels use wave4all (up to %d). Heavier on the CPU." : "LITE: the light engine on every channel%s", wave_max(), "");
+    } break;
+    case SR_BUFFER: if (d || a == ACT_OK) {
+        static const int B[4] = { 0, 256, 512, 1024 };
+        int i = 0; while (i < 3 && B[i] != g_audio_block_pref) i++;
+        i = (i + (d ? d : 1) + 4) % 4; g_audio_block_pref = B[i];
+        atomic_store(&g_play.late, 0);
+        app_settings_save();
+        if (g_audio_block_pref) ui_toast("Audio buffer %d frames (%.1f ms) from the next start. Watch \"late\": it should stay 0.", g_audio_block_pref, g_audio_block_pref * 1000.0 / g_rate);
+        else ui_toast("Audio buffer: the launcher's choice from the next start");
+    } break;
+    case SR_TOUR: if (a == ACT_OK || d) {
+        if (g_tour >= 0) { g_tour = -1; ui_toast("Walkthrough off"); }
+        else { tour_start(); g_ui.overlay = OV_NONE; g_ui.tab = TAB_ARRANGE; g_ui.arr_chan = 0; ui_toast("Walkthrough: follow the card at the top"); }
+        app_settings_save();
+    } break;
+    case SR_WAVEMAX: if (d) {
+        wave_set_max(clampi(wave_max() + d, 1, 8));
+        if (wave_count() > wave_max())   /* fewer allowed: the last channels go back to LITE */
+            for (int t = MAX_TRACKS - 1; t >= 0 && wave_count() > wave_max(); t--) if (wave_has(t)) { wave_detach(t); g_wkey[t] = 0; }
+        app_settings_save();
+    } break;
+    }
+}
+
+/* ---- tap tempo -------------------------------------------------------------------------
+ * Tap along on the beat: the tempo is the average of the last taps (up to 8 gaps), so it
+ * settles fast and one late tap barely moves it. A pause of more than 2 s starts over.
+ * Club music sits on whole BPM, so a result within 0.15 of a whole number snaps to it;
+ * otherwise it keeps one decimal. Needs 4 taps (3 gaps) before it changes the tempo. */
+static double g_taps[9]; static int g_ntaps;
+static void tap_tempo(void) {
+    double now = now_seconds();
+    if (g_ntaps && now - g_taps[g_ntaps - 1] > 2.0) g_ntaps = 0;
+    if (g_ntaps == 9) { memmove(g_taps, g_taps + 1, sizeof(double) * 8); g_ntaps = 8; }
+    g_taps[g_ntaps++] = now;
+    if (g_ntaps < 4) { ui_toast("Tap tempo: %d", g_ntaps); return; }
+    double bpm = 60.0 * (g_ntaps - 1) / (g_taps[g_ntaps - 1] - g_taps[0]);
+    if (bpm < 40 || bpm > 300) { ui_toast("Tap tempo: too slow / fast"); return; }
+    double w = floor(bpm + 0.5);
+    bpm = fabs(bpm - w) < 0.15 ? w : floor(bpm * 10 + 0.5) / 10;
+    song_lock(); g_song.bpm = (float)bpm; song_unlock();
+    cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, bpm }); atomic_store(&g_play.bpm_x100, (int)(bpm * 100));
+    if (link_enabled()) link_set_tempo(bpm);
+    ui_toast("Tap tempo: %.1f BPM", bpm);
+}
+
+/* the browser's choice for IMPORT MIDI FILE: new channels from the ARRANGE cursor bar */
+static void midi_import_pick(const char *path) {
+    char msg[240];
+    cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 });
+    int got = midi_file_import(path, g_ui.bar * BAR_TICKS, msg, sizeof msg);
+    track_clamp_ui();
+    if (got > 0) { g_ui.overlay = OV_NONE; g_ui.tab = TAB_ARRANGE; g_ui.track = g_song.track_count - got; g_ui.clip = -1; arr_follow(); }
+    ui_toast("%s", msg);
+}

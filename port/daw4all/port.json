@@ -1,0 +1,30 @@
+{
+ "version": 3,
+ "name": "daw4all.zip",
+ "items": [
+  "daw4all.sh",
+  "daw4all bench.sh",
+  "daw4all"
+ ],
+ "attr": {
+  "title": "daw4all",
+  "porter": [
+   "Kim Schultz"
+  ],
+  "desc": "Handheld DAW for the R36 Ultra and other Linux handhelds. Arrangement, piano roll and audio editing, wavetable synths, sample4all drum kits, seq4all generators, a mixer with compressor, ducking, EQ and two FX sends, a clip launcher and live pads, automation, stems and MIDI file export, MIDI clock and Ableton Link.",
+  "genres": [
+   "music"
+  ],
+  "rtr": true,
+  "exp": false,
+  "runtime": null,
+  "reqs": [
+   "!lowres"
+  ],
+  "arch": [
+   "aarch64"
+  ],
+  "image": "cover.png",
+  "inst": "Ready to run. Put WAV / MP3 / FLAC samples in ports/daw4all/samples; songs autosave and WAV exports go to ports/daw4all/renders. USB / WiFi MIDI switches use the r36midi folder if it is installed."
+ }
+}

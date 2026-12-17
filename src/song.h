@@ -1,0 +1,291 @@
+/* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
+ * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
+/* song.h -- the song model (tracks, clips, notes, automation, samples).
+ *
+ * Everything is a fixed-size array inside one Song struct. That buys three
+ * things on a 1 GB handheld:
+ *   - no allocation while playing (the audio thread only reads the struct),
+ *   - undo is a plain memcpy of the whole song (~280 KB, well under 1 ms),
+ *   - save / load is a straight walk over the arrays.
+ *
+ * Time is counted in ticks: TPB ticks per beat (96 since 1.20, so a 1/16 step
+ * is 24 ticks, triplets fit, and an unquantised note lands within ~5 ms at
+ * 120 BPM). Files up to 1.19 ("daw4all 1.1") were saved at 24 ticks per beat
+ * and are scaled on load. Clip and note positions are ticks; the audio
+ * thread converts ticks to samples with the current tempo.
+ *
+ * Sharing with the audio thread: the UI changes the song only between
+ * song_lock() / song_unlock(). The audio thread takes the same spin lock
+ * with a TRY-lock once per block; if the UI happens to hold it, that block
+ * schedules no new notes (voices keep sounding) and the next block catches
+ * up from where scheduling stopped, so nothing is lost, only delayed by one
+ * block (~1.5 ms). The audio thread never waits. */
+#pragma once
+#include <stdint.h>
+#include "sample4all/sample4all.h"
+
+#define TPB          96          /* ticks per beat */
+#define FILE1_TPB    24          /* ticks per beat in "daw4all 1.1" files (1.1 - 1.19) */
+#define STEP_TICKS   (TPB / 4)   /* one 1/16 step */
+#define BAR_TICKS    (TPB * 4)   /* 4/4 only */
+#define MAX_TRACKS   16
+#define MAX_CLIPS    160
+#define MAX_NOTES    192         /* per clip */
+#define MAX_CLIP_BARS 16
+#define MAX_STEPS    (MAX_CLIP_BARS * 16)   /* automation resolution: one point per 1/16 */
+#define NLANES       2           /* automation lanes per clip (the two stick axes) */
+#define LANE_EMPTY   255
+#define MAX_SAMPLES  48          /* loaded audio files */
+#define NSCENES      8           /* PERFORM slots per track */
+
+/* ---- instruments ------------------------------------------------------------
+ * The main engine is the wavetable synthesizer (WAVETABLE). The names SYNTH,
+ * BASS, KEYS, PAD, LEAD and PLUCK are the same engine with a different preset
+ * bank and category, so the preset menu reads like a normal instrument list.
+ * SAMPLER plays the sample pool; MIDI OUT sends the track's notes to MIDI.
+ * Numbers are saved in songs: only ever ADD at the end. */
+enum { ENG_SYNTH, ENG_BASS, ENG_KEYS, ENG_PAD, ENG_LEAD, ENG_PLUCK,
+       ENG_SAMPLER, ENG_MIDI, ENG_SA, NENGINES };
+enum { CAT_SYNTH, CAT_BASS, CAT_KEYS, CAT_PAD, CAT_LEAD, CAT_PLUCK,
+       CAT_SAMPLE, CAT_MIDI, CAT_SA, NCATS };
+extern const char *CAT_NAME[NCATS];
+enum { PF_MONO = 2 };   /* one voice per track (basses and leads) */
+
+/* Track parameters, all 0..127 like MIDI so the pad, the sticks, MIDI CCs and
+ * automation lanes all speak the same unit.
+ * P_M1..P_M8 are the eight knobs on the SYNTH tab (their meanings depend on
+ * the engine; the names come from macro_name()). The rest are edited through
+ * presets, the sticks and automation. */
+enum { P_M1, P_M2, P_M3, P_M4, P_M5, P_M6, P_M7, P_M8,   /* engine macros */
+       P_LEVEL1, P_LEVEL2, P_DETUNE, P_DRIVE,             /* oscillator mix and drive */
+       P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_NOISE,        /* modulation */
+       P_ATK, P_DEC, P_SUS, P_REL,                        /* amp / filter envelope */
+       P_VOL, P_PAN, P_SENDA, P_SENDB, P_EQLO, P_EQHI,    /* mixer strip */
+       P_COMP,                                            /* one-knob channel compressor, 0 = off */
+       /* 1.25 LITE voice: 0 = as before 1.25 (older songs read them as 0) */
+       P_PITCH2,                                          /* oscillator 2 interval: 64 + semitones (0 = unison) */
+       P_FDEC,                                            /* filter envelope decay (0 = follow the amp envelope) */
+       P_VELF,                                            /* velocity opens the filter */
+       P_SUB,                                             /* sine one octave down */
+       P_WIDTH,                                           /* stereo spread of the unison voices */
+       /* 1.25 mixer strip */
+       P_EQMID,                                           /* EQ mid band, a bell at 1 kHz, 64 = flat (older songs: 64) */
+       P_DUCK,                                            /* sidechain ducking from the DUCK source channel, 0 = off */
+       NPARAMS };
+
+typedef struct { uint16_t t, len; uint8_t pitch, vel; } Note;   /* t, len in ticks (clip-relative) */
+
+/* ---- modulation matrix ---------------------------------------------------------------
+ * A slot adds `amount` (-127..127) of `src` to the normalized value of track
+ * parameter `dst`. Every source here is live at block rate: the track LFO, the
+ * four stick axes, the mod wheel, and the face/shoulder buttons while held.
+ * Nothing here is a submenu: the MATRIX tab is a list of slots. */
+enum { MOD_LFO, MOD_LX, MOD_LY, MOD_RX, MOD_RY, MOD_WHEEL,
+       MOD_BTN_A, MOD_BTN_B, MOD_BTN_X, MOD_BTN_Y, MOD_BTN_L1, MOD_BTN_R1, MOD_BTN_L2, MOD_BTN_R2, NMODSRC };
+extern const char *MOD_SRC_NAME[NMODSRC];
+
+/* categorised lists for the MATRIX pickers (the UI opens these instead of raw
+ * cycling, so a long parameter list stays readable) */
+typedef struct { const char *name; uint8_t value; } PickItem;
+typedef struct { const char *name; const PickItem *items; int n; } PickCat;
+#define MOD_PICK_CAT_N   4
+#define PARAM_PICK_CAT_N 7
+extern const PickCat g_mod_pick[MOD_PICK_CAT_N];
+extern const PickCat g_param_pick[PARAM_PICK_CAT_N];
+
+#define MAX_MODS 8
+typedef struct { uint8_t src, dst; int8_t amount; } ModSlot;
+
+/* Non-destructive audio clip edits. The source sample is never changed:
+ * audio_clip_render() (song.c) bakes these into a cached buffer whenever
+ * they change, so playback is a plain copy and costs nothing extra. */
+typedef struct {
+    float   start, end;          /* trim, as 0..1 of the source */
+    float   gain_db;
+    float   fade_in, fade_out;   /* seconds */
+    int8_t  semis, cents;        /* pitch */
+    uint8_t keylock;             /* 0 = repitch (speed changes, like a turntable), 1 = key-locked */
+    uint8_t reverse;
+    float   stretch;             /* time stretch ratio, 1 = none (2 = twice as long) */
+} AudioEdit;
+
+/* Automation over song time, one lane per channel and one for the master:
+ * points (tick, 0..127) sorted by tick, a straight line between them, the
+ * first / last value held before / after. Only while playing, like clip lanes,
+ * which win over it for their parameter inside the clip. */
+#define ENV_POINTS 128
+typedef struct { int32_t t; uint8_t v; } EnvPoint;
+typedef struct { uint8_t param, n; EnvPoint pt[ENV_POINTS]; } Envelope;
+enum { MENV_VOL, MENV_RET_A, MENV_RET_B, NMENV };   /* master lane targets */
+static inline float env_value(const Envelope *e, double t) {   /* -1 = no points */
+    if (!e->n) return -1;
+    if (t <= e->pt[0].t) return e->pt[0].v;
+    for (int i = 1; i < e->n; i++)
+        if (t < e->pt[i].t) {
+            const EnvPoint *a = &e->pt[i - 1], *b = &e->pt[i];
+            return a->v + (b->v - a->v) * (float)((t - a->t) / (double)(b->t - a->t));
+        }
+    return e->pt[e->n - 1].v;
+}
+
+enum { CLIP_MIDI, CLIP_AUDIO };
+typedef struct {
+    uint8_t  used, track, kind;
+    uint8_t  link;                       /* linked copies share 1..255 (0 = own notes): edit one, all change */
+    int32_t  start, len;                 /* ticks, song time */
+    uint16_t nnotes;
+    Note     notes[MAX_NOTES];           /* kept sorted by t (song_sort_notes) */
+    uint8_t  lane_param[NLANES];         /* which track parameter each lane drives (P_*) */
+    uint8_t  lane[NLANES][MAX_STEPS];    /* value per 1/16 step, LANE_EMPTY = no point */
+    int16_t  sample;                     /* CLIP_AUDIO: index into the sample pool */
+    AudioEdit ed;
+} Clip;
+
+enum { SAP_ATK = 8, SAP_PAN = 12, SA_PP = 13 };   /* per-pad settings of a sample4all kit */
+typedef struct {
+    char    name[12];
+    uint8_t engine, preset;
+    uint8_t p[NPARAMS];
+    uint8_t mute, solo;
+    uint8_t armed;                       /* record-enabled channel */
+    uint8_t auto_write;                  /* write stick matrix automation while recording */
+    uint8_t stick_p[2];                  /* parameters the left stick moves (x, y) */
+    ModSlot mod[MAX_MODS];               /* modulation matrix, 0 amount = free slot */
+    uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
+    uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
+    uint8_t wpre;                        /* WAVE engine preset (index in its category's list) */
+    uint8_t sa_slot[SA_PRESETS][SA_PADS]; /* 0 factory, else sample pool index + 1 */
+    uint8_t sa_pp[SA_PADS][SA_PP];       /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel) */
+    uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */
+    Envelope env;                        /* channel automation over the song */
+} Track;
+/* sa_pp[pad][]: 0-7 the eight macros, 8-11 A D S R, 12 pan. k is a P_ index (-1: not per pad) */
+static inline int sa_pp_index(int k) { return k >= P_M1 && k <= P_M8 ? k - P_M1 : k >= P_ATK && k <= P_REL ? 8 + k - P_ATK : -1; }
+static inline int track_kit(const Track *tr) {
+    return tr->engine == ENG_SA && sa_kit(tr->preset);
+}
+void synth_sa_snapshot(int t, const Track *tr);
+
+#define MAX_MARKS 16
+enum { NMARKNAME = 9 };
+extern const char *MARK_NAME[NMARKNAME];
+
+enum { REC_NOTES, REC_MIX, REC_INPUT };
+typedef struct {
+    char    name[32];
+    float   bpm;
+    uint8_t key, scale;                  /* scale: 0 = minor, 1 = major (pads + roll highlight) */
+    int32_t loop_start, loop_len;        /* ticks; the yellow band in ARRANGE */
+    uint8_t loop_on;
+    uint8_t track_count;                 /* active channels (1..MAX_TRACKS) */
+    uint8_t master_vol, dly_time, dly_fb, rev_size, rev_damp, comp;
+    uint8_t ret_a, ret_b;                /* send return levels (0..127) */
+    uint8_t rec_src;
+    uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
+    uint8_t duck_src;                    /* 1.25: the channel DUCK follows, + 1 (0 = the first drum kit, else channel 1) */
+    uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
+    int32_t mark_t[MAX_MARKS];
+    uint8_t mark_name[MAX_MARKS];        /* index into MARK_NAME */
+    Envelope menv;                       /* master automation: param is MENV_* */
+    Track   tr[MAX_TRACKS];
+    Clip    clip[MAX_CLIPS];
+} Song;
+
+/* the sample pool: decoded audio, float stereo at the engine's rate */
+typedef struct {
+    char   path[256];      /* file it came from ("" = free slot) */
+    char   name[40];
+    float *data;           /* interleaved stereo */
+    int    frames;
+    uint8_t *peaks;        /* waveform overview for drawing: one peak per PEAK_FRAMES frames, 0..255 */
+    int    npeaks;
+} Sample;
+#define PEAK_FRAMES 512
+
+/* cached render of an audio clip (trim / pitch / stretch baked in) */
+typedef struct {
+    float *data;           /* interleaved stereo, NULL = nothing */
+    int    frames;
+    uint8_t *peaks; int npeaks;   /* overview, as Sample.peaks */
+    uint32_t key;          /* hash of (sample, edits) it was rendered from */
+} ClipCache;
+
+extern Song      g_song;
+extern Sample    g_samples[MAX_SAMPLES];
+extern ClipCache g_cache[MAX_CLIPS];
+extern const char *ENGINE_NAME[NENGINES];
+extern const char *PARAM_NAME[NPARAMS];
+
+/* MPC-style swing on 1/16 notes: inside each 1/8 the off-beat 1/16 moves from
+ * 50 % to pct % of the 1/8. Time is warped piecewise-linearly, so any position
+ * moves smoothly and nothing crosses a 1/8 line. Notes stay on the grid in the
+ * song; only playback is warped, and recording un-warps what was played. */
+static inline int swing_pct(const Song *s, int t) {
+    int v = s->tr[t].swing ? s->tr[t].swing : s->swing;
+    return v < 50 ? 50 : v > 75 ? 75 : v;
+}
+static inline double swing_warp(double tick, int pct) {
+    if (pct <= 50) return tick;
+    const double P = 2 * STEP_TICKS, S = STEP_TICKS, mid = P * pct / 100.0;
+    double b = P * __builtin_floor(tick / P), x = tick - b;
+    return b + (x < S ? x * mid / S : mid + (x - S) * (P - mid) / S);
+}
+static inline double swing_unwarp(double tick, int pct) {
+    if (pct <= 50) return tick;
+    const double P = 2 * STEP_TICKS, S = STEP_TICKS, mid = P * pct / 100.0;
+    double b = P * __builtin_floor(tick / P), x = tick - b;
+    return b + (x < mid ? x * S / mid : S + (x - mid) * S / (P - mid));
+}
+
+void song_lock(void);
+void song_unlock(void);
+int  song_trylock(void);                 /* audio thread */
+
+void song_new(void);
+void song_demo(void);
+void song_sort_notes(Clip *c);
+int  clip_alloc(int track, int32_t start, int32_t len, int kind);   /* -1 = full */
+int  clip_at(int track, int32_t tick);   /* clip covering tick on track, or -1 */
+int  clip_in_bar_range(int track, int32_t t0, int32_t t1);
+void track_set_engine(int t, int engine, int preset);
+int  song_add_track(void);                      /* append, returns index or -1 */
+int  song_delete_track(int t);                  /* removes clips too */
+int  song_move_track(int t, int dir);           /* -1 up / +1 down, returns new index */
+int  song_duplicate_track(int t);               /* channel settings, no clips */
+void track_clamp_ui(void);                      /* clamp track selections after a change */
+
+/* undo: call undo_push() BEFORE a change (it snapshots the current song) */
+void undo_init(void);
+void undo_push(int coalesce_key);        /* same key within 0.6 s = one step (held buttons) */
+int  undo(void);
+int  redo(void);
+
+/* files */
+int  song_save(const char *path);
+int  song_load(const char *path);
+int  sample_load(const char *path);      /* index in the pool, or -1 */
+int  sample_from_buffer(const char *name, const float *stereo, int frames, const char *save_path);
+void audio_clip_render(int ci);          /* refresh g_cache[ci] if the clip's edits changed */
+void audio_clips_refresh(void);
+void audio_clip_normalise(int ci);
+void audio_clip_fit(int ci);             /* stretch so the trimmed audio fills the clip */
+int  export_wav(const char *path, int32_t t0, int32_t t1);
+int  export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_t t1, int *nstems);   /* + stems */
+extern void (*g_export_progress)(double frac);   /* set by the app: draws a progress frame now and then */
+int32_t song_end(void);                  /* end of the last clip (ticks), 0 = empty */
+/* MIDI files (midifile.c): standard MIDI file type 1, one track per channel */
+int  midi_file_export(const char *path, char *msg, int n);              /* channels written, -1 = error */
+int  midi_file_import(const char *path, int32_t at, char *msg, int n);  /* channels added, -1 = error */
+
+/* engine-side presets (synth.c) */
+int  preset_count(int engine);
+const char *preset_name(int engine, int i);
+void preset_apply(Track *t, int engine, int i);
+const char *macro_name(int engine, int m);
+int  plugin_cat(int engine);
+int  plugin_flags(int engine);
+const char *plugin_blurb(int engine);
+int  plugin_stick(int engine, int axis);  /* default left-stick knob */
+int  plugins_in_cat(int cat, int out[NENGINES]);
+const char *plugin_knob_text(int engine, int knob, int value, char *buf, int n);
+int  synth_selftest(void);
