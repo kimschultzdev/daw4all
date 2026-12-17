@@ -27,7 +27,7 @@ make test        # click timing, demo render, audio checks, save
 make shots       # layout screenshots at 720x720 / 640x480 -> shots/
 make aarch64     # build/daw4all.aarch64 (zig or aarch64-linux-gnu-gcc)
 make port        # dist/daw4all-<version>-PortMaster.zip
-make sd          # copy the handheld build to /Volumes/STORAGE/... (ask Kim first)
+make sd          # copy the handheld build to the SD card (SDCARD=...)
 ```
 
 `make test` is the fast correctness loop (`test/timing.py` covers swing,
