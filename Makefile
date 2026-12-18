@@ -80,7 +80,7 @@ RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
-.PHONY: host test shots aarch64 port sd clean
+.PHONY: host test shots aarch64 port sd clean regressions perf ubsan
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
@@ -143,6 +143,7 @@ test: build/$(BIN).host
 	python3 test/duck.py ./build/$(BIN).host
 	python3 test/chop.py ./build/$(BIN).host
 	python3 test/genprint.py ./build/$(BIN).host
+	python3 test/regressions.py ./build/$(BIN).host
 	@# the default button map is fixed for 1.x: a change here must be deliberate
 	mkdir -p build/test/map && rm -f build/test/map/mapping.conf && D4A_TEST=1 D4A_DEMO=0 D4A_SECONDS=1 D4A_DATA=build/test/mapdata D4A_SCRIPT="0.1:mapsave=build/test/map" ./build/$(BIN).host >/dev/null 2>&1
 	diff -u test/mapping-1.x.conf build/test/map/mapping.conf && echo "mapping: OK, the 1.x defaults"
@@ -183,6 +184,15 @@ test: build/$(BIN).host
 	@sh test/check_audio.sh build/test/pitch.wav 100
 	@echo "synth presets:"
 	@D4A_PLUGTEST=1 ./build/$(BIN).host >build/test/presets.txt && tail -7 build/test/presets.txt
+
+regressions: build/$(BIN).host
+	python3 test/regressions.py ./build/$(BIN).host
+
+perf: build/$(BIN).host
+	sh test/perf.sh
+
+ubsan:
+	sh test/ubsan.sh
 
 # Screens for Kim: every tab at 720x720 (R36 Ultra) and 640x480 (R36S & co.)
 SHOT_RES = 720x720 640x480
