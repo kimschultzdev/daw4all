@@ -483,6 +483,7 @@ int main(int argc, char **argv) {
     SDL_RaiseWindow(win);
     SDL_ShowCursor(full ? SDL_DISABLE : SDL_ENABLE);
     if (ui_init(r) != 0) { d4a_log("ui init failed"); return 1; }
+    SDL_StartTextInput();
 
     if (!native)
         for (int i = 0; i < SDL_NumJoysticks() && !g_gc; i++)
@@ -555,11 +556,15 @@ int main(int argc, char **argv) {
                 break;
             case SDL_KEYDOWN:
                 if (e.key.repeat) break;
+                if (g_ui.overlay == OV_BROWSER && e.key.keysym.sym == SDLK_BACKSPACE) { browser_query_backspace(); break; }
                 if (e.key.keysym.sym == SDLK_ESCAPE && !handheld) { g_ui.quit = 1; break; }
                 if (key_button(e.key.keysym.sym) < 0 && e.key.keysym.sym != SDLK_TAB) break;
                 g_ui.kb_hints = !handheld;
                 if (e.key.keysym.sym == SDLK_TAB) { fn_source(FN_KEYBOARD, 1, t); break; }
                 pad_press(key_button(e.key.keysym.sym), t);
+                break;
+            case SDL_TEXTINPUT:
+                if (g_ui.overlay == OV_BROWSER) browser_query_append(e.text.text);
                 break;
             case SDL_KEYUP:
                 if (e.key.keysym.sym == SDLK_TAB) fn_source(FN_KEYBOARD, 0, t);
