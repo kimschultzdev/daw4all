@@ -19,8 +19,8 @@ BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
-SRC = src/main.c src/fn.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
+SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
+HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_DIR  = third_party/seq4all
@@ -80,7 +80,7 @@ RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
-.PHONY: host test shots aarch64 port sd clean regressions perf ubsan ui-input-test
+.PHONY: host test shots aarch64 port sd clean regressions perf ubsan ui-input-test sample-index-test ui-config-test device-registry-test
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
@@ -122,6 +122,7 @@ test: build/$(BIN).host
 	$(MAKE) ui-input-test
 	$(MAKE) sample-index-test
 	$(MAKE) ui-config-test
+	$(MAKE) device-registry-test
 	mkdir -p build/test
 	$(CC) $(CFLAGS) -Ithird_party/sample4all test/sample4all.c third_party/sample4all/sample4all.c -lm -o build/test/sample4all
 	./build/test/sample4all
@@ -200,8 +201,13 @@ sample-index-test:
 
 ui-config-test:
 	@mkdir -p build/test
-	$(CC) -std=gnu11 -Wall -Wextra -Werror test/ui_config.c src/ui_config.c -o build/test/ui_config
+	$(CC) -std=gnu11 -Wall -Wextra -Werror $(HOST_FLAGS) test/ui_config.c src/ui_config.c -o build/test/ui_config
 	./build/test/ui_config
+
+device-registry-test:
+	@mkdir -p build/test
+	$(CC) -std=gnu11 -Wall -Wextra -Werror test/device_registry.c src/device.c -o build/test/device_registry
+	./build/test/device_registry
 
 regressions: build/$(BIN).host
 	python3 test/regressions.py ./build/$(BIN).host

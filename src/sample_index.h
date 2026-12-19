@@ -19,7 +19,7 @@ typedef struct {
 
 void sample_index_init(SampleIndex *ix);
 void sample_index_free(SampleIndex *ix);
-int sample_index_scan(SampleIndex *ix, const char *root);
+int sample_index_scan_recursive(SampleIndex *ix, const char *root);
 size_t sample_index_count(const SampleIndex *ix);
 int sample_index_filter(const SampleIndex *ix, const char *query, int kind);
 const SampleIndexEntry *sample_index_get(const SampleIndex *ix, size_t i);

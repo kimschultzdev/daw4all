@@ -42,19 +42,26 @@ static int add(SampleIndex *ix, const char *path, const char *name, int kind, lo
 }
 void sample_index_init(SampleIndex *ix) { memset(ix, 0, sizeof *ix); }
 void sample_index_free(SampleIndex *ix) { free(ix->entries); memset(ix, 0, sizeof *ix); }
-int sample_index_scan(SampleIndex *ix, const char *root) {
+static int scan_dir(SampleIndex *ix, const char *root) {
     DIR *d = opendir(root); if (!d) return -1;
     struct dirent *de;
     while ((de = readdir(d))) {
         if (de->d_name[0] == '.') continue;
         char path[1024]; snprintf(path, sizeof path, "%s/%s", root, de->d_name);
         struct stat st; if (stat(path, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) continue; /* recursion is scheduled by the browser worker */
+        if (S_ISDIR(st.st_mode)) {
+            if (scan_dir(ix, path) < 0) { closedir(d); return -1; }
+            continue;
+        }
         int kind = ext_kind(de->d_name);
         if (kind < 0) continue;
         if (add(ix, path, de->d_name, kind, (long long)st.st_size) < 0) { closedir(d); return -1; }
     }
     closedir(d);
+    return 0;
+}
+int sample_index_scan_recursive(SampleIndex *ix, const char *root) {
+    if (!ix || !root || scan_dir(ix, root) < 0) return -1;
     return (int)ix->count;
 }
 size_t sample_index_count(const SampleIndex *ix) { return ix->count; }

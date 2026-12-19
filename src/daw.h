@@ -15,6 +15,7 @@
 #include "link.h"
 #include "ui_input.h"
 #include "ui_config.h"
+#include "device.h"
 
 #define D4A_NAME    "daw4all"
 #define D4A_VERSION "1.0"

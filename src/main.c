@@ -365,6 +365,8 @@ int main(int argc, char **argv) {
     g_test = envi("D4A_TEST", 0);
     if (!g_test) g_t0 = now_seconds();
     d4a_log("daw4all %s -- %s", D4A_VERSION, D4A_CREDIT);
+    device_registry_init(&g_device_registry);
+    device_registry_register_builtins(&g_device_registry);
     mapping_defaults();
 
     int pw = 720, ph = 720, lw, lh;
