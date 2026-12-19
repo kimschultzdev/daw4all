@@ -19,6 +19,8 @@ static void draw_list_overlay(const char *title, int n, const char *(*row)(int, 
         if (i == g_ui.ov_sel) rbox(x + u / 4, yy, w - u / 2, rh - 2, u / 5, PANEL2);
         if (i == g_ui.ov_sel) fill(x + u / 4, yy, 3, rh - 2, ACCENT);
         text_fit(hdr ? F_SEMI : F_BOLD, S_MD, x + u, vcen(S_MD, yy, rh - 2), w - u * 2, hdr ? DIM : i == g_ui.ov_sel ? TEXT : mixc(TEXT, DIM, 0.3f), s);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { x + u / 4, yy, w - u / 2, rh - 2 },
+                                               .id = UI_CTL_OVERLAY_ROW_BASE + i });
     }
     if (!n) text(F_SEMI, S_MD, x + u, ly, DIM, "(empty)");
     if (foot) text_fit(F_SEMI, S_SM, x + u / 2, y + h - text_h(S_SM) - u / 4, w - u, FAINT, foot);
@@ -47,6 +49,8 @@ static void draw_settings(void) {
         rbox(tx, ty, tw - 2, th, u / 5, on ? PANEL2 : PANEL);
         if (on) fill(tx, ty + th - 3, tw - 2, 3, ACCENT);
         text_c(F_BOLD, S_SM, tx + (tw - 2) / 2.f, vcen(S_SM, ty, th), on ? TEXT : FAINT, SET_TAB[i]);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { tx, ty, tw - 2, th },
+                                               .id = UI_CTL_SETTINGS_TAB_BASE + i });
     }
     int rh = text_h(S_MD) + u / 2;
     int ly = ty + th + u / 3;

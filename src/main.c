@@ -337,6 +337,15 @@ static void pointer_activate(int id) {
         return;
     }
     if (id == UI_CTL_PLAY) do_action(ACT_PLAY_STOP);
+    else if (id >= UI_CTL_SETTINGS_TAB_BASE && id < UI_CTL_SETTINGS_TAB_BASE + SET_COUNT) {
+        static const int pages[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
+        g_ui.set_page = pages[id - UI_CTL_SETTINGS_TAB_BASE];
+        g_ui.ov_sel = g_ui.ov_scroll = 0;
+        g_ui.dirty = 1;
+    } else if (id >= UI_CTL_OVERLAY_ROW_BASE && id < UI_CTL_OVERLAY_ROW_BASE + 400) {
+        g_ui.ov_sel = id - UI_CTL_OVERLAY_ROW_BASE;
+        do_action(ACT_OK);
+    }
 }
 static void export_progress(double f) {
     if (!g_main_r) return;
