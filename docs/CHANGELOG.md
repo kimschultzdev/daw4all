@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3 · playable CHOPPAH Synth-tab device
+
+- Added CHOPPAH as a selectable Synth-tab engine (`CHOPPAH / DEMO BREAK`).
+- MIDI clips, keyboard/gamepad auditioning, transport stop, locate and panic now route through the adapter.
+- Added a generated, license-clean demo break so the instrument is playable immediately without bundling third-party audio.
+- Kept the upstream CHOPPAH SDK pinned at its reviewed MPL-2.0 commit and retained the standalone `choppah-boy` app boundary.
+- External VST3/AU hosting remains deferred; this release validates the built-in device contract first.
+
 ## 1.1.2 · legal CHOPPAH SDK foundation
 
 - Pinned the upstream CHOPPAH SDK as an MPL-2.0 submodule.

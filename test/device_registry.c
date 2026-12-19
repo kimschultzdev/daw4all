@@ -6,8 +6,8 @@
 int main(void) {
     DeviceRegistry r;
     device_registry_init(&r);
-    assert(device_registry_register_builtins(&r) == 9);
-    assert(r.count == 9);
+    assert(device_registry_register_builtins(&r) == 10);
+    assert(r.count == 10);
 
     const DeviceDescriptor *wave = device_registry_find(&r, "daw4all.wave4all");
     assert(wave);
@@ -24,6 +24,7 @@ int main(void) {
            !strcmp(device_registry_builtin_for_engine(&r, 0)->id, "daw4all.synth"));
     assert(device_registry_builtin_for_engine(&r, 6)->category == DEVICE_INSTRUMENT);
     assert(device_registry_builtin_for_engine(&r, 99) == NULL);
+    assert(!strcmp(device_registry_builtin_for_engine(&r, 9)->id, "choppah.sdk"));
 
     DeviceDescriptor fx = {
         .id = "com.example.fx", .name = "Example FX", .vendor = "Example",

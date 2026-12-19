@@ -45,9 +45,9 @@
  * SAMPLER plays the sample pool; MIDI OUT sends the track's notes to MIDI.
  * Numbers are saved in songs: only ever ADD at the end. */
 enum { ENG_SYNTH, ENG_BASS, ENG_KEYS, ENG_PAD, ENG_LEAD, ENG_PLUCK,
-       ENG_SAMPLER, ENG_MIDI, ENG_SA, NENGINES };
+       ENG_SAMPLER, ENG_MIDI, ENG_SA, ENG_CHOPPAH, NENGINES };
 enum { CAT_SYNTH, CAT_BASS, CAT_KEYS, CAT_PAD, CAT_LEAD, CAT_PLUCK,
-       CAT_SAMPLE, CAT_MIDI, CAT_SA, NCATS };
+       CAT_SAMPLE, CAT_MIDI, CAT_SA, CAT_CHOPPAH, NCATS };
 extern const char *CAT_NAME[NCATS];
 enum { PF_MONO = 2 };   /* one voice per track (basses and leads) */
 
