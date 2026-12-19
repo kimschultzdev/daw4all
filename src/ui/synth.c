@@ -363,6 +363,8 @@ static void draw_synth(void) {
         char vb[24]; const char *v = plugin_knob_text(e, k, tr->p[P_M1 + k], vb, sizeof vb);
         char nm[32]; snprintf(nm, sizeof nm, padm && g_song.tr[t].sa_pp[pd][k] ? "%s *" : "%s", macro_name(e, k));
         knob(cx, cy, kr, tr->p[P_M1 + k] / 127.f, padm && g_song.tr[t].sa_pp[pd][k] ? ACCENT : cc, nm, v, g_ui.syn_row == 2 + row && g_ui.syn_col == col);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 },
+                                               .id = UI_CTL_SYNTH_KNOB_BASE + k });
         if (g_ui.syn_row == 2 + row) axis_tag(cx + kr + text_h(S_SM) / 2, cy - kr - text_h(S_SM) / 2, col, g_ui.syn_col == col ? ACCENT : DIM);
     }
     int ey = ky + 2 * cell;

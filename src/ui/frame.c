@@ -47,6 +47,7 @@ static void draw_tour(void) {
 
 void ui_draw(SDL_Renderer *r, double t) {
     R = r;
+    ui_input_begin(&g_ui_input);
     col(BG); SDL_RenderClear(R);
     /* level meters: take the peaks the audio thread collected, fall back smoothly */
     for (int k = 0; k <= MAX_TRACKS; k++) {

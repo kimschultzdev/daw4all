@@ -285,7 +285,7 @@ static void app_settings_save(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
     FILE *f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock));
+    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\ndesktop_layout %d\nui_scale %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock), g_ui_config.desktop_layout, g_ui_config.scale);
     fclose(f);
 }
 static void app_settings_load(void) {

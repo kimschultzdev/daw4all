@@ -4,7 +4,7 @@
 /* ---- settings ------------------------------------------------------------------------- */
 enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, NSONG };
 enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
-enum { TH_THEME, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
+enum { TH_THEME, TH_DESKTOP, TH_SCALE, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG%d.d4a", g_proj_dir, slot + 1); }
 static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
@@ -69,6 +69,8 @@ const char *settings_row(int i, int *hdr) {
     if (g_ui.set_page == SET_THEME) {
         switch (i) {
         case TH_THEME: snprintf(b, sizeof b, "THEME  < %s >", theme_name(theme_current())); break;
+        case TH_DESKTOP: snprintf(b, sizeof b, "DESKTOP LAYOUT  < %s >", g_ui_config.desktop_layout ? "ON" : "OFF"); break;
+        case TH_SCALE: snprintf(b, sizeof b, "UI SCALE  < %s >", g_ui_config.scale == UI_SCALE_AUTO ? "AUTO" : g_ui_config.scale == UI_SCALE_COMPACT ? "COMPACT" : "COMFORTABLE"); break;
         case TH_PREVIEW: snprintf(b, sizeof b, "PREVIEW   panel / text / accent / track colours"); *hdr = 1; break;
         case TH_INFO: snprintf(b, sizeof b, "Saved in data/settings.conf   \xC2\xB7   left/right or A changes"); *hdr = 1; break;
         }
@@ -197,6 +199,18 @@ static void settings_action(int a) {
             int n = (theme_current() + (d ? d : 1) + theme_count()) % theme_count();
             theme_set(n); app_settings_save();
             ui_toast("Theme: %s", theme_name(n));
+        }
+        if (r == TH_DESKTOP && (d || a == ACT_OK)) {
+            g_ui_config.desktop_layout = d ? d > 0 : !g_ui_config.desktop_layout;
+            ui_relayout();
+            app_settings_save();
+            ui_toast("Desktop layout: %s", g_ui_config.desktop_layout ? "on" : "off");
+        }
+        if (r == TH_SCALE && (d || a == ACT_OK)) {
+            g_ui_config.scale = (g_ui_config.scale + (d ? d : 1) + 3) % 3;
+            ui_relayout();
+            app_settings_save();
+            ui_toast("UI scale: %s", g_ui_config.scale == UI_SCALE_AUTO ? "auto" : g_ui_config.scale == UI_SCALE_COMPACT ? "compact" : "comfortable");
         }
         return;
     }

@@ -22,6 +22,7 @@ static void draw_top(void) {
     text(F_BOLD, S_LG, pos_x, vcen(S_LG, 0, h), TEXT, pos);
     /* play / stop icon */
     int ix = pos_x - u - u / 2, iy = h / 2, ir = u * 2 / 5;
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { ix - u, 0, u * 2, h }, .id = UI_CTL_PLAY });
     if (atomic_load(&g_play.playing)) tri(ix - ir * 0.8f, iy - ir, ix - ir * 0.8f, iy + ir, ix + ir, iy, PLAYC);
     else fill(ix - ir + 1, iy - ir + 1, ir * 2 - 2, ir * 2 - 2, DIM);
     if (atomic_load(&g_play.metronome)) {
@@ -50,8 +51,10 @@ static void draw_top(void) {
         int on = t == g_ui.tab;
         int ty = g_lay.pad + 1, th = h - 2 * g_lay.pad - 2;
         if (on) rbox(x, ty, w, th, u / 4, PANEL2);
+        if (ui_input_hover(&g_ui_input) == UI_CTL_TAB_BASE + t) frame(x, ty, w, th, 1, ACCENT);
         if (on) fill(x + u / 4, ty + th - 2, w - u / 2, 2, ACCENT);
         text_c(F_BOLD, S_MD, x + w / 2.f, vcen(S_MD, ty, th), on ? TEXT : DIM, lab);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { x, ty, w, th }, .id = UI_CTL_TAB_BASE + t });
         x += w + g_lay.pad;
     }
 }

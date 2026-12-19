@@ -325,6 +325,34 @@ static int test_main(int lw, int lh) {
 
 /* long exports (stems) draw a frame now and then so the screen shows they are working */
 static SDL_Renderer *g_main_r;
+static void logical_pointer(SDL_Renderer *r, int wx, int wy, int *x, int *y) {
+    float lx = 0, ly = 0;
+    SDL_RenderWindowToLogical(r, wx, wy, &lx, &ly);
+    *x = (int)lx; *y = (int)ly;
+}
+static void pointer_activate(int id, int px, int py) {
+    if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + 8) {
+        const UiControl *c = &g_ui_input.controls[0];
+        for (int i = 0; i < g_ui_input.count; i++) if (g_ui_input.controls[i].id == id) { c = &g_ui_input.controls[i]; break; }
+        edit_pointer_knob(P_M1 + id - UI_CTL_SYNTH_KNOB_BASE, py, c->rect.y, c->rect.h);
+        return;
+    }
+    if (id >= UI_CTL_TAB_BASE && id < UI_CTL_TAB_BASE + NTABS) {
+        g_ui.tab = id - UI_CTL_TAB_BASE;
+        g_ui.dirty = 1;
+        return;
+    }
+    if (id == UI_CTL_PLAY) do_action(ACT_PLAY_STOP);
+    else if (id >= UI_CTL_SETTINGS_TAB_BASE && id < UI_CTL_SETTINGS_TAB_BASE + SET_COUNT) {
+        static const int pages[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
+        g_ui.set_page = pages[id - UI_CTL_SETTINGS_TAB_BASE];
+        g_ui.ov_sel = g_ui.ov_scroll = 0;
+        g_ui.dirty = 1;
+    } else if (id >= UI_CTL_OVERLAY_ROW_BASE && id < UI_CTL_OVERLAY_ROW_BASE + 400) {
+        g_ui.ov_sel = id - UI_CTL_OVERLAY_ROW_BASE;
+        do_action(ACT_OK);
+    }
+}
 static void export_progress(double f) {
     if (!g_main_r) return;
     ui_toast("Exporting... %d %%", (int)(f * 100));
@@ -343,6 +371,8 @@ int main(int argc, char **argv) {
     g_test = envi("D4A_TEST", 0);
     if (!g_test) g_t0 = now_seconds();
     d4a_log("daw4all %s -- %s", D4A_VERSION, D4A_CREDIT);
+    device_registry_init(&g_device_registry);
+    device_registry_register_builtins(&g_device_registry);
     mapping_defaults();
 
     int pw = 720, ph = 720, lw, lh;
@@ -350,11 +380,13 @@ int main(int argc, char **argv) {
         if (SDL_Init(SDL_INIT_EVENTS) != 0) { d4a_log("SDL_Init: %s", SDL_GetError()); return 1; }
         parse_res(getenv("D4A_RES"), &pw, &ph);
         pick_logical(pw, ph, &lw, &lh);
-        layout_compute(lw, lh);
         audio_init(envi("D4A_RATE", 44100), 512, 0);
         const char *dd = getenv("D4A_DATA");
         snprintf(g_data, sizeof g_data, "%s", dd && *dd ? dd : "build/test-data");
         mkdir_p(g_data);
+        ui_config_defaults(&g_ui_config);
+        { char cp[1200]; snprintf(cp, sizeof cp, "%s/settings.conf", g_data); ui_config_load(&g_ui_config, cp); }
+        layout_compute(lw, lh);
         mapping_load(g_data);
         edit_init(g_data);
         if (envi("D4A_DEMO", 1)) { song_demo(); demo_load_audio(); }   /* tests start from the demo, not an autosave */
@@ -412,6 +444,8 @@ int main(int argc, char **argv) {
     else { char *p = SDL_GetPrefPath("kimschultz", "daw4all"); snprintf(g_data, sizeof g_data, "%s", p ? p : "."); SDL_free(p); }
     size_t dl = strlen(g_data);
     if (dl > 1 && (g_data[dl - 1] == '/' || g_data[dl - 1] == '\\')) g_data[dl - 1] = 0;
+    ui_config_defaults(&g_ui_config);
+    { char cp[1200]; snprintf(cp, sizeof cp, "%s/settings.conf", g_data); ui_config_load(&g_ui_config, cp); }
     if (mapping_load(g_data) != 0) mapping_save(g_data);
     d4a_log("data: %s", g_data);
     pad_config();
@@ -449,6 +483,7 @@ int main(int argc, char **argv) {
     SDL_RaiseWindow(win);
     SDL_ShowCursor(full ? SDL_DISABLE : SDL_ENABLE);
     if (ui_init(r) != 0) { d4a_log("ui init failed"); return 1; }
+    SDL_StartTextInput();
 
     if (!native)
         for (int i = 0; i < SDL_NumJoysticks() && !g_gc; i++)
@@ -521,22 +556,60 @@ int main(int argc, char **argv) {
                 break;
             case SDL_KEYDOWN:
                 if (e.key.repeat) break;
+                if (g_ui.overlay == OV_BROWSER && e.key.keysym.sym == SDLK_BACKSPACE) { browser_query_backspace(); break; }
                 if (e.key.keysym.sym == SDLK_ESCAPE && !handheld) { g_ui.quit = 1; break; }
                 if (key_button(e.key.keysym.sym) < 0 && e.key.keysym.sym != SDLK_TAB) break;
                 g_ui.kb_hints = !handheld;
                 if (e.key.keysym.sym == SDLK_TAB) { fn_source(FN_KEYBOARD, 1, t); break; }
                 pad_press(key_button(e.key.keysym.sym), t);
                 break;
+            case SDL_TEXTINPUT:
+                if (g_ui.overlay == OV_BROWSER) browser_query_append(e.text.text);
+                break;
             case SDL_KEYUP:
                 if (e.key.keysym.sym == SDLK_TAB) fn_source(FN_KEYBOARD, 0, t);
                 else pad_release(key_button(e.key.keysym.sym), t);
                 break;
             case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
+                int px, py;
+                logical_pointer(r, e.button.x, e.button.y, &px, &py);
+                if (e.type == SDL_MOUSEBUTTONDOWN) {
+                    int id = ui_input_hit(&g_ui_input, px, py);
+                    if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id, px, py); break; }
+                } else if (ui_input_captured(&g_ui_input) >= 0) {
+                    ui_input_release(&g_ui_input); break;
+                }
                 int b = e.button.button == SDL_BUTTON_LEFT ? B_A : e.button.button == SDL_BUTTON_RIGHT ? B_B :
                         e.button.button == SDL_BUTTON_MIDDLE ? B_Y : -1;
                 if (e.type == SDL_MOUSEBUTTONDOWN) pad_press(b, t); else pad_release(b, t);
                 break;
             }
+            case SDL_MOUSEMOTION: {
+                int px, py; logical_pointer(r, e.motion.x, e.motion.y, &px, &py);
+                ui_input_set_hover(&g_ui_input, px, py);
+                int captured = ui_input_captured(&g_ui_input);
+                if (captured >= UI_CTL_SYNTH_KNOB_BASE && captured < UI_CTL_SYNTH_KNOB_BASE + 8)
+                    pointer_activate(captured, px, py);
+                g_ui.dirty = 1;
+                break;
+            }
+            case SDL_FINGERMOTION: {
+                int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
+                int captured = ui_input_captured(&g_ui_input);
+                if (captured >= UI_CTL_SYNTH_KNOB_BASE && captured < UI_CTL_SYNTH_KNOB_BASE + 8)
+                    pointer_activate(captured, px, py);
+                g_ui.dirty = 1;
+                break;
+            }
+            case SDL_FINGERDOWN: {
+                int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
+                int id = ui_input_hit(&g_ui_input, px, py);
+                if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id, px, py); }
+                break;
+            }
+            case SDL_FINGERUP:
+                ui_input_release(&g_ui_input);
+                break;
             case SDL_MOUSEWHEEL: {
                 int dy = e.wheel.y, dx = e.wheel.x;
                 if (SDL_GetModState() & KMOD_ALT) { dx = dy; dy = 0; }

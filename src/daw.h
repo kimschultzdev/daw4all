@@ -13,9 +13,12 @@
 #include <stdatomic.h>
 #include "song.h"
 #include "link.h"
+#include "ui_input.h"
+#include "ui_config.h"
+#include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.0"
+#define D4A_VERSION "1.1.0"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -144,6 +147,7 @@ void pad_press(int b, double t);
 void pad_release(int b, double t);
 void pad_tick(double t);              /* auto-repeat + quit timer */
 void do_action(int act);              /* edit.c */
+void edit_pointer_knob(int param, int y, int top, int height);
 
 /* ---- transport (UI side view of the engine) ------------------------------
  * The audio thread publishes these once per callback; the UI only reads them,
@@ -263,6 +267,9 @@ void gen_read(const char *hex);
 
 /* ---- UI state (main thread only) ------------------------------------------ */
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
+enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
+       UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
+       UI_CTL_SYNTH_KNOB_BASE = 3000 };
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
 enum { CUT_START, CUT_END, CUT_GAIN, CUT_FADEIN, CUT_FADEOUT, CUT_PITCH, CUT_FINE, CUT_MODE,
@@ -303,9 +310,11 @@ typedef struct {
     int    pb_col, pb_cat, pb_plug, pb_pre;
 } UI;
 extern UI g_ui;
+extern UiInput g_ui_input;
 const char *track_param(int track, int param);
 const PickCat *matrix_categories(int kind, int *n);
 int  ui_init(SDL_Renderer *r);
+void ui_relayout(void);
 void ui_draw(SDL_Renderer *r, double t);
 /* UI themes (saved in data/settings.conf) */
 int  theme_count(void);
@@ -327,6 +336,11 @@ void tour_start(void);
 int  tour_card(const char **l1, const char **l2, int *step, int *steps);   /* 1 = the walkthrough is showing */
 void rec_prefs(int countin, int replace, int quant);   /* test scripts: count-in bars, REPLACE, quantise 0/1/2 (-1 = keep) */
 void browser_list(int *n, const char ***names, const char **dir);
+const char *browser_selected_info(void);
+const char *browser_query(void);
+void browser_query_append(const char *text);
+void browser_query_backspace(void);
+void browser_query_clear(void);
 const char *settings_row(int i, int *is_header);
 int  settings_rows(void);
 void track_clamp_ui(void);

@@ -356,7 +356,10 @@ static void text_fit(int f, int s, float x, float y, float maxw, Col c, const ch
 void layout_compute(int w, int h) {
     g_lay.W = w; g_lay.H = h;
     int m = w < h * 5 / 4 ? w : h * 5 / 4;
-    g_lay.u = m / 36 < 10 ? 10 : m / 36;
+    int divisor = g_ui_config.desktop_layout ? 32 : 36;
+    if (g_ui_config.scale == UI_SCALE_COMPACT) divisor += 4;
+    else if (g_ui_config.scale == UI_SCALE_COMFORTABLE) divisor -= 3;
+    g_lay.u = m / divisor < 10 ? 10 : m / divisor;
     int u = g_lay.u;
     g_lay.pad = u / 4 < 2 ? 2 : u / 4;
     g_lay.top_h = u * 2;
@@ -370,6 +373,12 @@ int ui_init(SDL_Renderer *r) {
     theme_set(0);
     if (g_ui.zoom == 0) g_ui.zoom = 2;
     return font_init();
+}
+
+void ui_relayout(void) {
+    layout_compute(g_lay.W, g_lay.H);
+    font_init();
+    g_ui.dirty = 1;
 }
 
 void ui_toast(const char *fmt, ...) {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 · desktop and touch modernization
+
+- Added unified semantic hit routing for mouse, touch, keyboard and gamepad input.
+- Added persisted desktop layout and UI scale choices without removing the handheld layout.
+- Added recursive sample indexing, browser search filtering and selected-file metadata.
+- Added stable internal device identifiers for built-in engines and future plugin adapters.
+- Added pointer/touch macro-knob editing with captured drag gestures.
+- Kept the R36 aarch64 target and native macOS ARM host build working.
+
+External VST3/AU hosting remains deliberately deferred until the internal device contract is fully migrated.
+
 ## 1.0 · first numbered release
 
 daw4all restarts its version numbers here. 1.0 is the code that was

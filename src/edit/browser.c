@@ -4,11 +4,21 @@
 /* ---- browser ------------------------------------------------------------------------- */
 #define BR_MAX 400
 static char g_br_dir[1100];
+static char g_br_query[64];
 static char g_br_name[BR_MAX][128]; static const char *g_br_ptr[BR_MAX]; static uint8_t g_br_isdir[BR_MAX]; static int g_br_n;
 static int has_ext(const char *n) {
     const char *e = strrchr(n, '.');
     if (g_ui.browse_for == 3) return e && (!strcasecmp(e, ".mid") || !strcasecmp(e, ".midi") || !strcasecmp(e, ".smf"));
     return e && (!strcasecmp(e, ".wav") || !strcasecmp(e, ".mp3") || !strcasecmp(e, ".flac"));
+}
+static int br_match(const char *name) {
+    if (!g_br_query[0]) return 1;
+    for (const char *p = name; *p; p++) {
+        const char *a = p, *b = g_br_query;
+        while (*a && *b && tolower((unsigned char)*a) == tolower((unsigned char)*b)) { a++; b++; }
+        if (!*b) return 1;
+    }
+    return 0;
 }
 static void midi_import_pick(const char *path);
 static void br_scan(void) {
@@ -29,7 +39,7 @@ static void br_scan(void) {
         snprintf(p, sizeof p, "%s/%s", g_br_dir, e->d_name);
         if (stat(p, &st) != 0) continue;
         int dir = S_ISDIR(st.st_mode);
-        if (!dir && !has_ext(e->d_name)) continue;
+        if (!dir && (!has_ext(e->d_name) || !br_match(e->d_name))) continue;
         snprintf(g_br_name[g_br_n], 128, dir ? "%s/" : "%s", e->d_name);
         g_br_isdir[g_br_n] = (uint8_t)dir;
         g_br_n++;
@@ -46,10 +56,31 @@ static void br_scan(void) {
 }
 void browser_list(int *n, const char ***names, const char **dir) {
     static int scanned_for = -1;
-    int key = (g_ui.overlay * 10 + (g_ui.browse_for == 3)) * 10000 + (int)strlen(g_br_dir);
+    int qhash = 0; for (const unsigned char *q = (const unsigned char *)g_br_query; *q; q++) qhash = qhash * 33 + *q;
+    int key = (g_ui.overlay * 10 + (g_ui.browse_for == 3)) * 10000 + (int)strlen(g_br_dir) + qhash;
     if (scanned_for != key) { br_scan(); scanned_for = key; }
     *n = g_br_n; *names = g_br_ptr; *dir = g_br_dir[0] ? g_br_dir : "Choose a folder";
 }
+const char *browser_selected_info(void) {
+    static char info[160];
+    if (g_ui.ov_sel < 0 || g_ui.ov_sel >= g_br_n || g_br_isdir[g_ui.ov_sel]) return "folder  \xC2\xB7  A opens  \xC2\xB7  B backs out";
+    char p[1300]; struct stat st;
+    snprintf(p, sizeof p, "%s/%s", g_br_dir, g_br_name[g_ui.ov_sel]);
+    if (stat(p, &st) != 0) return "file  \xC2\xB7  A loads";
+    snprintf(info, sizeof info, "file  \xC2\xB7  %lld bytes  \xC2\xB7  A loads  \xC2\xB7  B back", (long long)st.st_size);
+    return info;
+}
+const char *browser_query(void) { return g_br_query; }
+void browser_query_append(const char *text) {
+    if (!text) return;
+    size_t n = strlen(g_br_query), left = sizeof g_br_query - n - 1;
+    if (left) { strncat(g_br_query, text, left); g_ui.ov_sel = g_ui.ov_scroll = 0; g_ui.dirty = 1; }
+}
+void browser_query_backspace(void) {
+    size_t n = strlen(g_br_query);
+    if (n) { g_br_query[n - 1] = 0; g_ui.ov_sel = g_ui.ov_scroll = 0; g_ui.dirty = 1; }
+}
+void browser_query_clear(void) { g_br_query[0] = 0; g_ui.ov_sel = g_ui.ov_scroll = 0; g_ui.dirty = 1; }
 static void br_enter(const char *name) {
     if (!g_br_dir[0]) {
         const char *root = !strcmp(name, "SAMPLES/") ? g_samples_dir : !strcmp(name, "RECORDINGS/") ? g_rec_dir

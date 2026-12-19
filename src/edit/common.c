@@ -99,3 +99,13 @@ static int scale_note(int degree, int base_oct) {   /* degree 0.. in the song's 
     int o = degree / 7, d = degree % 7;
     return 12 * (base_oct + 1) + g_song.key + (g_song.scale ? MAJ[d] : MIN[d]) + 12 * o;
 }
+
+void edit_pointer_knob(int param, int y, int top, int height) {
+    if (param < P_M1 || param > P_M8 || height <= 1 || g_ui.track < 0 || g_ui.track >= g_song.track_count) return;
+    int value = 127 - (y - top) * 127 / (height - 1);
+    undo_push(0);
+    set_param(g_ui.track, param, value);
+    g_ui.syn_row = 2 + (param - P_M1) / 4;
+    g_ui.syn_col = (param - P_M1) % 4;
+    g_ui.dirty = 1;
+}
