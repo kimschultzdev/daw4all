@@ -45,6 +45,43 @@ static void draw_tour(void) {
     for (int i = 0; i < n; i++) fill(x + w - u - (n - i) * u * 2 / 3, y + h - u * 2 / 3, u / 2, u / 5, i < st ? ACCENT : LINE2);
 }
 
+/* Large screens get an inspector rail, while the handheld canvas remains the
+ * same product. These buttons enter the existing overlays, so pointer/touch
+ * and pad actions converge on the same state machine. */
+static void draw_desktop_panel(void) {
+    if (!g_lay.desktop_mode) return;
+    SDL_Rect p = g_lay.desktop_panel;
+    int u = g_lay.u, x = p.x + u / 2, y = p.y + u / 2, w = p.w - u;
+    fill(p.x, p.y, p.w, p.h, PANEL);
+    fill(p.x, p.y, 2, p.h, LINE2);
+    text(F_BOLD, S_MD, x, y, ACCENT, "CONTROL ROOM");
+    text(F_SEMI, S_SM, x, y + text_h(S_MD) + u / 5, DIM, "gamepad / mouse / touch");
+    int by = y + text_h(S_MD) + u * 2 / 3, bh = u * 2;
+    rbox(x, by, w, bh, u / 4, PANEL2); frame(x, by, w, bh, 1, LINE2);
+    text(F_BOLD, S_SM, x + u / 2, vcen(S_SM, by, bh), TEXT, "BROWSER");
+    text_r(F_SEMI, S_SM, x + w - u / 2, vcen(S_SM, by, bh), ACCENT, "A / click");
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { x, by, w, bh }, .id = UI_CTL_DESKTOP_BROWSER });
+    int sy = by + bh + u / 2;
+    rbox(x, sy, w, bh, u / 4, PANEL2); frame(x, sy, w, bh, 1, LINE2);
+    text(F_BOLD, S_SM, x + u / 2, vcen(S_SM, sy, bh), TEXT, "SETTINGS");
+    text_r(F_SEMI, S_SM, x + w - u / 2, vcen(S_SM, sy, bh), ACCENT, "A / click");
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { x, sy, w, bh }, .id = UI_CTL_DESKTOP_SETTINGS });
+    int cy = sy + bh + u;
+    text(F_BOLD, S_SM, x, cy, DIM, "SELECTED TRACK");
+    int t = g_ui.track;
+    if (t >= 0 && t < g_song.track_count) {
+        text_fit(F_BOLD, S_MD, x, cy + text_h(S_SM) + u / 4, w, TEXT, g_song.tr[t].name);
+        const DeviceDescriptor *d = device_registry_builtin_for_engine(&g_device_registry, g_song.tr[t].engine);
+        text_fit(F_SEMI, S_SM, x, cy + text_h(S_MD) + u / 2, w, ACCENT, d ? d->name : "internal device");
+        text(F_SEMI, S_SM, x, cy + text_h(S_MD) + u * 6 / 5, DIM,
+             g_song.tr[t].armed ? "ARMED" : g_song.tr[t].mute ? "MUTED" : "READY");
+    }
+    int fy = p.y + p.h - u * 3;
+    text(F_BOLD, S_SM, x, fy, DIM, "QUICK NAV");
+    text_fit(F_SEMI, S_SM, x, fy + text_h(S_SM) + u / 4, w, FAINT, "LB/RB tabs  ·  A select  ·  B back");
+    text_fit(F_SEMI, S_SM, x, fy + text_h(S_SM) * 2 + u / 2, w, FAINT, "right stick edits  ·  touch taps");
+}
+
 void ui_draw(SDL_Renderer *r, double t) {
     R = r;
     ui_input_begin(&g_ui_input);
@@ -69,6 +106,7 @@ void ui_draw(SDL_Renderer *r, double t) {
     case TAB_PERFORM: draw_perform(); break;
     }
     geo_flush(); text_flush();
+    draw_desktop_panel();
     draw_overlay();
     if (g_ui.mat_pick) draw_matrix_pick();
     draw_top();

@@ -364,7 +364,15 @@ void layout_compute(int w, int h) {
     g_lay.pad = u / 4 < 2 ? 2 : u / 4;
     g_lay.top_h = u * 2;
     g_lay.hint_h = u * 8 / 5;
+    g_lay.desktop_mode = g_ui_config.desktop_layout && w >= 1000 && h >= 600;
     g_lay.body = (SDL_Rect){ 0, g_lay.top_h, w, h - g_lay.top_h - g_lay.hint_h };
+    g_lay.desktop_panel = (SDL_Rect){ 0, 0, 0, 0 };
+    if (g_lay.desktop_mode) {
+        int rail = w * 27 / 100;
+        if (rail < u * 11) rail = u * 11;
+        g_lay.desktop_panel = (SDL_Rect){ w - rail, g_lay.top_h, rail, g_lay.body.h };
+        g_lay.body.w -= rail + g_lay.pad;
+    }
 }
 
 int ui_init(SDL_Renderer *r) {

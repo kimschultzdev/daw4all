@@ -42,6 +42,8 @@ typedef struct {
     int top_h;         /* tab bar + status */
     int hint_h;        /* button hint bar at the bottom */
     SDL_Rect body;     /* the tab's area */
+    SDL_Rect desktop_panel; /* optional inspector/browser rail on large screens */
+    int desktop_mode;
 } Layout;
 extern Layout g_lay;
 void layout_compute(int w, int h);
@@ -269,7 +271,8 @@ void gen_read(const char *hex);
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
 enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
-       UI_CTL_SYNTH_KNOB_BASE = 3000 };
+       UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
+       UI_CTL_DESKTOP_SETTINGS = 3101 };
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
 enum { CUT_START, CUT_END, CUT_GAIN, CUT_FADEIN, CUT_FADEOUT, CUT_PITCH, CUT_FINE, CUT_MODE,
