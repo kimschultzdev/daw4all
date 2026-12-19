@@ -325,6 +325,19 @@ static int test_main(int lw, int lh) {
 
 /* long exports (stems) draw a frame now and then so the screen shows they are working */
 static SDL_Renderer *g_main_r;
+static void logical_pointer(SDL_Renderer *r, int wx, int wy, int *x, int *y) {
+    float lx = 0, ly = 0;
+    SDL_RenderWindowToLogical(r, wx, wy, &lx, &ly);
+    *x = (int)lx; *y = (int)ly;
+}
+static void pointer_activate(int id) {
+    if (id >= UI_CTL_TAB_BASE && id < UI_CTL_TAB_BASE + NTABS) {
+        g_ui.tab = id - UI_CTL_TAB_BASE;
+        g_ui.dirty = 1;
+        return;
+    }
+    if (id == UI_CTL_PLAY) do_action(ACT_PLAY_STOP);
+}
 static void export_progress(double f) {
     if (!g_main_r) return;
     ui_toast("Exporting... %d %%", (int)(f * 100));
@@ -532,11 +545,34 @@ int main(int argc, char **argv) {
                 else pad_release(key_button(e.key.keysym.sym), t);
                 break;
             case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
+                int px, py;
+                logical_pointer(r, e.button.x, e.button.y, &px, &py);
+                if (e.type == SDL_MOUSEBUTTONDOWN) {
+                    int id = ui_input_hit(&g_ui_input, px, py);
+                    if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id); break; }
+                } else if (ui_input_captured(&g_ui_input) >= 0) {
+                    ui_input_release(&g_ui_input); break;
+                }
                 int b = e.button.button == SDL_BUTTON_LEFT ? B_A : e.button.button == SDL_BUTTON_RIGHT ? B_B :
                         e.button.button == SDL_BUTTON_MIDDLE ? B_Y : -1;
                 if (e.type == SDL_MOUSEBUTTONDOWN) pad_press(b, t); else pad_release(b, t);
                 break;
             }
+            case SDL_MOUSEMOTION: {
+                int px, py; logical_pointer(r, e.motion.x, e.motion.y, &px, &py);
+                ui_input_set_hover(&g_ui_input, px, py);
+                g_ui.dirty = 1;
+                break;
+            }
+            case SDL_FINGERDOWN: {
+                int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
+                int id = ui_input_hit(&g_ui_input, px, py);
+                if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id); }
+                break;
+            }
+            case SDL_FINGERUP:
+                ui_input_release(&g_ui_input);
+                break;
             case SDL_MOUSEWHEEL: {
                 int dy = e.wheel.y, dx = e.wheel.x;
                 if (SDL_GetModState() & KMOD_ALT) { dx = dy; dy = 0; }

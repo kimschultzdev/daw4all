@@ -13,6 +13,7 @@
 #include <stdatomic.h>
 #include "song.h"
 #include "link.h"
+#include "ui_input.h"
 
 #define D4A_NAME    "daw4all"
 #define D4A_VERSION "1.0"
@@ -263,6 +264,7 @@ void gen_read(const char *hex);
 
 /* ---- UI state (main thread only) ------------------------------------------ */
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
+enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100 };
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
 enum { CUT_START, CUT_END, CUT_GAIN, CUT_FADEIN, CUT_FADEOUT, CUT_PITCH, CUT_FINE, CUT_MODE,
@@ -303,6 +305,7 @@ typedef struct {
     int    pb_col, pb_cat, pb_plug, pb_pre;
 } UI;
 extern UI g_ui;
+extern UiInput g_ui_input;
 const char *track_param(int track, int param);
 const PickCat *matrix_categories(int kind, int *n);
 int  ui_init(SDL_Renderer *r);
