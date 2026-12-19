@@ -55,7 +55,24 @@ Use **SELECT** for editing, **START** for the project and **FN** for the
 current channel. Hold any of them to see the bindings. Start with the
 [controller reference](port/daw4all/CONTROLS.md) and [R36 notes](docs/R36.md).
 
-## The synthesizer
+## Synth device browser
+
+The SYNTH selector is a three-level browser: **PLUGIN → PRESET → CATEGORY**.
+Choose a plugin first, then its preset bank, then its device category. The selected
+plugin owns the rest of the Synth surface; the top plugin/preset faceplate stays
+stable so the selection never disappears. The same semantic actions are used by
+gamepad, keyboard, mouse and touch.
+
+CHOPPAH is a built-in device adapter, not an embedded copy of the standalone
+`choppah-boy` application. Its clean-room face uses the same performance ideas
+(slice home, FX pads, arp/sequence, edit, mixer and global pages) in daw4all's
+visual system. It includes 16 native programmable pattern slots and a generated
+demo break. The upstream code/API is MPL-2.0, but the break recordings in the
+public repositories may have separate copyright/redistribution rights. Those WAVs
+are therefore not shipped until explicit redistribution permission is documented.
+The official samples can be added later through the normal sample browser once
+rights are clear.
+
 
 The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · Synth device browser and CHOPPAH face
+
+- Replaced the Synth browser with the explicit `PLUGIN → PRESET → CATEGORY` model.
+- Selecting a device updates the real track engine and rearranges the Synth surface around that device.
+- Added a clean-room CHOPPAH surface with HOME, FX, ARP, SEQ, EDIT, MIXER and GLOBAL pages, plus 16 native pattern slots.
+- Kept the browser and device selection reachable through the same semantic input path used by gamepad, keyboard, mouse and touch.
+- Official `choppah-boy` / `fm1-break-choppah` preset names and musical recordings are not bundled blindly: the code is MPL-2.0, but the break recordings need redistribution rights. daw4all ships its generated demo break and native pattern slots until those rights are cleared.
+
 ## 1.1.3 · playable CHOPPAH Synth-tab device
 
 - Added CHOPPAH as a selectable Synth-tab engine (`CHOPPAH / DEMO BREAK`).
