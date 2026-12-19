@@ -147,6 +147,11 @@ static void synth_action(int a) {
         return;
     }
     if (a == ACT_BACK && e == ENG_SA && row == 1) { assign_sample(t, -1); return; }
+    if (a == ACT_SELECT_MODE && !held) {
+        g_ui.synth_view = (g_ui.synth_view + 1) % 3;
+        ui_toast("SYNTH VIEW  %s", g_ui.synth_view == 0 ? "MACRO" : g_ui.synth_view == 1 ? "PERFORMANCE" : "RACK");
+        return;
+    }
     if (a == ACT_ALT) {
         if (e == ENG_SAMPLER || e == ENG_SA) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = e == ENG_SA ? 2 : 1; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
         else plugins_open();

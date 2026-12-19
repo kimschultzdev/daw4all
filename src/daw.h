@@ -271,7 +271,7 @@ void gen_read(const char *hex);
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
 enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
-       UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
+       UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_SYNTH_VIEW_BASE = 3010, UI_CTL_DESKTOP_BROWSER = 3100,
        UI_CTL_DESKTOP_SETTINGS = 3101 };
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
@@ -312,6 +312,7 @@ typedef struct {
     /* plugin browser: focused column (0 category, 1 plugin, 2 preset) and the selection in each */
     int    pb_col, pb_cat, pb_plug, pb_pre;
     int    choppah_page;        /* CHOPPAH face: HOME, FX, ARP, SEQ, EDIT, MIXER, GLOBAL */
+    int    synth_view;          /* 0 MACRO, 1 PERFORMANCE, 2 RACK */
 } UI;
 extern UI g_ui;
 extern UiInput g_ui_input;

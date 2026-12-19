@@ -310,10 +310,10 @@ static void draw_choppah_interface(int x, int y, int w, int h, const Track *tr, 
         int bw = (w - 2 * p - (cols - 1) * gap) / cols, bh = (ph - p - (rows - 1) * gap) / rows;
         for (int i = 0; i < cols * rows; i++) {
             int bx = x + p + (i % cols) * (bw + gap), by = py + (i / cols) * (bh + gap), on = i == tr->p[P_M1] % (cols * rows);
-            rbox(bx, by, bw, bh, u / 8, on ? cc : PANEL2);
+            rbox(bx, by, bw, bh, u / 8, on ? ACCENT : PANEL2);
             char lab[24]; snprintf(lab, sizeof lab, page == 0 ? "SLICE %02d" : "PATTERN %02d", i + 1);
             text_c(F_BOLD, S_SM, bx + bw / 2.f, vcen(S_SM, by, bh), on ? BG : TEXT, lab);
-            text_c(F_SEMI, S_SM, bx + bw / 2.f, by + bh - th - 2, on ? BG : FAINT, page == 0 ? "A  PLAY" : "A  LOAD");
+            if (bh > text_h(S_SM) * 2 + p) text_c(F_SEMI, S_SM, bx + bw / 2.f, by + bh - th - 2, on ? BG : FAINT, page == 0 ? "PLAY" : "LOAD");
         }
     } else if (page == 1) {
         static const char *fx[] = { "ROLL", "REVERSE", "HALF", "TAPE STOP", "GATE", "RANDOM", "FILTER", "DUB", "PUNCH", "CHOKE" };
@@ -333,17 +333,40 @@ static void draw_choppah_interface(int x, int y, int w, int h, const Track *tr, 
     }
 }
 
+static int th(int size) { return text_h(size); }
+
+static void draw_adaptive_rack(int x, int y, int w, int h, const Track *tr, Col cc) {
+    int u = g_lay.u, p = g_lay.pad, gap = p / 2, left = w * 24 / 100;
+    rbox(x, y, w, h, u / 4, PANEL);
+    rbox(x + p, y + p, left - p, h - 2*p, u/8, PANEL2);
+    text(F_BOLD, S_SM, x + 2*p, y + p*2, cc, "DEVICE CHAIN");
+    const char *items[] = { synth_plugin_name(synth_plugin_for_engine(tr->engine)), "MACROS", "MIX BUS" };
+    for (int i=0; i<3; i++) { int yy=y+p*3+th(S_SM)+i*(text_h(S_MD)+p); if (i==0) rbox(x+p+4,yy,left-2*p-8,text_h(S_MD)+p,u/8,cc); text(F_SEMI,S_MD,x+2*p,vcen(S_MD,yy,text_h(S_MD)+p),i==0?BG:TEXT,items[i]); }
+    int dx=x+left+gap, dw=w-left-gap-p;
+    rbox(dx, y+p, dw, h-2*p, u/8, PANEL2);
+    text(F_BOLD,S_SM,dx+p,y+p*2,cc,"SELECTED DEVICE");
+    text(F_BOLD,S_LG,dx+p,y+p*2+text_h(S_SM)+p, TEXT, ENGINE_NAME[tr->engine]);
+    text(F_SEMI,S_SM,dx+p,y+p*2+text_h(S_SM)+text_h(S_LG)+p*2,DIM,"The rack is context. MACRO view remains the fast control surface.");
+    int cols=4, bw=(dw-2*p-(cols-1)*gap)/cols, bh=u*2, by=y+h-p-(2*bh+gap);
+    for(int i=0;i<8;i++){int bx=dx+p+(i%cols)*(bw+gap), yy=by+(i/cols)*(bh+gap); rbox(bx,yy,bw,bh,u/8,PANEL); text_c(F_SEMI,S_SM,bx+bw/2.f,yy+p,FAINT,macro_name(tr->engine,i)); knob(bx+bw/2,yy+bh/2+p,bh/3,tr->p[P_M1+i]/127.f,cc, "", "", 0);}
+}
+static void draw_adaptive_performance(int x, int y, int w, int h, const Track *tr, Col cc) {
+    int u=g_lay.u,p=g_lay.pad,gap=p/2, cols=4, rows=4, bw=(w-2*p-(cols-1)*gap)/cols, bh=(h-2*p-(rows-1)*gap)/rows;
+    rbox(x,y,w,h,u/4,PANEL); text(F_BOLD,S_SM,x+p,y+p,cc,"PERFORMANCE");
+    for(int i=0;i<16;i++){int bx=x+p+(i%cols)*(bw+gap),by=y+p+(i/cols)*(bh+gap),on=i==tr->p[P_M1]%16; rbox(bx,by,bw,bh,u/8,on?cc:PANEL2); char lab[20]; snprintf(lab,sizeof lab,"%02d",i+1); text_c(F_BOLD,S_LG,bx+bw/2.f,vcen(S_LG,by,bh),on?BG:TEXT,lab); text_c(F_SEMI,S_SM,bx+bw/2.f,by+bh-text_h(S_SM)-p/2,on?BG:FAINT,i<8?"SLICE":"SCENE");}
+}
+
 static void draw_synth(void) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, p = g_lay.pad, t = g_ui.track;
     const Track *tr = &g_song.tr[t];
     /* 1.25: THIS PAD mode on a kit: draw the pad's values (its own, else the channel's) */
-    static Track view;
+    static Track pad_view;
     int padm = track_kit(tr) && g_ui.sa_scope, pd = g_ui.sa_pad;
     if (padm) {
-        view = *tr;
-        for (int k = 0; k < NPARAMS; k++) { int q = sa_pp_index(k); if (q >= 0 && tr->sa_pp[pd][q]) view.p[k] = (uint8_t)(tr->sa_pp[pd][q] - 1); }
-        tr = &view;
+        pad_view = *tr;
+        for (int k = 0; k < NPARAMS; k++) { int q = sa_pp_index(k); if (q >= 0 && tr->sa_pp[pd][q]) pad_view.p[k] = (uint8_t)(tr->sa_pp[pd][q] - 1); }
+        tr = &pad_view;
     }
     int e = tr->engine, cat = plugin_cat(e);
     Col cc = CATC[cat], tc = TRACKC[t];
@@ -376,20 +399,31 @@ static void draw_synth(void) {
                   : (g_wave_mode && e <= ENG_PLUCK) ? "LITE on this channel: every WAVE CHANNEL is in use (SETTINGS > SONG)." : plugin_blurb(e));
     if (g_ui.syn_row == 0) frame(fx, fy, fw, fh, 2, ACCENT);
     if (g_ui.syn_row == 1) hline(fx + fw - u / 2 - (int)text_w(F_BOLD, S_MD, s), fy + p + text_h(S_MD) + 1, (int)text_w(F_BOLD, S_MD, s), ACCENT);
+    int sview = g_ui.synth_view % 3;
+    int view_x = fx + fw - u * 6, view_y = fy + fh - p - text_h(S_SM) - 2;
+    for (int vi = 0; vi < 3; vi++) {
+        int vx = view_x + vi * u * 2, on = vi == sview;
+        rbox(vx, view_y, u * 2 - 2, text_h(S_SM) + 2, 3, on ? cc : PANEL2);
+        text_c(F_BOLD, S_SM, vx + u, view_y + 1, on ? BG : FAINT, vi == 0 ? "MACRO" : vi == 1 ? "PLAY" : "RACK");
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { vx, view_y, u * 2 - 2, text_h(S_SM) + 2 }, .id = UI_CTL_SYNTH_VIEW_BASE + vi });
+    }
     /* wavetable + filter display */
-    int vis_h = e == ENG_CHOPPAH ? b.h * 40 / 100 : b.h * 18 / 100;
+    int vis_h = sview == 1 ? (e == ENG_CHOPPAH ? b.h * 40 / 100 : b.h * 24 / 100) : sview == 2 ? b.h * 58 / 100 : b.h * 18 / 100;
     if (vis_h < u * 3) vis_h = u * 3;
-    if (vis_h > u * 5) vis_h = u * 5;
+    if (sview != 2 && vis_h > u * 5) vis_h = u * 5;
     int vy = fy + fh + p;
-    if (e == ENG_CHOPPAH) draw_choppah_interface(b.x + p, vy, b.w - 2 * p, vis_h, tr, cc);
+    if (sview == 1 && e == ENG_CHOPPAH) draw_choppah_interface(b.x + p, vy, b.w - 2 * p, vis_h, tr, cc);
+    else if (sview == 1) draw_adaptive_performance(b.x + p, vy, b.w - 2 * p, vis_h, tr, cc);
+    else if (sview == 2) draw_adaptive_rack(b.x + p, vy, b.w - 2 * p, vis_h, tr, cc);
     else if (e == ENG_SA) draw_sample4all(b.x+p, vy, b.w-2*p, vis_h, tr, cc);
     else if (!wv) draw_synth_panels(b.x + p, vy, b.w - 2 * p, vis_h, tr, e, cc);
     else {
         rbox(b.x + p, vy, b.w - 2 * p, vis_h, u / 4, PANEL);
-        text_c(F_BOLD, S_MD, b.x + b.w / 2.f, vy + vis_h / 2.f - text_h(S_MD), cc, "WAVE  \xC2\xB7  wave4all");
-        snprintf(s, sizeof s, "%d of %d WAVE channels in use  \xC2\xB7  CPU %.1f %%", wave_count(), wave_max(), atomic_load(&g_play.cpu_x10) / 10.0);
+        text_c(F_BOLD, S_MD, b.x + b.w / 2.f, vy + vis_h / 2.f - text_h(S_MD), cc, "WAVE  ·  wave4all");
+        snprintf(s, sizeof s, "%d of %d WAVE channels in use  ·  CPU %.1f %%", wave_count(), wave_max(), atomic_load(&g_play.cpu_x10) / 10.0);
         text_c(F_SEMI, S_SM, b.x + b.w / 2.f, vy + vis_h / 2.f + 2, DIM, s);
     }
+    if (sview == 2) return;
     /* eight macro knobs, two rows of four, then the envelope picture */
     int ky = vy + vis_h + p, th = text_h(S_SM);
     int stick_h = u * 3 / 2 + p;

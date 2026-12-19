@@ -57,7 +57,13 @@ current channel. Hold any of them to see the bindings. Start with the
 
 ## Synth device browser
 
-The SYNTH selector is a three-level browser: **PLUGIN → PRESET → CATEGORY**.
+The Synth surface has three views over the same state: **MACRO** for fast sound
+shaping, **PERFORMANCE** for pad/slice/scene play, and **RACK** for device-chain
+context. R2 / SELECT cycles these views. The handheld still defaults to the
+compact macro view; larger windows get roomier performance and rack layouts.
+This is an adaptive surface, not three separate implementations: a gamepad,
+keyboard, mouse or touch action changes the same underlying parameter.
+
 Choose a plugin first, then its preset bank, then its device category. The selected
 plugin owns the rest of the Synth surface; the top plugin/preset faceplate stays
 stable so the selection never disappears. The same semantic actions are used by
