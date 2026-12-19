@@ -343,7 +343,11 @@ static void pointer_activate(int id, int px, int py) {
         return;
     }
     if (id == UI_CTL_PLAY) do_action(ACT_PLAY_STOP);
-    else if (id >= UI_CTL_SETTINGS_TAB_BASE && id < UI_CTL_SETTINGS_TAB_BASE + SET_COUNT) {
+    else if (id == UI_CTL_DESKTOP_BROWSER) {
+        g_ui.overlay = OV_BROWSER; g_ui.browse_for = 0; g_ui.ov_sel = g_ui.ov_scroll = 0; g_ui.dirty = 1;
+    } else if (id == UI_CTL_DESKTOP_SETTINGS) {
+        do_action(ACT_SETTINGS);
+    } else if (id >= UI_CTL_SETTINGS_TAB_BASE && id < UI_CTL_SETTINGS_TAB_BASE + SET_COUNT) {
         static const int pages[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
         g_ui.set_page = pages[id - UI_CTL_SETTINGS_TAB_BASE];
         g_ui.ov_sel = g_ui.ov_scroll = 0;
