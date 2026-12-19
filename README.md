@@ -136,6 +136,7 @@ Desktop build (needs SDL2 and a C++17 compiler for Ableton Link):
 ```sh
 make host      # build/daw4all.host
 make test      # offline smoke test: clicks, demo render, save/load
+make verify    # full host/regression/perf/screenshot/aarch64 gate
 make shots     # every tab as PNG at 720x720 and 640x480 -> shots/
 ```
 
