@@ -19,8 +19,8 @@ BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
-SRC = src/main.c src/fn.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/ui_input.h $(wildcard src/edit/*.c src/ui/*.c)
+SRC = src/main.c src/fn.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
+HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/ui_input.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_DIR  = third_party/seq4all
@@ -120,6 +120,7 @@ build/$(BIN).host: $(HOST_OBJ) $(EXTRA_HOST) build/link.host.o
 # Smoke test 2: the demo through every tab, a WAV render, and a song save + reload.
 test: build/$(BIN).host
 	$(MAKE) ui-input-test
+	$(MAKE) sample-index-test
 	mkdir -p build/test
 	$(CC) $(CFLAGS) -Ithird_party/sample4all test/sample4all.c third_party/sample4all/sample4all.c -lm -o build/test/sample4all
 	./build/test/sample4all
@@ -190,6 +191,11 @@ ui-input-test:
 	@mkdir -p build/test
 	$(CC) -std=gnu11 -Wall -Wextra -Werror $(HOST_FLAGS) test/ui_input.c src/ui_input.c $(HOST_LIBS) -o build/test/ui_input
 	./build/test/ui_input
+
+sample-index-test:
+	@mkdir -p build/test
+	$(CC) -std=gnu11 -Wall -Wextra -Werror test/sample_index.c src/sample_index.c -o build/test/sample_index
+	./build/test/sample_index
 
 regressions: build/$(BIN).host
 	python3 test/regressions.py ./build/$(BIN).host
