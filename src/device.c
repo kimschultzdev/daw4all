@@ -34,6 +34,15 @@ const DeviceDescriptor *device_registry_find(const DeviceRegistry *registry, con
     return NULL;
 }
 
+const DeviceDescriptor *device_registry_builtin_for_engine(const DeviceRegistry *registry, int engine) {
+    static const char *ids[] = {
+        "daw4all.synth", "daw4all.bass", "daw4all.synth", "daw4all.pad",
+        "daw4all.synth", "daw4all.synth", "daw4all.sampler", "daw4all.midi-out", "daw4all.samples4all"
+    };
+    if (engine < 0 || engine >= (int)(sizeof ids / sizeof ids[0])) return NULL;
+    return device_registry_find(registry, ids[engine]);
+}
+
 int device_registry_register_builtins(DeviceRegistry *registry) {
     int added = 0;
     for (unsigned i = 0; i < sizeof(BUILTINS) / sizeof(BUILTINS[0]); i++)

@@ -38,4 +38,5 @@ extern DeviceRegistry g_device_registry;
 void device_registry_init(DeviceRegistry *registry);
 int device_registry_add(DeviceRegistry *registry, const DeviceDescriptor *descriptor);
 const DeviceDescriptor *device_registry_find(const DeviceRegistry *registry, const char *id);
+const DeviceDescriptor *device_registry_builtin_for_engine(const DeviceRegistry *registry, int engine);
 int device_registry_register_builtins(DeviceRegistry *registry);

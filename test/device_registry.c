@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "../src/device.h"
 
 int main(void) {
@@ -18,7 +19,11 @@ int main(void) {
     assert(samples && samples->category == DEVICE_INSTRUMENT);
     const DeviceDescriptor *seq = device_registry_find(&r, "daw4all.seq4all");
     assert(seq && seq->category == DEVICE_GENERATOR);
-    assert(!device_registry_find(&r, "missing.device"));
+    assert(device_registry_find(&r, "missing.device") == NULL);
+    assert(device_registry_builtin_for_engine(&r, 0)->id &&
+           !strcmp(device_registry_builtin_for_engine(&r, 0)->id, "daw4all.synth"));
+    assert(device_registry_builtin_for_engine(&r, 6)->category == DEVICE_INSTRUMENT);
+    assert(device_registry_builtin_for_engine(&r, 99) == NULL);
 
     DeviceDescriptor fx = {
         .id = "com.example.fx", .name = "Example FX", .vendor = "Example",
