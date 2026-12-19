@@ -10,20 +10,30 @@ static int syn_cols(int row) { return row == 5 ? 2 : row <= 1 ? 1 : 4; }
 
 static Track g_pb_saved;
 static int g_pb_saved_track = -1;
+static int plugin_category_for_engine(int p, int e) {
+    int n = synth_plugin_category_count(p);
+    for (int c = 0; c < n; c++) if (synth_plugin_engine(p, c) == e) return c;
+    return 0;
+}
 static void plugins_open(void) {
     int t = g_ui.track; Track *tr = &g_song.tr[t];
     g_pb_saved = *tr; g_pb_saved_track = t;
     undo_push(0);
-    g_ui.pb_cat = plugin_cat(tr->engine);
-    g_ui.pb_pre = tr->preset; g_ui.pb_col = 1;
+    g_ui.pb_plug = synth_plugin_for_engine(tr->engine);
+    g_ui.pb_cat = plugin_category_for_engine(g_ui.pb_plug, tr->engine);
+    g_ui.pb_pre = tr->preset; g_ui.pb_col = 0;
+    g_ui.choppah_page = g_ui.pb_cat;
     g_ui.overlay = OV_PLUGINS;
 }
 static void plugins_load(int listen) {
     int t = g_ui.track;
-    if (g_ui.pb_cat < 0) g_ui.pb_cat = 0;
-    if (g_ui.pb_cat >= NENGINES) g_ui.pb_cat = NENGINES - 1;
-    int e = g_ui.pb_cat;
-    if (g_ui.pb_pre >= preset_count(e)) g_ui.pb_pre = 0;
+    if (g_ui.pb_plug < 0 || g_ui.pb_plug >= synth_plugin_count()) g_ui.pb_plug = 0;
+    int nc = synth_plugin_category_count(g_ui.pb_plug);
+    if (g_ui.pb_cat < 0 || g_ui.pb_cat >= nc) g_ui.pb_cat = 0;
+    int e = synth_plugin_engine(g_ui.pb_plug, g_ui.pb_cat);
+    int np = preset_count(e);
+    if (np < 1) np = 1;
+    if (g_ui.pb_pre >= np) g_ui.pb_pre = 0;
     song_lock();
     Track *tr = &g_song.tr[t];
     if (tr->engine != e || tr->preset != g_ui.pb_pre) {
@@ -33,21 +43,37 @@ static void plugins_load(int listen) {
         tr->stick_p[1] = (uint8_t)plugin_stick(e, 1);
     }
     song_unlock();
+    if (e == ENG_CHOPPAH) g_ui.choppah_page = g_ui.pb_cat;
     g_ui.dirty = 1;
     if (listen) audition(t, track_note(t), 100);
 }
 static void plugins_action(int a) {
-    int e = g_ui.pb_cat;
     int d = a == ACT_DOWN ? 1 : a == ACT_UP ? -1 : 0;
     switch (a) {
-    case ACT_LEFT: g_ui.pb_col = clampi(g_ui.pb_col - 1, 0, 1); break;
-    case ACT_RIGHT: g_ui.pb_col = clampi(g_ui.pb_col + 1, 0, 1); break;
+    case ACT_LEFT: g_ui.pb_col = clampi(g_ui.pb_col - 1, 0, 2); break;
+    case ACT_RIGHT: g_ui.pb_col = clampi(g_ui.pb_col + 1, 0, 2); break;
     case ACT_UP: case ACT_DOWN:
-        if (g_ui.pb_col == 0) { g_ui.pb_cat = (g_ui.pb_cat + d + NENGINES) % NENGINES; g_ui.pb_pre = 0; plugins_load(1); }
-        else { int np = preset_count(e); g_ui.pb_pre = (g_ui.pb_pre + d + np) % np; plugins_load(1); }
+        if (g_ui.pb_col == 0) {
+            g_ui.pb_plug = (g_ui.pb_plug + d + synth_plugin_count()) % synth_plugin_count();
+            g_ui.pb_cat = 0; g_ui.pb_pre = 0;
+        } else if (g_ui.pb_col == 1) {
+            int np = preset_count(synth_plugin_engine(g_ui.pb_plug, g_ui.pb_cat));
+            if (np < 1) np = 1;
+            g_ui.pb_pre = (g_ui.pb_pre + d + np) % np;
+        } else {
+            int nc = synth_plugin_category_count(g_ui.pb_plug);
+            g_ui.pb_cat = (g_ui.pb_cat + d + nc) % nc; g_ui.pb_pre = 0;
+        }
+        plugins_load(1);
         break;
     case ACT_MENU: audition(g_ui.track, track_note(g_ui.track), 100); break;
-    case ACT_OK: g_ui.overlay = OV_NONE; ui_toast("%s: %s", CAT_NAME[g_ui.pb_cat], preset_name(g_ui.pb_cat, g_ui.pb_pre)); break;
+    case ACT_OK: {
+        int e = synth_plugin_engine(g_ui.pb_plug, g_ui.pb_cat);
+        g_ui.overlay = OV_NONE;
+        ui_toast("%s / %s / %s", synth_plugin_name(g_ui.pb_plug), preset_name(e, g_ui.pb_pre),
+                 synth_plugin_category_name(g_ui.pb_plug, g_ui.pb_cat));
+        break;
+    }
     case ACT_BACK: case ACT_ALT:
         if (g_pb_saved_track >= 0) { song_lock(); g_song.tr[g_pb_saved_track] = g_pb_saved; song_unlock(); }
         g_ui.overlay = OV_NONE; break;
@@ -121,6 +147,11 @@ static void synth_action(int a) {
         return;
     }
     if (a == ACT_BACK && e == ENG_SA && row == 1) { assign_sample(t, -1); return; }
+    if (a == ACT_SELECT_MODE && !held) {
+        g_ui.synth_view = (g_ui.synth_view + 1) % 3;
+        ui_toast("SYNTH VIEW  %s", g_ui.synth_view == 0 ? "MACRO" : g_ui.synth_view == 1 ? "PERFORMANCE" : "RACK");
+        return;
+    }
     if (a == ACT_ALT) {
         if (e == ENG_SAMPLER || e == ENG_SA) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = e == ENG_SA ? 2 : 1; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
         else plugins_open();
