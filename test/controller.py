@@ -38,7 +38,7 @@ def loud(pcm):
     assert max(map(abs, pcm)) < 31000
 
 # A new SUB track -> FN + L3 -> bank left twice -> SAMPLE4ALL.
-kit = '0:new,0:down=FN,0:tap=L3,0:up=FN,0:tap=LEFT,0:tap=LEFT,'
+kit = '0:new,0:down=FN,0:tap=L3,0:up=FN,0:tap=LEFT,0:tap=LEFT,0:plug=8/0,'
 pcm = run(kit + '0:down=FN,0:tap=A,0:tap=B,0:tap=X,0:tap=R2,0:tap=UP,0:tap=RIGHT,'
           '0:save=@/channel,0:tap=B,0:tap=X,0:tap=L2,0:tap=R3,0:up=FN,'
           '0.4:down=START,0.4:tap=A,0.4:up=START,0.5:tap=START,'

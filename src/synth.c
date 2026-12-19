@@ -60,7 +60,7 @@ static const char *WT_NAME[NTAB] = {
     "OFF", "SINE", "TRIANGLE", "SAW", "SQUARE", "PULSE 25", "ORGAN",
     "FORMANT", "BELL", "DIGITAL", "METAL", "SWEEP", "SUB" };
 
-const char *CAT_NAME[NCATS] = { "SYNTH", "BASS", "KEYS", "PAD", "LEAD", "PLUCK", "SAMPLER", "MIDI", "SAMPLE4ALL" };
+const char *CAT_NAME[NCATS] = { "SYNTH", "BASS", "KEYS", "PAD", "LEAD", "PLUCK", "SAMPLER", "MIDI", "SAMPLE4ALL", "CHOPPAH" };
 const char *MOD_SRC_NAME[NMODSRC] = { "LFO", "STICK L X", "STICK L Y", "STICK R X", "STICK R Y", "MOD WHEEL",
                                       "BTN A", "BTN B", "BTN X", "BTN Y", "BTN L1", "BTN R1", "BTN L2", "BTN R2" };
 const char *ENGINE_NAME[NENGINES];   /* filled by synth_init */
@@ -285,7 +285,7 @@ static const Preset SAMPLER_PRE[NSAMPLER_PRESETS] = {
 static const Preset MIDI_PRE    = { "INIT", { 0, 0,64,127,64,64, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0,64,127,20 } };
 
 const char *ENGINE_NAME_BANK[NENGINES] = { "WAVETABLE", "WAVETABLE", "WAVETABLE", "WAVETABLE",
-                                           "WAVETABLE", "WAVETABLE", "SAMPLER", "MIDI OUT", "SAMPLE4ALL" };
+                                           "WAVETABLE", "WAVETABLE", "SAMPLER", "MIDI OUT", "SAMPLE4ALL", "CHOPPAH" };
 
 const char *macro_name(int e, int m) {
     static const char *W[8] = { "WAVE 1", "POSITION 1", "WAVE 2", "POSITION 2", "CUTOFF", "RESONANCE", "ENV AMOUNT", "UNISON" };
@@ -296,6 +296,7 @@ const char *macro_name(int e, int m) {
     if (e == ENG_SA) return sa_macros[m];
     if (e == ENG_SAMPLER) return S[m];
     if (e == ENG_MIDI) return M[m];
+    if (e == ENG_CHOPPAH) { static const char *C[8] = { "SLICE", "START", "LENGTH", "PITCH", "ROLL", "REVERSE", "FX", "GAIN" }; return C[m]; }
     return W[m];
 }
 int plugin_cat(int e) { return e >= 0 && e < NENGINES ? e : 0; }
@@ -311,6 +312,7 @@ const char *plugin_blurb(int e) {
     case ENG_SA: return "X loads a sample. Y previews. B on the preset row restores the factory sound.";
     case ENG_SAMPLER: return "Sampler presets play the sample in slot 1: start, tune, filter, loop, reverse. Load your own with X.";
     case ENG_MIDI:  return "Sends this track's notes to MIDI OUT. Set the channel and transpose below.";
+    case ENG_CHOPPAH: return "CHOPPAH SDK break instrument: slices, pads and effects. Uses the bundled demo break.";
     }
     return "";
 }
@@ -318,6 +320,7 @@ int plugin_stick(int e, int a) {
     if (e == ENG_SA) return a ? P_M6 : P_M5;
     if (e == ENG_SAMPLER) return a ? P_M3 : P_M2;
     if (e == ENG_MIDI) return a ? P_M1 : P_M2;
+    if (e == ENG_CHOPPAH) return a ? P_M2 : P_M1;
     return a ? P_M6 : P_M5;    /* left stick: cutoff / resonance */
 }
 int preset_count(int e) {
@@ -333,6 +336,7 @@ const char *preset_name(int e, int i) {
     if (e >= 0 && e <= ENG_PLUCK) return (i >= 0 && i < NPRESETS) ? PRE[e][i].name : "INIT";
     if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_PRE[i].name : "ONE SHOT";
     if (e == ENG_MIDI) return MIDI_PRE.name;
+    if (e == ENG_CHOPPAH) return "DEMO BREAK";
     return "INIT";
 }
 static const Preset *preset_of(int e, int i) {

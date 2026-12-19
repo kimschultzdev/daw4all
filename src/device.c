@@ -12,7 +12,8 @@ static const DeviceDescriptor BUILTINS[] = {
     {"daw4all.sampler",    "Sampler",    "daw4all", DEVICE_BUILTIN, DEVICE_INSTRUMENT, 1, 8},
     {"daw4all.synth",      "Synth",      "daw4all", DEVICE_BUILTIN, DEVICE_INSTRUMENT, 1, 8},
     {"daw4all.bass",       "Bass",       "daw4all", DEVICE_BUILTIN, DEVICE_INSTRUMENT, 1, 8},
-    {"daw4all.pad",        "Pad",        "daw4all", DEVICE_BUILTIN, DEVICE_INSTRUMENT, 1, 8}
+    {"daw4all.pad",        "Pad",        "daw4all", DEVICE_BUILTIN, DEVICE_INSTRUMENT, 1, 8},
+    {"choppah.sdk",        "CHOPPAH",     "Laurens Profittlich", DEVICE_EXTERNAL, DEVICE_INSTRUMENT, 1, 8}
 };
 
 void device_registry_init(DeviceRegistry *registry) {
@@ -37,7 +38,7 @@ const DeviceDescriptor *device_registry_find(const DeviceRegistry *registry, con
 const DeviceDescriptor *device_registry_builtin_for_engine(const DeviceRegistry *registry, int engine) {
     static const char *ids[] = {
         "daw4all.synth", "daw4all.bass", "daw4all.synth", "daw4all.pad",
-        "daw4all.synth", "daw4all.synth", "daw4all.sampler", "daw4all.midi-out", "daw4all.samples4all"
+        "daw4all.synth", "daw4all.synth", "daw4all.sampler", "daw4all.midi-out", "daw4all.samples4all", "choppah.sdk"
     };
     if (engine < 0 || engine >= (int)(sizeof ids / sizeof ids[0])) return NULL;
     return device_registry_find(registry, ids[engine]);

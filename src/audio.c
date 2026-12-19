@@ -27,6 +27,7 @@
 #include "daw.h"
 #include "wave.h"
 #include "midiclock.h"
+#include "choppah_device.h"
 #include <math.h>
 #include <string.h>
 
@@ -54,6 +55,18 @@ void synth_all_off(int hard);
 int  synth_render_track(int t, float *l, float *r, int n);
 int  synth_active(void);
 void synth_midi_tick(int n);
+static void device_note_on(int t, int note, int vel, int delay, int gate) {
+    if (t >= 0 && t < MAX_TRACKS && g_song.tr[t].engine == ENG_CHOPPAH) { (void)delay; (void)gate; choppah_device_note_on(t, note, vel); return; }
+    synth_note_on(t, note, vel, delay, gate);
+}
+static void device_note_off(int t, int note) {
+    if (t >= 0 && t < MAX_TRACKS && g_song.tr[t].engine == ENG_CHOPPAH) { choppah_device_note_off(t, note); return; }
+    synth_note_off(t, note);
+}
+static void device_all_off(int hard) {
+    synth_all_off(hard);
+    choppah_device_all_off();
+}
 
 /* ---- command ring: UI -> audio, single producer / single consumer ---------- */
 #define QN 512                      /* power of two */
@@ -210,16 +223,16 @@ static void apply(const Cmd *c) {
         }
         break;
     case CMD_STOP:
-        E.playing = 0; E.pre = 0; E.click_i = E.click_len; synth_all_off(0); g_link_align = 1;
+        E.playing = 0; E.pre = 0; E.click_i = E.click_len; device_all_off(0); g_link_align = 1;
         for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].pend = 0; }
         break;
-    case CMD_LOCATE: E.tick = E.sched = c->d < 0 ? 0 : c->d; synth_all_off(0); g_link_align = 1; if (E.playing) g_clk_reloc = 1; break;
+    case CMD_LOCATE: E.tick = E.sched = c->d < 0 ? 0 : c->d; device_all_off(0); g_link_align = 1; if (E.playing) g_clk_reloc = 1; break;
     case CMD_TEMPO: set_tempo(c->d); break;
     case CMD_METRONOME: E.metronome = c->i; break;
     case CMD_CLICK_TEST: E.click_i = 0; E.click_hi = 1; E.click_test = 1; break;
-    case CMD_NOTE_ON: synth_note_on(c->i, c->j, c->k, 0, -1); break;
-    case CMD_NOTE_OFF: synth_note_off(c->i, c->j); break;
-    case CMD_ALL_OFF: synth_all_off(c->i); break;
+    case CMD_NOTE_ON: device_note_on(c->i, c->j, c->k, 0, -1); break;
+    case CMD_NOTE_OFF: device_note_off(c->i, c->j); break;
+    case CMD_ALL_OFF: device_all_off(c->i); break;
     case CMD_LAUNCH: {   /* i = track, j = clip (or LAUNCH_FOLLOW / LAUNCH_STOP), quantised to the next bar */
         Launch *l = &E.ln[c->i];
         double at = E.playing ? ceil((E.tick + 0.01) / BAR_TICKS) * BAR_TICKS : E.tick;
@@ -227,7 +240,7 @@ static void apply(const Cmd *c) {
         break;
     }
     case CMD_REC_SRC: E.rec_src = c->i; break;
-    case CMD_PANIC: synth_all_off(1); break;
+    case CMD_PANIC: device_all_off(1); break;
     }
 }
 
@@ -255,7 +268,7 @@ static void sched_clip(int t, const Clip *c, double l0, double l1, double base, 
         if (delay < 0) delay = 0;
         int len = n->len;
         if (n->t + len > c->len) len = c->len - n->t;
-        synth_note_on(t, n->pitch, n->vel, delay + seg_off, (int)(len * E.spt) - 1);
+        device_note_on(t, n->pitch, n->vel, delay + seg_off, (int)(len * E.spt) - 1);
         if (g_notelog) fprintf(stderr, "notelog clip %d %.2f %d\n", t, st, n->pitch);
     }
 }
@@ -474,7 +487,9 @@ static void render_seg(float *out, int n) {
     float duck_pk = 0;
     for (int t = 0; t < s->track_count; t++) {
         memset(tbuf[0], 0, sizeof(float) * n); memset(tbuf[1], 0, sizeof(float) * n);
-        int voices = synth_render_track(t, tbuf[0], tbuf[1], n);
+        int voices = g_song.tr[t].engine == ENG_CHOPPAH
+                   ? choppah_device_render(t, tbuf[0], tbuf[1], n)
+                   : synth_render_track(t, tbuf[0], tbuf[1], n);
         int have_audio = 0;
         /* audio clip: copy from its rendered cache (trim / pitch / stretch already baked in) */
         AudioPlay *ap = &E.ap[t];
@@ -776,7 +791,7 @@ void audio_render(float *out, int frames) {
         }
         if (xs.spp_id != g_x_spp) {
             g_x_spp = xs.spp_id;
-            if (!E.playing && E.pre <= 0) { E.tick = E.sched = xs.spp_beats * TPB; synth_all_off(0); }
+            if (!E.playing && E.pre <= 0) { E.tick = E.sched = xs.spp_beats * TPB; device_all_off(0); }
         }
         if (xs.start_id != g_x_start) {               /* start / continue: roll on the master's next pulse */
             g_x_start = xs.start_id;
@@ -831,7 +846,7 @@ void audio_render(float *out, int frames) {
                 if (err > L / 2) err -= L;
                 if (err < -L / 2) err += L;
             }
-            if (!lp && (err < -TPB / 2.0 || err > TPB)) { E.tick = E.sched = want < 0 ? 0 : want; synth_all_off(0); }   /* far off: jump */
+            if (!lp && (err < -TPB / 2.0 || err > TPB)) { E.tick = E.sched = want < 0 ? 0 : want; device_all_off(0); }   /* far off: jump */
             else if (err > 3 && err <= TPB && (!lp || E.tick + err < s->loop_start + s->loop_len)) E.tick += err;   /* behind: catch up, passed notes still play */
             else { double c = err / TPB * 0.5; trim = 1 + (c > 0.03 ? 0.03 : c < -0.03 ? -0.03 : c); }
         }
@@ -849,7 +864,7 @@ void audio_render(float *out, int frames) {
                 Launch *l = &E.ln[t];
                 if (l->pend && t0 + 1e-6 >= l->pend_at - n / E.spt) {
                     l->pend = 0; l->mode = l->pend_clip; l->t0 = l->pend_at;
-                    if (l->mode != LAUNCH_FOLLOW) synth_note_off(t, -1);
+                    if (l->mode != LAUNCH_FOLLOW) device_note_off(t, -1);
                 }
             }
         } else {
@@ -974,7 +989,7 @@ void audio_offline_start(double tick) {
     while (cmd_recv(&c)) apply(&c);
     if (g_clk_on) { midi_out_frame0(now_seconds(), g_rate); midi_out_rt(0xFC, 0); g_clk_on = 0; }   /* gear following us stops too */
     g_offline = 1; midi_out_mute(1);
-    synth_all_off(1);
+    device_all_off(1);
     set_tempo(g_song.bpm);
     memset(E.eqlo, 0, sizeof E.eqlo);
     memset(E.eqhi, 0, sizeof E.eqhi);
@@ -985,7 +1000,7 @@ void audio_offline_start(double tick) {
     fx_build(); E.lim_gain = 1; E.comp_env = 0;
 }
 void audio_offline_end(int metronome) {
-    E.playing = 0; E.pre = 0; synth_all_off(1); E.metronome = metronome; E.tick = E.sched = 0;
+    E.playing = 0; E.pre = 0; device_all_off(1); E.metronome = metronome; E.tick = E.sched = 0;
     g_offline = 0; midi_out_mute(0); g_stem_on = 0;
 }
 
@@ -1003,6 +1018,7 @@ int audio_init(int rate, int block, int open_device) {
         else { g_rate = have.freq; g_out_latency = (double)have.samples / have.freq; g_block_have = have.samples; d4a_log("audio: %d Hz, block %d, %s", have.freq, have.samples, SDL_GetCurrentAudioDriver()); }
     }
     synth_init(g_rate);
+    if (!choppah_device_init()) d4a_log("choppah: context init failed");
     click_build();
     fx_build();
     set_tempo(120);
@@ -1015,4 +1031,5 @@ void audio_close(void) {
     if (g_cap) SDL_CloseAudioDevice(g_cap);
     if (g_dev) SDL_CloseAudioDevice(g_dev);
     g_dev = g_cap = 0;
+    choppah_device_shutdown();
 }
