@@ -330,7 +330,13 @@ static void logical_pointer(SDL_Renderer *r, int wx, int wy, int *x, int *y) {
     SDL_RenderWindowToLogical(r, wx, wy, &lx, &ly);
     *x = (int)lx; *y = (int)ly;
 }
-static void pointer_activate(int id) {
+static void pointer_activate(int id, int px, int py) {
+    if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + 8) {
+        const UiControl *c = &g_ui_input.controls[0];
+        for (int i = 0; i < g_ui_input.count; i++) if (g_ui_input.controls[i].id == id) { c = &g_ui_input.controls[i]; break; }
+        edit_pointer_knob(P_M1 + id - UI_CTL_SYNTH_KNOB_BASE, py, c->rect.y, c->rect.h);
+        return;
+    }
     if (id >= UI_CTL_TAB_BASE && id < UI_CTL_TAB_BASE + NTABS) {
         g_ui.tab = id - UI_CTL_TAB_BASE;
         g_ui.dirty = 1;
@@ -564,7 +570,7 @@ int main(int argc, char **argv) {
                 logical_pointer(r, e.button.x, e.button.y, &px, &py);
                 if (e.type == SDL_MOUSEBUTTONDOWN) {
                     int id = ui_input_hit(&g_ui_input, px, py);
-                    if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id); break; }
+                    if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id, px, py); break; }
                 } else if (ui_input_captured(&g_ui_input) >= 0) {
                     ui_input_release(&g_ui_input); break;
                 }
@@ -582,7 +588,7 @@ int main(int argc, char **argv) {
             case SDL_FINGERDOWN: {
                 int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
                 int id = ui_input_hit(&g_ui_input, px, py);
-                if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id); }
+                if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id, px, py); }
                 break;
             }
             case SDL_FINGERUP:

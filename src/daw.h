@@ -147,6 +147,7 @@ void pad_press(int b, double t);
 void pad_release(int b, double t);
 void pad_tick(double t);              /* auto-repeat + quit timer */
 void do_action(int act);              /* edit.c */
+void edit_pointer_knob(int param, int y, int top, int height);
 
 /* ---- transport (UI side view of the engine) ------------------------------
  * The audio thread publishes these once per callback; the UI only reads them,
@@ -267,7 +268,8 @@ void gen_read(const char *hex);
 /* ---- UI state (main thread only) ------------------------------------------ */
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
 enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
-       UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500 };
+       UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
+       UI_CTL_SYNTH_KNOB_BASE = 3000 };
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
 enum { CUT_START, CUT_END, CUT_GAIN, CUT_FADEIN, CUT_FADEOUT, CUT_PITCH, CUT_FINE, CUT_MODE,
