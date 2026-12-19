@@ -582,6 +582,17 @@ int main(int argc, char **argv) {
             case SDL_MOUSEMOTION: {
                 int px, py; logical_pointer(r, e.motion.x, e.motion.y, &px, &py);
                 ui_input_set_hover(&g_ui_input, px, py);
+                int captured = ui_input_captured(&g_ui_input);
+                if (captured >= UI_CTL_SYNTH_KNOB_BASE && captured < UI_CTL_SYNTH_KNOB_BASE + 8)
+                    pointer_activate(captured, px, py);
+                g_ui.dirty = 1;
+                break;
+            }
+            case SDL_FINGERMOTION: {
+                int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
+                int captured = ui_input_captured(&g_ui_input);
+                if (captured >= UI_CTL_SYNTH_KNOB_BASE && captured < UI_CTL_SYNTH_KNOB_BASE + 8)
+                    pointer_activate(captured, px, py);
                 g_ui.dirty = 1;
                 break;
             }
