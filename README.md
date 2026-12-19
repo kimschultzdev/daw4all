@@ -12,6 +12,19 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
+## 1.1.0
+
+The first modernization release after 1.0:
+
+- unified mouse, touch, keyboard and gamepad hit routing for desktop and handheld use;
+- optional desktop layout and persisted UI scale modes while retaining the compact handheld layout;
+- recursive sample indexing, keyboard search filtering and selected-file metadata in the browser;
+- stable internal device identifiers for the built-in synth, sampler, samples4all, seq4all and MIDI devices;
+- pointer and touch editing for synth macro knobs, including captured drag gestures;
+- aarch64/R36 build remains supported alongside the native macOS ARM build.
+
+External VST3/AU hosting is intentionally not part of 1.1.0; it follows the internal device contract in a later release.
+
 ## 1.0
 
 The first numbered release. Highlights:
@@ -130,7 +143,7 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.0-PortMaster.zip
+make port      # dist/daw4all-1.1.0-PortMaster.zip
 ```
 
 Only the PortMaster target is maintained. Other platforms build from the same
