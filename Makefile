@@ -80,7 +80,7 @@ RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
-.PHONY: host test shots aarch64 port sd clean regressions perf ubsan ui-input-test sample-index-test ui-config-test device-registry-test
+.PHONY: host test shots aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
@@ -211,6 +211,10 @@ device-registry-test:
 
 regressions: build/$(BIN).host
 	python3 test/regressions.py ./build/$(BIN).host
+
+verify: test regressions perf shots aarch64
+	@git diff --check
+	@echo "verify: host, regressions, perf, screenshots, aarch64 and diff checks passed"
 
 perf: build/$(BIN).host
 	sh test/perf.sh
