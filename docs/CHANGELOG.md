@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2 · legal CHOPPAH SDK foundation
+
+- Pinned the upstream CHOPPAH SDK as an MPL-2.0 submodule.
+- Added a context-only C99 engine adapter compiled for macOS ARM and aarch64.
+- Added `make choppah-sdk-test` and included it in the full test suite.
+- Documented CHOPPAH attribution and third-party license boundaries.
+- The standalone choppah-boy application remains separate; this release does not yet expose CHOPPAH as a playable Synth-tab device.
+
 ## 1.1.0 · desktop and touch modernization
 
 - Added unified semantic hit routing for mouse, touch, keyboard and gamepad input.
