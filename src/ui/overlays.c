@@ -89,7 +89,7 @@ static void draw_overlay(void) {
         int n; const char **names; const char *dir;
         browser_list(&n, &names, &dir);
         char t[200]; snprintf(t, sizeof t, "%s  \xC2\xB7  %s", g_ui.browse_for == 3 ? "IMPORT MIDI FILE (NEW CHANNELS)" : g_ui.browse_for == 2 ? "SAMPLE4ALL" : g_ui.browse_for ? "SAMPLE FOR THE SAMPLER" : "IMPORT AUDIO AT THE CURSOR", dir);
-        draw_list_overlay(t, n, NULL, names, g_ui.browse_for == 3 ? ".MID  \xC2\xB7  A import  \xC2\xB7  B back  \xC2\xB7  <> page" : "WAV / MP3 / FLAC  \xC2\xB7  A open  \xC2\xB7  B back  \xC2\xB7  <> page");
+        draw_list_overlay(t, n, NULL, names, browser_selected_info());
     } else if (g_ui.overlay == OV_PLUGINS) {
         draw_plugins();
     } else if (g_ui.overlay == OV_SETTINGS) {

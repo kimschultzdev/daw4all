@@ -50,6 +50,15 @@ void browser_list(int *n, const char ***names, const char **dir) {
     if (scanned_for != key) { br_scan(); scanned_for = key; }
     *n = g_br_n; *names = g_br_ptr; *dir = g_br_dir[0] ? g_br_dir : "Choose a folder";
 }
+const char *browser_selected_info(void) {
+    static char info[160];
+    if (g_ui.ov_sel < 0 || g_ui.ov_sel >= g_br_n || g_br_isdir[g_ui.ov_sel]) return "folder  \xC2\xB7  A opens  \xC2\xB7  B backs out";
+    char p[1300]; struct stat st;
+    snprintf(p, sizeof p, "%s/%s", g_br_dir, g_br_name[g_ui.ov_sel]);
+    if (stat(p, &st) != 0) return "file  \xC2\xB7  A loads";
+    snprintf(info, sizeof info, "file  \xC2\xB7  %lld bytes  \xC2\xB7  A loads  \xC2\xB7  B back", (long long)st.st_size);
+    return info;
+}
 static void br_enter(const char *name) {
     if (!g_br_dir[0]) {
         const char *root = !strcmp(name, "SAMPLES/") ? g_samples_dir : !strcmp(name, "RECORDINGS/") ? g_rec_dir

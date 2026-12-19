@@ -334,6 +334,7 @@ void tour_start(void);
 int  tour_card(const char **l1, const char **l2, int *step, int *steps);   /* 1 = the walkthrough is showing */
 void rec_prefs(int countin, int replace, int quant);   /* test scripts: count-in bars, REPLACE, quantise 0/1/2 (-1 = keep) */
 void browser_list(int *n, const char ***names, const char **dir);
+const char *browser_selected_info(void);
 const char *settings_row(int i, int *is_header);
 int  settings_rows(void);
 void track_clamp_ui(void);
