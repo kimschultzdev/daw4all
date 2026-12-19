@@ -372,11 +372,13 @@ int main(int argc, char **argv) {
         if (SDL_Init(SDL_INIT_EVENTS) != 0) { d4a_log("SDL_Init: %s", SDL_GetError()); return 1; }
         parse_res(getenv("D4A_RES"), &pw, &ph);
         pick_logical(pw, ph, &lw, &lh);
-        layout_compute(lw, lh);
         audio_init(envi("D4A_RATE", 44100), 512, 0);
         const char *dd = getenv("D4A_DATA");
         snprintf(g_data, sizeof g_data, "%s", dd && *dd ? dd : "build/test-data");
         mkdir_p(g_data);
+        ui_config_defaults(&g_ui_config);
+        { char cp[1200]; snprintf(cp, sizeof cp, "%s/settings.conf", g_data); ui_config_load(&g_ui_config, cp); }
+        layout_compute(lw, lh);
         mapping_load(g_data);
         edit_init(g_data);
         if (envi("D4A_DEMO", 1)) { song_demo(); demo_load_audio(); }   /* tests start from the demo, not an autosave */
@@ -434,6 +436,8 @@ int main(int argc, char **argv) {
     else { char *p = SDL_GetPrefPath("kimschultz", "daw4all"); snprintf(g_data, sizeof g_data, "%s", p ? p : "."); SDL_free(p); }
     size_t dl = strlen(g_data);
     if (dl > 1 && (g_data[dl - 1] == '/' || g_data[dl - 1] == '\\')) g_data[dl - 1] = 0;
+    ui_config_defaults(&g_ui_config);
+    { char cp[1200]; snprintf(cp, sizeof cp, "%s/settings.conf", g_data); ui_config_load(&g_ui_config, cp); }
     if (mapping_load(g_data) != 0) mapping_save(g_data);
     d4a_log("data: %s", g_data);
     pad_config();

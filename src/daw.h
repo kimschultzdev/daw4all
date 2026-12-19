@@ -14,6 +14,7 @@
 #include "song.h"
 #include "link.h"
 #include "ui_input.h"
+#include "ui_config.h"
 
 #define D4A_NAME    "daw4all"
 #define D4A_VERSION "1.0"
@@ -310,6 +311,7 @@ extern UiInput g_ui_input;
 const char *track_param(int track, int param);
 const PickCat *matrix_categories(int kind, int *n);
 int  ui_init(SDL_Renderer *r);
+void ui_relayout(void);
 void ui_draw(SDL_Renderer *r, double t);
 /* UI themes (saved in data/settings.conf) */
 int  theme_count(void);
