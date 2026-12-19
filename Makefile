@@ -19,8 +19,8 @@ BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
-SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
+SRC = src/main.c src/fn.c src/device.c src/choppah_device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
+HDR = third_party/sample4all/sample4all.h third_party/choppah-sdk/include/choppah/engine/*.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/device.h src/choppah_device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_DIR  = third_party/seq4all
@@ -78,17 +78,24 @@ HOST_OBJ = $(patsubst third_party/sample4all/%.c,build/host/sa/%.o,$(SRC:src/%.c
 S4A_HOST = $(patsubst %.c,build/host/s4a/%.o,$(notdir $(S4A_SRC)))
 RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
+CHOPPAH_SRC = $(filter-out third_party/choppah-sdk/src/engine/brk_api.c third_party/choppah-sdk/src/engine/brk_fx_api.c,$(wildcard third_party/choppah-sdk/src/engine/*.c))
+CHOPPAH_HOST = $(patsubst third_party/choppah-sdk/%.c,build/host/choppah-sdk/%.o,$(CHOPPAH_SRC))
+CHOPPAH_FLAGS = -Ithird_party/choppah-sdk/include -Ithird_party/choppah-sdk/src
+EXTRA_HOST += $(CHOPPAH_HOST)
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
-.PHONY: host test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
+.PHONY: host test choppah-sdk-test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(HOST_FLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(HOST_FLAGS) $(CHOPPAH_FLAGS) -c $< -o $@
+build/host/choppah-sdk/%.o: third_party/choppah-sdk/%.c $(HDR)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(CHOPPAH_FLAGS) -c $< -o $@
 build/host/sa/%.o: third_party/sample4all/%.c $(HDR)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(HOST_FLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(HOST_FLAGS) $(CHOPPAH_FLAGS) -c $< -o $@
 build/link.host.o: src/link.cpp $(HDR)
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(LINK_INC) -c $< -o $@
@@ -119,6 +126,7 @@ build/$(BIN).host: $(HOST_OBJ) $(EXTRA_HOST) build/link.host.o
 # Smoke test 1: an empty song, click on at 120 BPM, 2 s of play -> exactly 4 clicks.
 # Smoke test 2: the demo through every tab, a WAV render, and a song save + reload.
 test: build/$(BIN).host
+	$(MAKE) choppah-sdk-test
 	$(MAKE) ui-input-test
 	$(MAKE) sample-index-test
 	$(MAKE) ui-config-test
@@ -126,6 +134,7 @@ test: build/$(BIN).host
 	mkdir -p build/test
 	$(CC) $(CFLAGS) -Ithird_party/sample4all test/sample4all.c third_party/sample4all/sample4all.c -lm -o build/test/sample4all
 	./build/test/sample4all
+
 	$(CC) $(CFLAGS) test/midiclock.c src/midiclock.c -lm -o build/test/midiclock
 	./build/test/midiclock
 	python3 test/controller.py ./build/$(BIN).host
@@ -188,6 +197,9 @@ test: build/$(BIN).host
 	@sh test/check_audio.sh build/test/pitch.wav 100
 	@echo "synth presets:"
 	@D4A_PLUGTEST=1 ./build/$(BIN).host >build/test/presets.txt && tail -7 build/test/presets.txt
+
+choppah-sdk-test: build/$(BIN).host
+	@D4A_CHOPPAH_TEST=1 ./build/$(BIN).host && echo "choppah SDK context: OK"
 
 ui-input-test:
 	@mkdir -p build/test
@@ -254,16 +266,21 @@ aarch64: build/$(BIN).aarch64
 build/aarch64/%.o: src/%.c $(HDR)
 	@mkdir -p $(@D)
 ifneq ($(HAVE_GCC_ARM),)
-	$(CC_ARM) $(CFLAGS) -mcpu=cortex-a35 $(ARM_CFLAGS) -c $< -o $@
+	$(CC_ARM) $(CFLAGS) $(CHOPPAH_FLAGS) -mcpu=cortex-a35 $(ARM_CFLAGS) -c $< -o $@
 else
-	$(ZIG_CC) $(CFLAGS) $(ARM_CFLAGS) -c $< -o $@
+	$(ZIG_CC) $(CFLAGS) $(CHOPPAH_FLAGS) $(ARM_CFLAGS) -c $< -o $@
 endif
+CHOPPAH_ARM = $(patsubst third_party/choppah-sdk/%.c,build/aarch64/choppah-sdk/%.o,$(CHOPPAH_SRC))
+EXTRA_ARM += $(CHOPPAH_ARM)
+build/aarch64/choppah-sdk/%.o: third_party/choppah-sdk/%.c $(HDR)
+	@mkdir -p $(@D)
+	$(ZIG_CC) $(CFLAGS) $(CHOPPAH_FLAGS) $(ARM_CFLAGS) -c $< -o $@
 build/link.aarch64.o: src/link.cpp $(HDR)
 	@mkdir -p build
 	$(ZIG_CXX) $(CXXFLAGS) $(LINK_INC_ARM) $(ARM_CFLAGS) -c $< -o $@
 S4A_ARM = $(patsubst %.c,$(ARM_BUILD)/s4a/%.o,$(notdir $(S4A_SRC)))
 RS_ARM  = $(patsubst %.c,$(ARM_BUILD)/rs/%.o,$(notdir $(RS_SRC)))
-EXTRA_ARM = $(S4A_ARM) $(RS_ARM) $(ARM_BUILD)/wave.o $(ARM_BUILD)/wavetables.o $(ARM_BUILD)/vital.o $(ARM_BUILD)/pffft.o $(ARM_BUILD)/dsp.o
+EXTRA_ARM = $(S4A_ARM) $(RS_ARM) $(ARM_BUILD)/wave.o $(ARM_BUILD)/wavetables.o $(ARM_BUILD)/vital.o $(ARM_BUILD)/pffft.o $(ARM_BUILD)/dsp.o $(CHOPPAH_ARM)
 $(ARM_BUILD)/s4a/%.o: %.c $(S4A_HDR)
 	@mkdir -p $(ARM_BUILD)/s4a
 	$(ZIG_CC) $(S4A_FLAGS) -c $< -o $@
