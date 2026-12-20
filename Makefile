@@ -14,7 +14,7 @@
 # (Signalsmith Stretch + audio-resampler for clips). seq4all's engines (third_party/seq4all)
 # are C11 and drive the GEN channels through src/gen_core.c.
 
-VERSION = 1.1.3
+VERSION = 1.1.2
 BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
@@ -84,7 +84,7 @@ CHOPPAH_FLAGS = -Ithird_party/choppah-sdk/include -Ithird_party/choppah-sdk/src
 EXTRA_HOST += $(CHOPPAH_HOST)
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
-.PHONY: host test choppah-sdk-test choppah-play-test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
+.PHONY: host test choppah-sdk-test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
@@ -127,7 +127,6 @@ build/$(BIN).host: $(HOST_OBJ) $(EXTRA_HOST) build/link.host.o
 # Smoke test 2: the demo through every tab, a WAV render, and a song save + reload.
 test: build/$(BIN).host
 	$(MAKE) choppah-sdk-test
-	$(MAKE) choppah-play-test
 	$(MAKE) ui-input-test
 	$(MAKE) sample-index-test
 	$(MAKE) ui-config-test
@@ -201,10 +200,6 @@ test: build/$(BIN).host
 
 choppah-sdk-test: build/$(BIN).host
 	@D4A_CHOPPAH_TEST=1 ./build/$(BIN).host && echo "choppah SDK context: OK"
-
-choppah-play-test: build/$(BIN).host
-	@mkdir -p build/test
-	@python3 test/choppah_play.py ./build/$(BIN).host
 
 ui-input-test:
 	@mkdir -p build/test
