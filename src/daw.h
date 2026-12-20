@@ -271,7 +271,7 @@ void gen_read(const char *hex);
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
 enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
-       UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_SYNTH_VIEW_BASE = 3010, UI_CTL_DESKTOP_BROWSER = 3100,
+       UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
        UI_CTL_DESKTOP_SETTINGS = 3101 };
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
@@ -311,8 +311,6 @@ typedef struct {
     int    browse_for;      /* 0 = audio clip in ARRANGE, 1 = SAMPLER engine, 2 = sample4all pad, 3 = MIDI file */
     /* plugin browser: focused column (0 category, 1 plugin, 2 preset) and the selection in each */
     int    pb_col, pb_cat, pb_plug, pb_pre;
-    int    choppah_page;        /* CHOPPAH face: HOME, FX, ARP, SEQ, EDIT, MIXER, GLOBAL */
-    int    synth_view;          /* 0 MACRO, 1 PERFORMANCE, 2 RACK */
 } UI;
 extern UI g_ui;
 extern UiInput g_ui_input;
@@ -339,15 +337,6 @@ void note_live(int on, int note, int vel);   /* MIDI in / pads: play (and record
 int  rec_summary(char *b, int n);   /* 1 = REC is on; b = what it will record */
 void tour_start(void);
 int  tour_card(const char **l1, const char **l2, int *step, int *steps);   /* 1 = the walkthrough is showing */
-
-/* Synth device browser. The first level is the installed plugin, the second
- * is its preset, and the third is the plugin's category/page. */
-int         synth_plugin_count(void);
-const char *synth_plugin_name(int plugin);
-int         synth_plugin_for_engine(int engine);
-int         synth_plugin_category_count(int plugin);
-const char *synth_plugin_category_name(int plugin, int category);
-int         synth_plugin_engine(int plugin, int category);
 void rec_prefs(int countin, int replace, int quant);   /* test scripts: count-in bars, REPLACE, quantise 0/1/2 (-1 = keep) */
 void browser_list(int *n, const char ***names, const char **dir);
 const char *browser_selected_info(void);

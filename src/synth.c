@@ -61,35 +61,6 @@ static const char *WT_NAME[NTAB] = {
     "FORMANT", "BELL", "DIGITAL", "METAL", "SWEEP", "SUB" };
 
 const char *CAT_NAME[NCATS] = { "SYNTH", "BASS", "KEYS", "PAD", "LEAD", "PLUCK", "SAMPLER", "MIDI", "SAMPLE4ALL", "CHOPPAH" };
-
-/* Clean-room device catalog. A plugin owns its categories; selecting one
- * resolves to a real engine, so the browser and the faceplate share state. */
-static const char *PLUGIN_NAME[] = { "DAW4ALL LITE", "SAMPLER", "SAMPLE4ALL", "CHOPPAH" };
-static const char *CHOPPAH_PAGE[] = { "HOME", "FX", "ARP", "SEQ", "EDIT", "MIXER", "GLOBAL" };
-int synth_plugin_count(void) { return (int)(sizeof PLUGIN_NAME / sizeof PLUGIN_NAME[0]); }
-const char *synth_plugin_name(int p) { return p >= 0 && p < synth_plugin_count() ? PLUGIN_NAME[p] : "?"; }
-int synth_plugin_for_engine(int e) {
-    if (e == ENG_SAMPLER) return 1;
-    if (e == ENG_SA) return 2;
-    if (e == ENG_CHOPPAH) return 3;
-    return 0;
-}
-int synth_plugin_category_count(int p) {
-    if (p == 0) return 6;
-    if (p == 3) return (int)(sizeof CHOPPAH_PAGE / sizeof CHOPPAH_PAGE[0]);
-    return 1;
-}
-const char *synth_plugin_category_name(int p, int c) {
-    if (p == 0) return c >= 0 && c < 6 ? CAT_NAME[c] : "?";
-    if (p == 3) return c >= 0 && c < synth_plugin_category_count(p) ? CHOPPAH_PAGE[c] : "?";
-    return p == 1 ? "SAMPLER" : p == 2 ? "SAMPLE4ALL" : "?";
-}
-int synth_plugin_engine(int p, int c) {
-    if (p == 0) return c >= 0 && c < 6 ? c : ENG_SYNTH;
-    if (p == 1) return ENG_SAMPLER;
-    if (p == 2) return ENG_SA;
-    return ENG_CHOPPAH;
-}
 const char *MOD_SRC_NAME[NMODSRC] = { "LFO", "STICK L X", "STICK L Y", "STICK R X", "STICK R Y", "MOD WHEEL",
                                       "BTN A", "BTN B", "BTN X", "BTN Y", "BTN L1", "BTN R1", "BTN L2", "BTN R2" };
 const char *ENGINE_NAME[NENGINES];   /* filled by synth_init */
@@ -357,7 +328,6 @@ int preset_count(int e) {
     if (wave_lists(e)) return wave_preset_count(e);
     if (e >= 0 && e <= ENG_PLUCK) return NPRESETS;
     if (e == ENG_SAMPLER) return NSAMPLER_PRESETS;
-    if (e == ENG_CHOPPAH) return 16; /* native programmable pattern slots */
     return 1;
 }
 const char *preset_name(int e, int i) {
@@ -366,12 +336,7 @@ const char *preset_name(int e, int i) {
     if (e >= 0 && e <= ENG_PLUCK) return (i >= 0 && i < NPRESETS) ? PRE[e][i].name : "INIT";
     if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_PRE[i].name : "ONE SHOT";
     if (e == ENG_MIDI) return MIDI_PRE.name;
-    if (e == ENG_CHOPPAH) {
-        static char n[20];
-        if (i <= 0) return "DEMO BREAK";
-        snprintf(n, sizeof n, "PATTERN %02d", i + 1);
-        return n;
-    }
+    if (e == ENG_CHOPPAH) return "DEMO BREAK";
     return "INIT";
 }
 static const Preset *preset_of(int e, int i) {
@@ -387,18 +352,6 @@ void preset_apply(Track *t, int e, int i) {
         const SaPreset *p = &sa_presets[t->preset];
         memcpy(t->p + P_M1, p->macro, sizeof p->macro);
         memcpy(t->p + P_ATK, p->adsr, sizeof p->adsr);
-        return;
-    }
-    if (e == ENG_CHOPPAH) {
-        /* These are native pattern slots. Official break audio is not bundled:
-         * the adapter stays redistribution-safe and uses the generated demo. */
-        int p = i < 0 ? 0 : i > 15 ? 15 : i;
-        t->p[P_M1] = (uint8_t)(p * 7 % 128);   /* slice */
-        t->p[P_M2] = (uint8_t)(12 + p * 3 % 64); /* start */
-        t->p[P_M3] = (uint8_t)(80 - p * 2 % 48); /* length */
-        t->p[P_M4] = 64; t->p[P_M5] = (uint8_t)(p * 9 % 128);
-        t->p[P_M6] = (uint8_t)(p & 1 ? 127 : 0); t->p[P_M7] = (uint8_t)(p * 11 % 128); t->p[P_M8] = 110;
-        t->p[P_ATK] = 0; t->p[P_DEC] = 40; t->p[P_SUS] = 127; t->p[P_REL] = 50;
         return;
     }
     int ti = -1;  /* reset and self-test may pass a stack copy */
@@ -970,10 +923,6 @@ void synth_init(int rate) {
 int synth_selftest(void) {
     float out[256];
     int bad = 0;
-    if (synth_plugin_count() != 4 || synth_plugin_category_count(0) != 6 || synth_plugin_category_count(3) != 7 ||
-        synth_plugin_engine(3, 0) != ENG_CHOPPAH || synth_plugin_for_engine(ENG_CHOPPAH) != 3) {
-        printf("synth: plugin catalog is inconsistent\n"); bad++;
-    }
     synth_init(44100);
     for (int l = 0; l < WT_LEVELS; l++) for (int t = 1; t < NTAB; t++) for (int f = 0; f < WT_FRAMES; f++) {
         double dc = 0;
@@ -983,7 +932,7 @@ int synth_selftest(void) {
         }
     }
     for (int e = 0; e < NENGINES; e++) {
-        if (e == ENG_MIDI || e == ENG_SAMPLER || e == ENG_CHOPPAH) continue;
+        if (e == ENG_MIDI || e == ENG_SAMPLER) continue;
         for (int pr = 0; pr < preset_count(e); pr++) {
             Track tmp; memset(&tmp, 0, sizeof tmp);
             preset_apply(&tmp, e, pr);
