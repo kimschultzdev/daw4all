@@ -15,7 +15,6 @@ Licence texts for everything shipped are in `port/daw4all/licenses/`.
 | stb_truetype, stb_image_write (Sean Barrett) | fonts, screenshots | `third_party/` | public domain or MIT |
 | SDL2 (Sam Lantinga and contributors) | window, audio, gamepads | system SDL2; aarch64 library to link against in `cross/` | zlib licence (`cross/LICENSE-SDL2.txt`) |
 | Barlow Condensed font (Jeremy Tribby) | text | `port/daw4all/LICENSE.font-barlow.txt` | SIL Open Font License 1.1 |
-| [CHOPPAH SDK](https://github.com/profikid/choppah-sdk) (Laurens Profittlich) | optional context-only break engine adapter | `third_party/choppah-sdk/` (pinned submodule) | MPL-2.0; see `third_party/choppah-sdk/LICENSE` |
 
 daw4all began as a fork of Twill Studio 0.9.6 by liminalkid (GPL-3.0-or-later); today's
 code is a rewrite. daw4all is not made by or affiliated with Ableton or Vital Audio.
