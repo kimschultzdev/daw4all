@@ -8,6 +8,33 @@
 int synth_rows(int engine);
 static int syn_cols(int row) { return row == 5 ? 2 : row <= 1 ? 1 : 4; }
 
+/* Instrument surface focus: OSC/FILTER, AMP/FILTER ENV, then LFO1/LFO2/ENGINE. */
+static int panel_from_rc(int r, int c) {
+    static const int MAP[3][3] = { {0,1,-1}, {2,3,-1}, {4,5,6} };
+    if (r < 0 || r > 2 || c < 0) return 0;
+    if (c > (r == 2 ? 2 : 1)) c = r == 2 ? 2 : 1;
+    return MAP[r][c];
+}
+static void panel_to_rc(int panel, int *r, int *c) {
+    static const int R[] = {0,0,1,1,2,2,2}, C[] = {0,1,0,1,0,1,2};
+    if (panel < 0 || panel > 6) panel = 0;
+    *r = R[panel]; *c = C[panel];
+}
+static void panel_nav(int dir) {
+    int r, c;
+    panel_to_rc(g_ui.syn_panel, &r, &c);
+    if (dir == ACT_UP) r--;
+    if (dir == ACT_DOWN) r++;
+    if (dir == ACT_LEFT) c--;
+    if (dir == ACT_RIGHT) c++;
+    if (r < 0) r = 0;
+    if (r > 2) r = 2;
+    if (c < 0) c = 0;
+    int mc = r == 2 ? 3 : 2;
+    if (c >= mc) c = mc - 1;
+    g_ui.syn_panel = panel_from_rc(r, c);
+}
+
 static Track g_pb_saved;
 static int g_pb_saved_track = -1;
 static void plugins_open(void) {
@@ -153,11 +180,25 @@ static void synth_action(int a) {
         audition(t, track_note(t), 100);
         return;
     }
+    /* instrument surface panel navigation (e <= ENG_PLUCK, rows >= 2) */
+    int inst_surf = e <= ENG_PLUCK && row >= 2;
+    if (!held && inst_surf && (a == ACT_UP || a == ACT_DOWN || a == ACT_LEFT || a == ACT_RIGHT)) {
+        if (a == ACT_UP && row == 2) {
+            /* leaving the instrument surface upward */
+            g_ui.syn_row = 1;
+            g_ui.syn_col = 0;
+            return;
+        }
+        panel_nav(a);
+        return;
+    }
     if (!held) {
         if (a == ACT_UP) g_ui.syn_row = clampi(row - 1, 0, nrows - 1);
         if (a == ACT_DOWN) g_ui.syn_row = clampi(row + 1, 0, nrows - 1);
         if (a == ACT_LEFT) g_ui.syn_col--;
         if (a == ACT_RIGHT) g_ui.syn_col++;
+        /* entering the instrument surface from above */
+        if (e <= ENG_PLUCK && g_ui.syn_row >= 2 && row < 2) g_ui.syn_panel = 0;
         g_ui.syn_col = clampi(g_ui.syn_col, 0, syn_cols(g_ui.syn_row) - 1);
         if (a == ACT_BACK && row >= 2 && row <= 4) {        /* B: back to the preset's value (a pad: follow the channel) */
             int k = row == 4 ? P_ATK + g_ui.syn_col : P_M1 + (row - 2) * 4 + g_ui.syn_col;

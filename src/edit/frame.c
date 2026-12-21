@@ -93,25 +93,74 @@ static double quad_dt(double *last, double t) {
     return dt < 0 ? 0 : dt > 0.05 ? 0.05 : dt;
 }
 
+/* panel-based stick mappings for the instrument surface */
+static void panel_stick_params(int panel, int out[5]) {
+    for (int i = 0; i < 5; i++) out[i] = -1;
+    switch (panel) {
+    case 0: out[0]=P_M1; out[1]=P_M2; out[2]=P_M3; out[3]=P_M4; out[4]=P_DETUNE; break;
+    case 1: out[0]=P_M5; out[1]=P_M6; out[2]=P_FDEC; out[3]=P_VELF; out[4]=P_DRIVE; break;
+    case 2: out[0]=P_ATK; out[1]=P_DEC; out[2]=P_SUS; out[3]=P_REL; out[4]=P_VOL; break;
+    case 3: out[0]=P_FATK;out[1]=P_FDCY;out[2]=P_FSUS;out[3]=P_FREL;out[4]=P_M7;break;
+    case 4: out[0]=P_LFO_RATE;out[1]=P_LFO_AMT;out[2]=P_LFO_DEST;out[3]=P_LFO_SHAPE;break;
+    case 5: out[0]=P_LFO2_RATE;out[1]=P_LFO2_AMT;out[2]=P_LFO2_DEST;out[3]=P_LFO2_SHAPE;break;
+    default: break;
+    }
+}
+
 static void stick_knobs(double t) {
     static double last; static Quad q;
     double dt = quad_dt(&last, t);
     int active = g_ui.tab == TAB_SYNTH && !g_ui.overlay && g_ui.syn_row >= 2 && g_ui.syn_row <= 4;
+    /* also active on the instrument surface panel view (e <= ENG_PLUCK) */
+    int tr_idx = g_ui.track;
+    int inst_surf = active && tr_idx >= 0 && tr_idx < MAX_TRACKS && g_song.tr[tr_idx].engine <= ENG_PLUCK;
     if (!active) { atomic_store(&g_play.stick_edit, 0); memset(&q, 0, sizeof q); if (g_ui.tab == TAB_SYNTH) g_ui.quad_on = 0; return; }
     atomic_store(&g_play.stick_edit, 1);
     g_ui.quad_on = 1;
-    int tr = g_ui.track;
+    int tr = tr_idx;
     if (tr < 0 || tr >= MAX_TRACKS) return;
     float ax[4]; quad_axes(ax);
-    for (int i = 0; i < 4; i++) {
-        int k = g_ui.syn_row == 4 ? P_ATK + i : P_M1 + (g_ui.syn_row - 2) * 4 + i;
-        int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
-        if (!st) continue;
-        int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
-        if (nv == cur) continue;
-        undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
-        syn_set(tr, k, nv);
-        g_ui.dirty = 1;
+    if (inst_surf) {
+        /* First four axes normally map to the first four controls. Holding SELECT
+         * dedicates the right-stick vertical axis to the fifth control. */
+        int params[5];
+        panel_stick_params(g_ui.syn_panel, params);
+        int select_layer = pad_layer() == LAYER_EDIT;
+        int axes = select_layer ? 3 : 4;
+        for (int i = 0; i < axes; i++) {
+            int k = params[i];
+            if (k < 0) continue;
+            int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
+            if (!st) continue;
+            int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
+            if (nv == cur) continue;
+            undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+            syn_set(tr, k, nv);
+            g_ui.dirty = 1;
+        }
+        if (select_layer && params[4] >= 0) {
+            int k = params[4];
+            int st = quad_step(&q, 3, tr * 1000 + k, ax[3], dt, 210.f);
+            if (st) {
+                int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
+                if (nv != cur) {
+                    undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+                    syn_set(tr, k, nv);
+                    g_ui.dirty = 1;
+                }
+            }
+        }
+    } else {
+        for (int i = 0; i < 4; i++) {
+            int k = g_ui.syn_row == 4 ? P_ATK + i : P_M1 + (g_ui.syn_row - 2) * 4 + i;
+            int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
+            if (!st) continue;
+            int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
+            if (nv == cur) continue;
+            undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+            syn_set(tr, k, nv);
+            g_ui.dirty = 1;
+        }
     }
 }
 

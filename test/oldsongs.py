@@ -58,7 +58,8 @@ for song in songs:
     old, new = records(song), records(a)
     # lines only newer versions write (tracks / arm / gen / swing ...) may appear; nothing may go
     # 1.25 adds 5 voice parameters (0 = the old sound), EQ MID (64 = flat) and DUCK (0 = off)
-    TAIL = ' 0 0 0 0 0 64 0'
+    # 1.26 adds filter ADSR (4x 0) and LFO 2 (2x 0)
+    TAIL = ' 0 0 0 0 0 64 0 0 0 0 0 0 0'
     padded = {l[:-len(TAIL)] for l in new if l.startswith('tp ') and l.endswith(TAIL)}
     missing = [l for l in old if l not in new and l not in padded and not l.startswith(('fm ', 'gen4all'))]
     assert not missing, '%s lost: %s' % (song, missing[:5])

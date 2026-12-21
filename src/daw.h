@@ -298,6 +298,7 @@ typedef struct {
     /* SYNTH / MIX / PERFORM cursors */
     int    syn_row, syn_col, mix_ch, mix_row, perf_col, pads, pad_oct;
     int    quad_on;          /* 1.25: the sticks turn the four knobs of the group under the cursor */
+    int    syn_panel;        /* instrument surface: focused panel 0-8 */
     int    sa_pad, sa_bank;
     int    sa_scope;         /* 1.25: SYNTH on a kit edits 0 = the channel (all pads), 1 = the selected pad */
     int    mix_bank;        /* first channel of the visible mixer bank */
