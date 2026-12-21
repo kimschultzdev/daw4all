@@ -369,9 +369,11 @@ void preset_apply(Track *t, int e, int i) {
     t->p[P_LFO_DEST] = p->x[6]; t->p[P_NOISE] = p->x[7];
     for (int k = 0; k < 4; k++) t->p[P_ATK + k] = p->adsr[k];
     t->p[P_PITCH2] = p->y[0]; t->p[P_FDEC] = p->y[1]; t->p[P_VELF] = p->y[2]; t->p[P_SUB] = p->y[3]; t->p[P_WIDTH] = p->y[4];
-    /* filter ADSR and LFO 2 default to 0 (follow amp / off) */
+    /* New controls default to the old behavior: filter follows amp, LFO 2 is off,
+     * both LFOs use their first destination and sine shape. */
     t->p[P_FATK] = 0; t->p[P_FDCY] = 0; t->p[P_FSUS] = 0; t->p[P_FREL] = 0;
     t->p[P_LFO2_RATE] = 0; t->p[P_LFO2_AMT] = 0;
+    t->p[P_LFO2_DEST] = 0; t->p[P_LFO2_SHAPE] = 0; t->p[P_LFO_SHAPE] = 0;
 }
 int plugins_in_cat(int cat, int out[NENGINES]) {
     if (cat < 0 || cat >= NENGINES) return 0;
@@ -772,7 +774,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     float noise_amt = p[P_NOISE] * 0.5f;
     float lfo_rate = 0.05f * exp2f(8.643856f * p[P_LFO_RATE]);   /* 0.05 .. 20 Hz */
     float lfo_amt = p[P_LFO_AMT];
-    int lfo_dest = (int)(p[P_LFO_DEST] * 3.99f);
+    int lfo_dest = (int)(p[P_LFO_DEST] * 2.99f); /* preserve the original three destinations */
     int lfo_shape1 = (int)(p[P_LFO_SHAPE] * 3.99f);
     int uni = v->uni < 1 ? 1 : v->uni;
     float inv_uni = 1.f / uni;
@@ -785,7 +787,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     /* LFO 2 */
     float lfo2_rate = 0.05f * exp2f(8.643856f * p[P_LFO2_RATE]);
     float lfo2_amt = p[P_LFO2_AMT];
-    int lfo2_dest = (int)(p[P_LFO2_DEST] * 3.99f);
+    int lfo2_dest = (int)(p[P_LFO2_DEST] * 2.99f);
     int lfo_shape2 = (int)(p[P_LFO2_SHAPE] * 3.99f);
     float lfo2_inc = lfo2_rate * g_inv_rate;
     float sub = p[P_SUB] * 0.8f, sub_inc = v->freq * 0.5f * g_inv_rate;
@@ -819,7 +821,6 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
         float lfo_val = lfo_shape(v->lfo, lfo_shape1) * lfo_amt;
         if ((s & 15) == 0) {
             float cut = p[P_M5] + envamt * fe * 0.25f + velf;
-            if (lfo2_dest == 0) cut += lfo2_val * 0.25f;
             if (cut < 0) cut = 0; if (cut > 1) cut = 1;
             float hz = knob_hz(cut) * keytrack;
             if (lfo_dest == 0) hz *= exp2f(lfo_val * 3.f);
@@ -844,10 +845,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
             v->ph[0][k] = wrap1(v->ph[0][k] + inc);
             v->ph[1][k] = wrap1(v->ph[1][k] + inc * ratio2);
         }
-        float amp_mod = 1.f;
-        if (lfo_dest == 3) amp_mod *= 1.f + lfo_val * 0.5f;
-        if (lfo2_dest == 3) amp_mod *= 1.f + lfo2_val * 0.5f;
-        float o = (o1 * lvl1 + o2 * lvl2) * inv_uni * amp_mod;
+        float o = (o1 * lvl1 + o2 * lvl2) * inv_uni;
         if (sub > 0) { o += sub * fsin(v->subph); v->subph = wrap1(v->subph + sub_inc); }
         if (noise_amt > 0) o += noise(&v->rng) * noise_amt;
         float dn = drive > 2 ? drive * 0.5f : 1;

@@ -455,13 +455,13 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             int gh = qh - th;
             int *par = i == 0 ? (int[]){P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_LFO_SHAPE} : (int[]){P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE};
             static const char *ln[4] = {"RATE", "AMT", "DEST", "SHAPE"};
-            static const char *dest[4] = {"FILT", "PITCH", "WT", "AMP"};
+            static const char *dest[3] = {"FILT", "PITCH", "WT"};
             static const char *shape[4] = {"SIN", "TRI", "SQR", "SAW"};
             int kr = u / 4, cy = qy + gh / 2;
             for (int k = 0; k < 4; k++) {
                 int cx = qx + qw * (2 * k + 1) / 8;
                 int value = tr->p[par[k]];
-                const char *val = k == 2 ? dest[value * 4 / 128] : k == 3 ? shape[value * 4 / 128] : NULL;
+                const char *val = k == 2 ? dest[value * 3 / 128] : k == 3 ? shape[value * 4 / 128] : NULL;
                 char vb[12];
                 if (!val) { snprintf(vb, sizeof vb, "%d%%", value * 100 / 127); val = vb; }
                 knob(cx, cy, kr, value / 127.f, i ? GREEN : cc, ln[k], val, panel_focus == 6 + i && g_ui.syn_col == k);
