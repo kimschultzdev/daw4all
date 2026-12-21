@@ -350,15 +350,16 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
  * used by the lightweight synth and Wave engine; only engine status differs. */
 static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr, Col cc, int wave_engine) {
     int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM);
-    int top_h = h * 24 / 100, macro_h = h * 14 / 100;
-    int bottom_h = h - top_h * 2 - macro_h - gap * 4;
+    int top_h = h * 39 / 100;
+    int bottom_h = h - top_h * 2 - gap * 3;
+    int knob_h = u + 3 * th + p;
     if (bottom_h < u * 4) bottom_h = u * 4;
     int col_w = (w - gap) / 2;
     int wt1 = (int)(tr->p[P_M1] / 127.f * (synth_table_count() - 1) + 0.5f);
     float cut = 30.f * powf(600.f, tr->p[P_M5] / 127.f);
     float res = tr->p[P_M6] / 127.f;
     char s[96];
-    int env_stage = g_ui.syn_row == 4 ? g_ui.syn_col : -1;
+    int env_stage = -1;
     int panel_focus = g_ui.syn_row >= 2 ? g_ui.syn_panel : -1;
 
     for (int i = 0; i < 4; i++) {
@@ -367,13 +368,10 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         rbox(tx, ty, col_w, top_h, u / 5, PANEL);
         text(F_BOLD, S_MD, tx + p, ty + p, i == 3 ? GREEN : cc,
              i == 0 ? "OSCILLATORS" : i == 1 ? "FILTER" : i == 2 ? "AMP ENVELOPE" : "FILTER ENVELOPE");
-        if (i == 3) {
-            int fenv_on = tr->p[P_FATK] || tr->p[P_FDCY] || tr->p[P_FSUS] || tr->p[P_FREL];
-            snprintf(s, sizeof s, "%s  %d%%", fenv_on ? "ADSR" : (tr->p[P_FDEC] ? "DECAY" : "AMP FOLLOW"), tr->p[P_M7] * 100 / 127);
-            text_r(F_SEMI, S_SM, tx + col_w - p, ty + p + 1, GREEN, s);
-        }
+        text_r(F_SEMI, S_SM, tx + col_w - p, ty + p + 1, pad_layer() == LAYER_EDIT ? ACCENT : FAINT, "SELECT + RY: 5th");
         if (panel_focus == i) frame(tx - 1, ty - 1, col_w + 2, top_h + 2, 2, ACCENT);
-        int qx = tx + p, qy = ty + th + p, qw = col_w - 2 * p, qh = top_h - th - 2 * p;
+        int graph_h = top_h - knob_h;
+        int qx = tx + p, qy = ty + th + p, qw = col_w - 2 * p, qh = graph_h - th - 2 * p;
         hline(tx + p, ty + th + p / 2, col_w - 2 * p, LINE2);
         if (i == 0 && qw > 8 && qh > 8) {
             float wav1[160], wav2[160];
@@ -419,52 +417,71 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             int cx = qx + (int)(fminf(1.f, fmaxf(0.f, xf)) * qw);
             vline(cx, gy, gh, alpha(cc, 170));
             hline(qx, gy + gh, qw, LINE2);
-            text(F_SEMI, S_SM, qx, ty + top_h - th - p, DIM, "20 Hz");
-            text_r(F_SEMI, S_SM, qx + qw, ty + top_h - th - p, DIM, "20 kHz");
         } else if (i == 2) {
-            draw_adsr_graph(tx, ty, col_w, top_h, tr, env_stage, cc);
+            draw_adsr_graph(tx, ty, col_w, graph_h, tr, env_stage, cc);
         } else {
-            draw_filter_env_graph(tx, ty, col_w, top_h, tr, env_stage, GREEN);
+            draw_filter_env_graph(tx, ty, col_w, graph_h, tr, env_stage, GREEN);
+        }
+        static const int params[4][5] = {
+            {P_M1,P_M2,P_M3,P_M4,P_DETUNE}, {P_M5,P_M6,P_FDEC,P_VELF,P_DRIVE},
+            {P_ATK,P_DEC,P_SUS,P_REL,P_VOL}, {P_FATK,P_FDCY,P_FSUS,P_FREL,P_M7}
+        };
+        static const char *labels[4][5] = {
+            {"W1","POS1","W2","POS2","DETUNE"}, {"CUTOFF","RES","F.DEC","VELF","DRIVE"},
+            {"ATTACK","DECAY","SUSTAIN","RELEASE","LEVEL"}, {"F.ATT","F.DEC","F.SUS","F.REL","AMOUNT"}
+        };
+        int kr = (col_w - 2 * p) / 14;
+        if (kr > u / 2) kr = u / 2;
+        if (kr < 3) kr = 3;
+        int cy = ty + top_h - 3 * th - p - kr - u / 5;
+        for (int k = 0; k < 5; k++) {
+            int cx = tx + p + (col_w - 2 * p) * (2 * k + 1) / 10;
+            int param = params[i][k], value = tr->p[param];
+            char vb[16];
+            if ((i == 2 || i == 3) && k != 2 && k != 4)
+                snprintf(vb, sizeof vb, "%.0fms", env_time(value) * 1000.f);
+            else snprintf(vb, sizeof vb, "%d%%", value * 100 / 127);
+            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, panel_focus == i && pad_layer() == LAYER_EDIT && k == 4);
+            ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + param });
         }
     }
 
-    int my = y + top_h * 2 + gap * 2;
-    rbox(x, my, w, macro_h, u / 5, PANEL);
-    if (panel_focus == 4) frame(x - 1, my - 1, w / 2 + 2, macro_h + 2, 2, ACCENT);
-    if (panel_focus == 5) frame(x + w / 2 - 1, my - 1, w - w / 2 + 2, macro_h + 2, 2, ACCENT);
-    text(F_BOLD, S_SM, x + p, my + p / 2, TEXT, "PLAY");
-    text_r(F_SEMI, S_SM, x + w - p, my + p / 2, FAINT, "OSC 1    OSC 2    FILTER    VOICE");
-    int kw = (w - 2 * p) / 8, ky = my + text_h(S_SM) + p / 2;
-    static const char *WN[8] = { "W1", "POS1", "W2", "POS2", "CUT", "RES", "ENV", "UNI" };
-    for (int k = 0; k < 8; k++) {
-        int cx = x + p + kw * k + kw / 2, kr = u * 2 / 3;
-        if (k == 2 || k == 4 || k == 6) vline(x + p + kw * k, my + text_h(S_SM), macro_h - text_h(S_SM), LINE2);
-        knob(cx, ky + kr, kr, tr->p[P_M1 + k] / 127.f, cc, WN[k], "", g_ui.syn_row == 2 + k / 4 && g_ui.syn_col == k % 4);
-        ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, ky, kr * 2, kr * 2 }, .id = UI_CTL_SYNTH_KNOB_BASE + k });
-    }
-
-    int by = my + macro_h + gap, bw = (w - gap * 2) / 3;
+    int by = y + top_h * 2 + gap * 2, bw = (w - gap * 2) / 3;
     for (int i = 0; i < 3; i++) {
         int bx = x + i * (bw + gap);
         rbox(bx, by, bw, bottom_h, u / 5, PANEL);
-        if (panel_focus == 6 + i) frame(bx - 1, by - 1, bw + 2, bottom_h + 2, 2, ACCENT);
+        if (panel_focus == 4 + i) frame(bx - 1, by - 1, bw + 2, bottom_h + 2, 2, ACCENT);
         text(F_BOLD, S_MD, bx + p, by + p, i == 2 ? TEXT : cc, i == 0 ? "LFO 1" : i == 1 ? "LFO 2" : "ENGINE");
         hline(bx + p, by + th + p / 2, bw - 2 * p, LINE2);
         if (i < 2) {
-            int qx = bx + p, qy = by + th + p, qw = bw - 2 * p, qh = bottom_h - th - 2 * p;
-            int gh = qh - th;
+            int qx = bx + p, qy = by + th + p, qw = bw - 2 * p;
             int *par = i == 0 ? (int[]){P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_LFO_SHAPE} : (int[]){P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE};
             static const char *ln[4] = {"RATE", "AMT", "DEST", "SHAPE"};
             static const char *dest[3] = {"FILT", "PITCH", "WT"};
             static const char *shape[4] = {"SIN", "TRI", "SQR", "SAW"};
-            int kr = u / 4, cy = qy + gh / 2;
+            int gh = bottom_h * 30 / 100;
+            float wav[128], amount = tr->p[par[1]] / 127.f;
+            int sh = tr->p[par[3]] * 4 / 128;
+            for (int n = 0; n < 128; n++) {
+                float phase = n / 128.f;
+                float z = sh == 1 ? 1.f - 4.f * fabsf(phase - 0.5f) : sh == 2 ? (phase < 0.5f ? 1.f : -1.f) : sh == 3 ? 2.f * phase - 1.f : sinf(phase * 6.2831853f);
+                wav[n] = z * amount;
+            }
+            hline(qx, qy + gh / 2, qw, LINE2);
+            for (int g = 1; g < 4; g++) vline(qx + qw * g / 4, qy, gh, alpha(LINE2, 130));
+            wave_plot(qx, qy, qw, gh, wav, 128, amount > 0.01f ? (i ? GREEN : cc) : DIM, 2);
+            int kr = u / 3;
+            if (kr < 3) kr = 3;
+            int cy = by + bottom_h - 3 * th - p - kr - u / 5;
+            int row_w = qw / 4;
             for (int k = 0; k < 4; k++) {
-                int cx = qx + qw * (2 * k + 1) / 8;
+                int cx = qx + row_w * k + row_w / 2;
                 int value = tr->p[par[k]];
                 const char *val = k == 2 ? dest[value * 3 / 128] : k == 3 ? shape[value * 4 / 128] : NULL;
                 char vb[12];
                 if (!val) { snprintf(vb, sizeof vb, "%d%%", value * 100 / 127); val = vb; }
-                knob(cx, cy, kr, value / 127.f, i ? GREEN : cc, ln[k], val, panel_focus == 6 + i && g_ui.syn_col == k);
+                knob(cx, cy, kr, value / 127.f, i ? GREEN : cc, ln[k], val, panel_focus == 4 + i);
+                ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + par[k] });
             }
         } else {
             if (wave_engine) {

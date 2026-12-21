@@ -8,36 +8,29 @@
 int synth_rows(int engine);
 static int syn_cols(int row) { return row == 5 ? 2 : row <= 1 ? 1 : 4; }
 
-/* panel-focus navigation grid for the instrument surface (e <= ENG_PLUCK, syn_row >= 2):
- *   col0           col1          col2
- * row0: OSCILLATORS  FILTER
- * row1: AMP ENV      FILTER ENV
- * row2: PLAY LEFT    PLAY RIGHT
- * row3: LFO 1        LFO 2        ENGINE
- */
+/* Instrument surface focus: OSC/FILTER, AMP/FILTER ENV, then LFO1/LFO2/ENGINE. */
 static int panel_from_rc(int r, int c) {
-    static const int MAP[4][3] = { {0,1,-1}, {2,3,-1}, {4,5,-1}, {6,7,8} };
-    if (r < 0 || r > 3 || c < 0) return 0;
-    int mc = r == 3 ? 3 : 2;
-    if (c >= mc) c = mc - 1;
-    int p = MAP[r][c];
-    return p >= 0 ? p : 0;
+    static const int MAP[3][3] = { {0,1,-1}, {2,3,-1}, {4,5,6} };
+    if (r < 0 || r > 2 || c < 0) return 0;
+    if (c > (r == 2 ? 2 : 1)) c = r == 2 ? 2 : 1;
+    return MAP[r][c];
 }
 static void panel_to_rc(int panel, int *r, int *c) {
-    static const int R[] = {0,0,1,1,2,2,3,3,3}, C[] = {0,1,0,1,0,1,0,1,2};
-    if (panel < 0 || panel > 8) panel = 0;
+    static const int R[] = {0,0,1,1,2,2,2}, C[] = {0,1,0,1,0,1,2};
+    if (panel < 0 || panel > 6) panel = 0;
     *r = R[panel]; *c = C[panel];
 }
 static void panel_nav(int dir) {
     int r, c;
     panel_to_rc(g_ui.syn_panel, &r, &c);
-    if (dir == ACT_UP)    r--;
-    if (dir == ACT_DOWN)  r++;
-    if (dir == ACT_LEFT)  c--;
+    if (dir == ACT_UP) r--;
+    if (dir == ACT_DOWN) r++;
+    if (dir == ACT_LEFT) c--;
     if (dir == ACT_RIGHT) c++;
-    if (r < 0) r = 0; if (r > 3) r = 3;
+    if (r < 0) r = 0;
+    if (r > 2) r = 2;
     if (c < 0) c = 0;
-    int mc = r == 3 ? 3 : 2;
+    int mc = r == 2 ? 3 : 2;
     if (c >= mc) c = mc - 1;
     g_ui.syn_panel = panel_from_rc(r, c);
 }
