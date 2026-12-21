@@ -369,6 +369,9 @@ void preset_apply(Track *t, int e, int i) {
     t->p[P_LFO_DEST] = p->x[6]; t->p[P_NOISE] = p->x[7];
     for (int k = 0; k < 4; k++) t->p[P_ATK + k] = p->adsr[k];
     t->p[P_PITCH2] = p->y[0]; t->p[P_FDEC] = p->y[1]; t->p[P_VELF] = p->y[2]; t->p[P_SUB] = p->y[3]; t->p[P_WIDTH] = p->y[4];
+    /* filter ADSR and LFO 2 default to 0 (follow amp / off) */
+    t->p[P_FATK] = 0; t->p[P_FDCY] = 0; t->p[P_FSUS] = 0; t->p[P_FREL] = 0;
+    t->p[P_LFO2_RATE] = 0; t->p[P_LFO2_AMT] = 0;
 }
 int plugins_in_cat(int cat, int out[NENGINES]) {
     if (cat < 0 || cat >= NENGINES) return 0;
@@ -446,7 +449,11 @@ typedef struct {
     SaVoice  sa;
     SaSource source;
     uint8_t  pad;              /* sample4all kit: the pad (its own settings, 1.25) */
-    float    fenv, subph;      /* 1.25 LITE: filter envelope, sub oscillator phase */
+    float    fenv, subph;      /* 1.25 LITE: filter envelope (legacy decay), sub oscillator phase */
+    float    fenv_env;         /* filter envelope ADSR level 0..1 */
+    uint8_t  fenv_st;          /* filter envelope stage (ST_ATT etc) */
+    float    fenv_att_inc, fenv_dec_c, fenv_rel_c, fenv_sus;
+    float    lfo2;             /* LFO 2 phase */
     float    ic3, ic4;         /* 1.25 LITE: right channel filter state (WIDTH) */
     float    gl, gr;           /* sample4all kit: the pad's pan (1, 1 = centre) */
     float    last;
@@ -577,6 +584,19 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         v->dec_c = 1.f - expf(-1.f / (de * g_rate_f));
         v->rel_c = expf(-1.f / (re * g_rate_f));
     }
+    /* filter envelope ADSR: if all four params are 0, follow the amp envelope (backward compat) */
+    {
+        int fenv_on = p[P_FATK] > 0 || p[P_FDCY] > 0 || p[P_FSUS] > 0 || p[P_FREL] > 0;
+        v->fenv_env = 0; v->fenv_st = fenv_on ? ST_ATT : ST_OFF;
+        v->fenv_sus = p[P_FSUS];
+        if (fenv_on) {
+            float fat = knob_time(p[P_FATK]), fde = knob_time(p[P_FDCY]), fre = knob_time(p[P_FREL]);
+            v->fenv_att_inc = 1.f / (fat * g_rate_f);
+            v->fenv_dec_c = 1.f - expf(-1.f / (fde * g_rate_f));
+            v->fenv_rel_c = expf(-1.f / (fre * g_rate_f));
+        }
+    }
+    v->lfo2 = 0;
     if (e == ENG_SA) {
         const uint8_t *o = sa_pps[t][pad];
         v->pad = (uint8_t)pad; v->gl = v->gr = 1;
@@ -721,6 +741,17 @@ static inline float env_step(Voice *v) {
     return v->env;
 }
 
+/* filter envelope ADSR: separate from the amp envelope, same shape */
+static inline float fenv_step(Voice *v) {
+    switch (v->fenv_st) {
+    case ST_ATT: v->fenv_env += v->fenv_att_inc; if (v->fenv_env >= 1) { v->fenv_env = 1; v->fenv_st = ST_DEC; } break;
+    case ST_DEC: v->fenv_env += (v->fenv_sus - v->fenv_env) * v->fenv_dec_c; if (fabsf(v->fenv_env - v->fenv_sus) < 0.0005f) v->fenv_st = ST_SUS; break;
+    case ST_SUS: v->fenv_env = v->fenv_sus; break;
+    case ST_REL: v->fenv_env *= v->fenv_rel_c; if (v->fenv_env < 0.0002f) v->fenv_env = 0; break;
+    }
+    return v->fenv_env;
+}
+
 #define VOICE_GAIN 1.0f
 static void render_wave(Voice *v, const float *p, float *out, float *side, int n) {
     int tab1 = (int)(p[P_M1] * (NTAB - 1) + 0.5f);
@@ -741,7 +772,12 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     int p2v = (int)(p[P_PITCH2] * 127 + .5f);
     float ratio2 = p2v ? exp2f((p2v - 64) / 12.f) : 1.f;
     float fdec_c = p[P_FDEC] > 0 ? expf(-1.f / (knob_time(p[P_FDEC]) * g_rate_f)) : 0;
+    int fenv_adsr = v->fenv_st != ST_OFF;  /* filter ADSR is active */
     float velf = p[P_VELF] * (v->vel - 0.75f) * 0.6f;
+    /* LFO 2 */
+    float lfo2_rate = 0.05f * exp2f(8.643856f * p[P_LFO2_RATE]);
+    float lfo2_amt = p[P_LFO2_AMT];
+    float lfo2_inc = lfo2_rate * g_inv_rate;
     float sub = p[P_SUB] * 0.8f, sub_inc = v->freq * 0.5f * g_inv_rate;
     float width = side ? p[P_WIDTH] : 0;
     int stereo = width > 0.01f && uni > 1;
@@ -757,13 +793,20 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     float keytrack = exp2f((v->note - 60) / 24.f);             /* 50 % key tracking */
     SvfC c;
     for (int s = 0; s < n; s++) {
-        if (v->gate > 0) { v->gate--; if (v->gate == 0) v->st = ST_REL; }
-        else if (v->gate == 0 && v->st != ST_REL) v->st = ST_REL;
+        if (v->gate > 0) { v->gate--; if (v->gate == 0) { v->st = ST_REL; if (fenv_adsr) v->fenv_st = ST_REL; } }
+        else if (v->gate == 0 && v->st != ST_REL) { v->st = ST_REL; if (fenv_adsr) v->fenv_st = ST_REL; }
         float e = env_step(v);
         if (v->st == ST_OFF) break;
-        if (fdec_c > 0) v->fenv *= fdec_c;
+        /* filter envelope: ADSR takes priority, then legacy decay, then follows amp */
+        float fe;
+        if (fenv_adsr) fe = fenv_step(v);
+        else if (fdec_c > 0) { v->fenv *= fdec_c; fe = v->fenv; }
+        else fe = e;
+        /* LFO 2: modulates filter cutoff */
+        v->lfo2 = wrap1(v->lfo2 + lfo2_inc);
+        float lfo2_val = fsin(v->lfo2) * lfo2_amt;
         if ((s & 15) == 0) {
-            float cut = p[P_M5] + envamt * (fdec_c > 0 ? v->fenv : e) * 0.25f + velf;
+            float cut = p[P_M5] + envamt * fe * 0.25f + velf + lfo2_val * 0.25f;
             if (cut < 0) cut = 0; if (cut > 1) cut = 1;
             float hz = knob_hz(cut) * keytrack;
             if (lfo_dest == 0) hz *= exp2f(v->lfo * lfo_amt * 3.f);

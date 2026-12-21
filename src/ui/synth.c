@@ -281,8 +281,50 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
     int p = g_lay.pad, th = text_h(S_SM), px = x + p, py = y + th + p;
     int pw = w - 2 * p, ph = h - th - 2 * p - 3 * th;
     if (pw < 12 || ph < 12) return;
+    /* if the new filter ADSR is active, draw a proper ADSR graph */
+    int fenv_on = tr->p[P_FATK] || tr->p[P_FDCY] || tr->p[P_FSUS] || tr->p[P_FREL];
+    if (fenv_on) {
+        /* draw filter ADSR using its own params */
+        float a = env_time(tr->p[P_FATK]), d = env_time(tr->p[P_FDCY]), r = env_time(tr->p[P_FREL]);
+        float sus = tr->p[P_FSUS] / 127.f, hold = 0.35f * (a + d + r + 0.35f), total = a + d + r + hold;
+        int wa = (int)(pw * a / total), wd = (int)(pw * d / total), wr = (int)(pw * r / total);
+        if (wa < 2) wa = 2; if (wd < 2) wd = 2; if (wr < 2) wr = 2;
+        int wh = pw - wa - wd - wr; if (wh < 2) wh = 2;
+        int xa = px + wa, xd = xa + wd, xs = xd + wh, xr = xs + wr, top = py, bot = py + ph;
+        int sy = bot - (int)(sus * ph);
+        int points[5][2] = { { px, bot }, { xa, top }, { xd, sy }, { xs, sy }, { xr, bot } };
+        for (int g = 1; g < 4; g++) hline(px, top + ph * g / 4, pw, alpha(LINE2, 150));
+        for (int g = 1; g < 4; g++) vline(px + pw * g / 4, top, ph, alpha(LINE2, 110));
+        hline(px, bot, pw, LINE2);
+        for (int i = 0; i < 4; i++) {
+            int x0 = points[i][0], y0 = points[i][1], x1 = points[i + 1][0], y1 = points[i + 1][1];
+            Col sc = i == stage ? ACCENT : cc;
+            for (int k = 0; k <= x1 - x0; k++) {
+                int xx = x0 + k, yy = y0 + (y1 - y0) * k / (x1 - x0 ? x1 - x0 : 1);
+                fill(xx, yy + 1, 1, bot - yy, alpha(sc, i == stage ? 42 : 24));
+                fill(xx, yy, 1, 2, sc);
+            }
+        }
+        static const char *names[4] = { "A", "D", "S", "R" };
+        for (int i = 0; i < 4; i++) {
+            int cx = px + (2 * i + 1) * pw / 8;
+            Col c = i == stage ? ACCENT : DIM;
+            text_c(F_BOLD, S_SM, cx, y + h - 2 * th, c, names[i]);
+            char v[16];
+            if (i == 2) snprintf(v, sizeof v, "%d%%", tr->p[P_FSUS] * 100 / 127);
+            else snprintf(v, sizeof v, "%.0fms", env_time(tr->p[P_FATK + i]) * 1000.f);
+            text_c(F_SEMI, S_SM, cx, y + h - th, i == stage ? TEXT : DIM, v);
+        }
+        return;
+    }
     int decay = tr->p[P_FDEC];
-    if (!decay) { draw_adsr_graph(x, y, w, h, tr, stage, cc); return; }
+    if (!decay) {
+        /* no filter envelope at all: show "FOLLOWS AMP" */
+        for (int g = 1; g < 4; g++) hline(px, py + ph * g / 4, pw, alpha(LINE2, 150));
+        hline(px, py + ph, pw, LINE2);
+        text_c(F_SEMI, S_SM, px + pw / 2.f, py + ph / 2 - th / 2, FAINT, "FOLLOWS AMP ENVELOPE");
+        return;
+    }
     for (int g = 1; g < 4; g++) hline(px, py + ph * g / 4, pw, alpha(LINE2, 150));
     for (int g = 1; g < 4; g++) vline(px + pw * g / 4, py, ph, alpha(LINE2, 110));
     int ytop = py + 2, ybottom = py + ph - 2, prev = ytop;
@@ -317,6 +359,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
     float res = tr->p[P_M6] / 127.f;
     char s[96];
     int env_stage = g_ui.syn_row == 4 ? g_ui.syn_col : -1;
+    int panel_focus = g_ui.syn_row >= 2 ? g_ui.syn_panel : -1;
 
     for (int i = 0; i < 4; i++) {
         int row = i / 2, col = i % 2;
@@ -325,9 +368,11 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         text(F_BOLD, S_MD, tx + p, ty + p, i == 3 ? GREEN : cc,
              i == 0 ? "OSCILLATORS" : i == 1 ? "FILTER" : i == 2 ? "AMP ENVELOPE" : "FILTER ENVELOPE");
         if (i == 3) {
-            snprintf(s, sizeof s, "%s  %d%%", tr->p[P_FDEC] ? "DECAY" : "AMP FOLLOW", tr->p[P_M7] * 100 / 127);
+            int fenv_on = tr->p[P_FATK] || tr->p[P_FDCY] || tr->p[P_FSUS] || tr->p[P_FREL];
+            snprintf(s, sizeof s, "%s  %d%%", fenv_on ? "ADSR" : (tr->p[P_FDEC] ? "DECAY" : "AMP FOLLOW"), tr->p[P_M7] * 100 / 127);
             text_r(F_SEMI, S_SM, tx + col_w - p, ty + p + 1, GREEN, s);
         }
+        if (panel_focus == i) frame(tx - 1, ty - 1, col_w + 2, top_h + 2, 2, ACCENT);
         int qx = tx + p, qy = ty + th + p, qw = col_w - 2 * p, qh = top_h - th - 2 * p;
         hline(tx + p, ty + th + p / 2, col_w - 2 * p, LINE2);
         if (i == 0 && qw > 8 && qh > 8) {
@@ -385,6 +430,8 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
 
     int my = y + top_h * 2 + gap;
     rbox(x, my, w, macro_h, u / 5, PANEL);
+    if (panel_focus == 4) frame(x - 1, my - 1, w / 2 + 2, macro_h + 2, 2, ACCENT);
+    if (panel_focus == 5) frame(x + w / 2 - 1, my - 1, w - w / 2 + 2, macro_h + 2, 2, ACCENT);
     text(F_BOLD, S_SM, x + p, my + p / 2, TEXT, "PLAY");
     text_r(F_SEMI, S_SM, x + w - p, my + p / 2, FAINT, "OSC 1    OSC 2    FILTER    VOICE");
     int kw = (w - 2 * p) / 8, ky = my + text_h(S_SM) + p / 2;
@@ -400,6 +447,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
     for (int i = 0; i < 3; i++) {
         int bx = x + i * (bw + gap);
         rbox(bx, by, bw, bottom_h, u / 5, PANEL);
+        if (panel_focus == 6 + i) frame(bx - 1, by - 1, bw + 2, bottom_h + 2, 2, ACCENT);
         text(F_BOLD, S_MD, bx + p, by + p, i == 2 ? TEXT : cc, i == 0 ? "LFO 1" : i == 1 ? "LFO 2" : "ENGINE");
         hline(bx + p, by + th + p / 2, bw - 2 * p, LINE2);
         if (i < 2) {
@@ -408,11 +456,13 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             for (int k = 1; k < 4; k++) vline(qx + qw * k / 4, qy, gh, alpha(LINE2, 120));
             for (int k = 1; k < 4; k++) hline(qx, qy + gh * k / 4, qw, alpha(LINE2, 120));
             hline(qx, qy + gh / 2, qw, LINE2);
+            float lfo_cycles = i ? 2.f : 1.f;
             for (int j = 0; j < qw; j++) {
-                float phase = (float)j / (qw > 1 ? qw - 1 : 1) * (float)M_PI * 2.f * (i ? 2.f : 1.f);
+                float phase = (float)j / (qw > 1 ? qw - 1 : 1) * (float)M_PI * 2.f * lfo_cycles;
                 int yy = qy + gh / 2 - (int)(sinf(phase) * gh * 0.34f); fill(qx + j, yy, 1, 2, i ? GREEN : cc);
             }
-            snprintf(s, sizeof s, "RATE %d%%  ·  AMT %d%%", tr->p[P_LFO_RATE], tr->p[P_LFO_AMT] * 100 / 127);
+            if (i == 0) snprintf(s, sizeof s, "RATE %d%%  \xC2\xB7  AMT %d%%", tr->p[P_LFO_RATE], tr->p[P_LFO_AMT] * 100 / 127);
+            else snprintf(s, sizeof s, "RATE %d%%  \xC2\xB7  AMT %d%%", tr->p[P_LFO2_RATE], tr->p[P_LFO2_AMT] * 100 / 127);
             text_fit(F_SEMI, S_SM, qx, by + bottom_h - th - p, qw, DIM, s);
         } else {
             if (wave_engine) {

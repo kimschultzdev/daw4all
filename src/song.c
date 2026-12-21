@@ -48,7 +48,9 @@ static const PickItem PAR_ENV_ITEMS[] = { { "ENV AMOUNT", P_M7 }, { "ATTACK", P_
 static const PickItem PAR_OSC_ITEMS[] = { { "LEVEL 1", P_LEVEL1 }, { "LEVEL 2", P_LEVEL2 },
                                           { "DETUNE", P_DETUNE }, { "DRIVE", P_DRIVE }, { "NOISE", P_NOISE },
                                           { "OSC 2 PITCH", P_PITCH2 }, { "SUB", P_SUB }, { "WIDTH", P_WIDTH } };
-static const PickItem PAR_LFO_ITEMS[] = { { "LFO RATE", P_LFO_RATE }, { "LFO AMOUNT", P_LFO_AMT }, { "LFO DEST", P_LFO_DEST } };
+static const PickItem PAR_LFO_ITEMS[] = { { "LFO RATE", P_LFO_RATE }, { "LFO AMOUNT", P_LFO_AMT }, { "LFO DEST", P_LFO_DEST },
+                                          { "LFO2 RATE", P_LFO2_RATE }, { "LFO2 AMT", P_LFO2_AMT } };
+static const PickItem PAR_FENV_ITEMS[] = { { "F.ATTACK", P_FATK }, { "F.DECAY", P_FDCY }, { "F.SUSTAIN", P_FSUS }, { "F.RELEASE", P_FREL } };
 static const PickItem PAR_VOICE_ITEMS[] = { { "UNISON", P_M8 } };
 static const PickItem PAR_MIX_ITEMS[] = { { "VOLUME", P_VOL }, { "PAN", P_PAN }, { "SEND A", P_SENDA },
                                           { "SEND B", P_SENDB }, { "EQ LOW", P_EQLO }, { "EQ HIGH", P_EQHI },
@@ -56,8 +58,9 @@ static const PickItem PAR_MIX_ITEMS[] = { { "VOLUME", P_VOL }, { "PAN", P_PAN },
 const PickCat g_param_pick[PARAM_PICK_CAT_N] = {
     { "WAVETABLE", PAR_WT_ITEMS, 4 }, { "FILTER", PAR_FILTER_ITEMS, 4 },
     { "ENVELOPE", PAR_ENV_ITEMS, 5 }, { "OSCILLATOR", PAR_OSC_ITEMS, 8 },
-    { "LFO", PAR_LFO_ITEMS, 3 }, { "VOICE", PAR_VOICE_ITEMS, 1 },
-    { "MIXER", PAR_MIX_ITEMS, 9 }
+    { "LFO", PAR_LFO_ITEMS, 5 }, { "VOICE", PAR_VOICE_ITEMS, 1 },
+    { "MIXER", PAR_MIX_ITEMS, 9 },
+    { "FILTER ENV", PAR_FENV_ITEMS, 4 }, { "LFO 2", PAR_LFO_ITEMS + 3, 2 }
 };
 
 const char *MARK_NAME[NMARKNAME] = { "INTRO", "VERSE", "PRE", "CHORUS", "BREAK", "DROP", "BRIDGE", "OUTRO", "END" };
@@ -67,7 +70,8 @@ const char *PARAM_NAME[NPARAMS] = {
     "LEVEL 1", "LEVEL 2", "DETUNE", "DRIVE", "LFO RATE", "LFO AMOUNT", "LFO DEST", "NOISE",
     "ATTACK", "DECAY", "SUSTAIN", "RELEASE",
     "VOLUME", "PAN", "SEND A", "SEND B", "EQ LOW", "EQ HIGH", "COMP",
-    "OSC 2 PITCH", "FILTER DECAY", "VEL > FILTER", "SUB", "WIDTH", "EQ MID", "DUCK" };
+    "OSC 2 PITCH", "FILTER DECAY", "VEL > FILTER", "SUB", "WIDTH", "EQ MID", "DUCK",
+    "F.ATTACK", "F.DECAY", "F.SUSTAIN", "F.RELEASE", "LFO2 RATE", "LFO2 AMT" };
 
 const char *track_param(int t, int k) {
     if ((unsigned)k >= NPARAMS) return "?";
