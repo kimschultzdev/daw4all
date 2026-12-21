@@ -237,7 +237,7 @@ static void draw_synth_panels(int x, int y, int w, int h, const Track *tr, int e
 static float env_time(int v) { return 0.001f * powf(4000.f, v / 127.f); }
 static void draw_adsr_graph(int x, int y, int w, int h, const Track *tr, int stage, Col cc) {
     int p = g_lay.pad, th = text_h(S_SM), px = x + p, py = y + th + p;
-    int pw = w - 2 * p, ph = h - th - 2 * p - 3 * th;
+    int pw = w - 2 * p, ph = h - th - 2 * p - 2 * th;
     if (pw < 12 || ph < 12) return;
     float a = env_time(tr->p[P_ATK]), d = env_time(tr->p[P_DEC]), r = env_time(tr->p[P_REL]);
     float sus = tr->p[P_SUS] / 127.f, hold = 0.35f * (a + d + r + 0.35f), total = a + d + r + hold;
@@ -270,16 +270,12 @@ static void draw_adsr_graph(int x, int y, int w, int h, const Track *tr, int sta
         int cx = px + (2 * i + 1) * pw / 8;
         Col c = i == stage ? ACCENT : DIM;
         text_c(F_BOLD, S_SM, cx, y + h - 2 * th, c, names[i]);
-        char v[16];
-        if (i == 2) snprintf(v, sizeof v, "%d%%", tr->p[P_SUS] * 100 / 127);
-        else snprintf(v, sizeof v, "%.0fms", env_time(tr->p[P_ATK + i]) * 1000.f);
-        text_c(F_SEMI, S_SM, cx, y + h - th, i == stage ? TEXT : DIM, v);
     }
 }
 
 static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, int stage, Col cc) {
     int p = g_lay.pad, th = text_h(S_SM), px = x + p, py = y + th + p;
-    int pw = w - 2 * p, ph = h - th - 2 * p - 3 * th;
+    int pw = w - 2 * p, ph = h - th - 2 * p - 2 * th;
     if (pw < 12 || ph < 12) return;
     /* if the new filter ADSR is active, draw a proper ADSR graph */
     int fenv_on = tr->p[P_FATK] || tr->p[P_FDCY] || tr->p[P_FSUS] || tr->p[P_FREL];
@@ -310,10 +306,6 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
             int cx = px + (2 * i + 1) * pw / 8;
             Col c = i == stage ? ACCENT : DIM;
             text_c(F_BOLD, S_SM, cx, y + h - 2 * th, c, names[i]);
-            char v[16];
-            if (i == 2) snprintf(v, sizeof v, "%d%%", tr->p[P_FSUS] * 100 / 127);
-            else snprintf(v, sizeof v, "%.0fms", env_time(tr->p[P_FATK + i]) * 1000.f);
-            text_c(F_SEMI, S_SM, cx, y + h - th, i == stage ? TEXT : DIM, v);
         }
         return;
     }
@@ -338,12 +330,6 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
         prev = yy;
     }
     hline(px, ybottom, pw, LINE2);
-    text(F_SEMI, S_SM, px, y + h - 2 * th, FAINT, "FILTER DEPTH");
-    char v[24]; snprintf(v, sizeof v, "%d%%", tr->p[P_M7] * 100 / 127);
-    text_r(F_BOLD, S_SM, px + pw, y + h - 2 * th, cc, v);
-    text(F_SEMI, S_SM, px, y + h - th, FAINT, "DECAY");
-    snprintf(v, sizeof v, "%.0f ms", env_time(decay) * 1000.f);
-    text_r(F_BOLD, S_SM, px + pw, y + h - th, TEXT, v);
 }
 
 /* ---- R36-first synth instrument surface. The same graph/control layout is
@@ -368,7 +354,11 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         rbox(tx, ty, col_w, top_h, u / 5, PANEL);
         text(F_BOLD, S_MD, tx + p, ty + p, i == 3 ? GREEN : cc,
              i == 0 ? "OSCILLATORS" : i == 1 ? "FILTER" : i == 2 ? "AMP ENVELOPE" : "FILTER ENVELOPE");
-        text_r(F_SEMI, S_SM, tx + col_w - p, ty + p + 1, pad_layer() == LAYER_EDIT ? ACCENT : FAINT, "SELECT + RY: 5th");
+        if (panel_focus == i) {
+            char hint[12];
+            snprintf(hint, sizeof hint, "A: %d-%d", 1 + g_ui.syn_knob_bank, 4 + g_ui.syn_knob_bank);
+            text_r(F_SEMI, S_SM, tx + col_w - p, ty + p + 1, ACCENT, hint);
+        }
         if (panel_focus == i) frame(tx - 1, ty - 1, col_w + 2, top_h + 2, 2, ACCENT);
         int graph_h = top_h - knob_h;
         int qx = tx + p, qy = ty + th + p, qw = col_w - 2 * p, qh = graph_h - th - 2 * p;
@@ -389,17 +379,13 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             hline(gx + 1, rail_y, rail_w, LINE2);
             int marker = gx + 1 + rail_w * tr->p[P_M2] / 127;
             fill(marker - 1, rail_y - 2, 3, 5, cc);
-            snprintf(s, sizeof s, "1  %s  %d%%", synth_table_name(wt1), tr->p[P_M2] * 100 / 127);
+            snprintf(s, sizeof s, "1  %s", synth_table_name(wt1));
             text_fit(F_SEMI, S_SM, qx, qy, qw / 2, TEXT, s);
-            if (tr->p[P_M3] > 0) snprintf(s, sizeof s, "2  %s  %d%%", synth_table_name(tab2), tr->p[P_M4] * 100 / 127);
+            if (tr->p[P_M3] > 0) snprintf(s, sizeof s, "2  %s", synth_table_name(tab2));
             else snprintf(s, sizeof s, "2  OFF");
             text_fit(F_SEMI, S_SM, qx + qw / 2, qy, qw / 2, GREEN, s);
         } else if (i == 1 && qw > 8 && qh > 8) {
             int gy = qy + th, gh = qh - th;
-            snprintf(s, sizeof s, "CUTOFF  %.0f Hz", cut);
-            text(F_SEMI, S_SM, qx, qy, TEXT, s);
-            snprintf(s, sizeof s, "RES  %d%%", tr->p[P_M6] * 100 / 127);
-            text_r(F_SEMI, S_SM, qx + qw, qy, cc, s);
             int prev_y = gy + gh;
             for (int k = 0; k < qw; k++) {
                 float hz = 20.f * powf(1000.f, (float)k / (float)(qw > 1 ? qw - 1 : 1));
@@ -438,10 +424,16 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             int cx = tx + p + (col_w - 2 * p) * (2 * k + 1) / 10;
             int param = params[i][k], value = tr->p[param];
             char vb[16];
-            if ((i == 2 || i == 3) && k != 2 && k != 4)
+            if (i == 1 && k == 0 && cut >= 1000.f)
+                snprintf(vb, sizeof vb, "%.1fk", cut / 1000.f);
+            else if (i == 1 && k == 0)
+                snprintf(vb, sizeof vb, "%.0fHz", cut);
+            else if ((i == 2 || i == 3) && k != 2 && k != 4)
                 snprintf(vb, sizeof vb, "%.0fms", env_time(value) * 1000.f);
             else snprintf(vb, sizeof vb, "%d%%", value * 100 / 127);
-            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, panel_focus == i && pad_layer() == LAYER_EDIT && k == 4);
+            int bank = panel_focus == i ? g_ui.syn_knob_bank : 0;
+            int mapped = panel_focus == i && k >= bank && k < bank + 4;
+            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, mapped);
             ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + param });
         }
     }
@@ -485,13 +477,11 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             }
         } else {
             if (wave_engine) {
-                snprintf(s, sizeof s, "%d / %d WAVE CHANNELS", wave_count(), wave_max()); text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, s);
+                snprintf(s, sizeof s, "WAVE4ALL  %d/%d CH", wave_count(), wave_max()); text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, s);
                 snprintf(s, sizeof s, "CPU  %.1f%%", atomic_load(&g_play.cpu_x10) / 10.0); text(F_SEMI, S_SM, bx + p, by + th * 5, DIM, s);
-                text(F_SEMI, S_SM, bx + p, by + th * 7, FAINT, "WAVE4ALL  ·  READY");
             } else {
-                text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, "LITE WAVETABLE ENGINE");
+                text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, "LITE WAVETABLE");
                 snprintf(s, sizeof s, "CPU  %.1f%%", atomic_load(&g_play.cpu_x10) / 10.0); text(F_SEMI, S_SM, bx + p, by + th * 5, DIM, s);
-                text(F_SEMI, S_SM, bx + p, by + th * 7, FAINT, "READY");
             }
         }
     }

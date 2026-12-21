@@ -32,7 +32,9 @@ static void panel_nav(int dir) {
     if (c < 0) c = 0;
     int mc = r == 2 ? 3 : 2;
     if (c >= mc) c = mc - 1;
-    g_ui.syn_panel = panel_from_rc(r, c);
+    int next = panel_from_rc(r, c);
+    if (next != g_ui.syn_panel) g_ui.syn_knob_bank = 0;
+    g_ui.syn_panel = next;
 }
 
 static Track g_pb_saved;
@@ -154,6 +156,11 @@ static void synth_action(int a) {
         return;
     }
     if (a == ACT_MENU) { audition(t, track_note(t), 100); return; }
+    if (a == ACT_OK && !held && e <= ENG_PLUCK && row >= 2 && g_ui.syn_panel < 4) {
+        g_ui.syn_knob_bank ^= 1;
+        g_ui.dirty = 1;
+        return;
+    }
     if (a == ACT_OK && !held) {
         if (row <= 1) { plugins_open(); return; }
         if (track_kit(tr) && row == 5 && g_ui.sa_scope && g_ui.syn_col == 1) {   /* RESET PAD */
@@ -187,6 +194,7 @@ static void synth_action(int a) {
             /* leaving the instrument surface upward */
             g_ui.syn_row = 1;
             g_ui.syn_col = 0;
+            g_ui.syn_knob_bank = 0;
             return;
         }
         panel_nav(a);
@@ -198,7 +206,7 @@ static void synth_action(int a) {
         if (a == ACT_LEFT) g_ui.syn_col--;
         if (a == ACT_RIGHT) g_ui.syn_col++;
         /* entering the instrument surface from above */
-        if (e <= ENG_PLUCK && g_ui.syn_row >= 2 && row < 2) g_ui.syn_panel = 0;
+        if (e <= ENG_PLUCK && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
         g_ui.syn_col = clampi(g_ui.syn_col, 0, syn_cols(g_ui.syn_row) - 1);
         if (a == ACT_BACK && row >= 2 && row <= 4) {        /* B: back to the preset's value (a pad: follow the channel) */
             int k = row == 4 ? P_ATK + g_ui.syn_col : P_M1 + (row - 2) * 4 + g_ui.syn_col;

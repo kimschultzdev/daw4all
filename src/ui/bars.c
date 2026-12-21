@@ -175,7 +175,14 @@ static void draw_hints(void) {
             else if (g_ui.lane != LANE_NOTES) { a = "lane param"; bb = "clear"; xx = "lane"; ha = "draw"; }
             else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch"; }
             break;
-        case TAB_SYNTH: a = g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen"; bb = "reset"; xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets"; yy = "listen"; ha = "change"; break;
+        case TAB_SYNTH: {
+            int surface = g_ui.syn_row >= 2 && g_song.tr[g_ui.track].engine <= ENG_PLUCK;
+            a = surface && g_ui.syn_panel < 4 ? "knob bank" : g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen";
+            bb = surface ? "" : "reset";
+            xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets";
+            yy = "listen"; ha = surface ? NULL : "change";
+            break;
+        }
         case TAB_MATRIX: a = "add / pick"; bb = "clear"; xx = "source"; yy = "dest"; ha = "amount/change"; break;
         case TAB_GEN: a = g_ui.gen_row == 0 ? "on / off" : g_ui.gen_row == 3 ? "trick" : "--"; bb = g_ui.gen_row >= 2 ? "page -" : "off"; xx = "page +"; yy = "PRINT"; ha = "turn knob"; break;
         case TAB_MIX: {

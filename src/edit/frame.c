@@ -121,14 +121,13 @@ static void stick_knobs(double t) {
     if (tr < 0 || tr >= MAX_TRACKS) return;
     float ax[4]; quad_axes(ax);
     if (inst_surf) {
-        /* First four axes normally map to the first four controls. Holding SELECT
-         * dedicates the right-stick vertical axis to the fifth control. */
+        /* Four axes edit a sliding four-knob window on the focused main panel.
+         * A toggles between controls 1-4 and 2-5; LFO panels always use 1-4. */
         int params[5];
         panel_stick_params(g_ui.syn_panel, params);
-        int select_layer = pad_layer() == LAYER_EDIT;
-        int axes = select_layer ? 3 : 4;
-        for (int i = 0; i < axes; i++) {
-            int k = params[i];
+        int bank = g_ui.syn_panel < 4 ? g_ui.syn_knob_bank : 0;
+        for (int i = 0; i < 4; i++) {
+            int k = params[i + bank];
             if (k < 0) continue;
             int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
             if (!st) continue;
@@ -137,18 +136,6 @@ static void stick_knobs(double t) {
             undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
             syn_set(tr, k, nv);
             g_ui.dirty = 1;
-        }
-        if (select_layer && params[4] >= 0) {
-            int k = params[4];
-            int st = quad_step(&q, 3, tr * 1000 + k, ax[3], dt, 210.f);
-            if (st) {
-                int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
-                if (nv != cur) {
-                    undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
-                    syn_set(tr, k, nv);
-                    g_ui.dirty = 1;
-                }
-            }
         }
     } else {
         for (int i = 0; i < 4; i++) {
