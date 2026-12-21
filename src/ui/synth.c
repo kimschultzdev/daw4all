@@ -304,9 +304,9 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
     text_r(F_BOLD, S_SM, px + pw, y + h - th, TEXT, v);
 }
 
-/* ---- Wave4all's instrument-specific surface. It keeps the device identity visible
- * instead of forcing the full synth macro layout onto a heavier engine. */
-static void draw_wave4all_interface(int x, int y, int w, int h, const Track *tr, Col cc) {
+/* ---- R36-first synth instrument surface. The same graph/control layout is
+ * used by the lightweight synth and Wave engine; only engine status differs. */
+static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr, Col cc, int wave_engine) {
     int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM);
     int top_h = h * 24 / 100, macro_h = h * 14 / 100;
     int bottom_h = h - top_h * 2 - macro_h - gap * 3;
@@ -415,9 +415,15 @@ static void draw_wave4all_interface(int x, int y, int w, int h, const Track *tr,
             snprintf(s, sizeof s, "RATE %d%%  ·  AMT %d%%", tr->p[P_LFO_RATE], tr->p[P_LFO_AMT] * 100 / 127);
             text_fit(F_SEMI, S_SM, qx, by + bottom_h - th - p, qw, DIM, s);
         } else {
-            snprintf(s, sizeof s, "%d / %d WAVE CHANNELS", wave_count(), wave_max()); text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, s);
-            snprintf(s, sizeof s, "CPU  %.1f%%", atomic_load(&g_play.cpu_x10) / 10.0); text(F_SEMI, S_SM, bx + p, by + th * 5, DIM, s);
-            text(F_SEMI, S_SM, bx + p, by + th * 7, FAINT, "WAVE4ALL  ·  READY");
+            if (wave_engine) {
+                snprintf(s, sizeof s, "%d / %d WAVE CHANNELS", wave_count(), wave_max()); text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, s);
+                snprintf(s, sizeof s, "CPU  %.1f%%", atomic_load(&g_play.cpu_x10) / 10.0); text(F_SEMI, S_SM, bx + p, by + th * 5, DIM, s);
+                text(F_SEMI, S_SM, bx + p, by + th * 7, FAINT, "WAVE4ALL  ·  READY");
+            } else {
+                text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, "LITE WAVETABLE ENGINE");
+                snprintf(s, sizeof s, "CPU  %.1f%%", atomic_load(&g_play.cpu_x10) / 10.0); text(F_SEMI, S_SM, bx + p, by + th * 5, DIM, s);
+                text(F_SEMI, S_SM, bx + p, by + th * 7, FAINT, "READY");
+            }
         }
     }
 }
@@ -526,9 +532,9 @@ static void draw_synth(void) {
     if (vis_h < u * 3) vis_h = u * 3;
     if (vis_h > u * 5) vis_h = u * 5;
     int vy = fy + fh + p;
-    if (wv) {
+    if (e <= ENG_PLUCK) {
         int wave_h = b.y + b.h - vy - p;
-        if (wave_h > 0) draw_wave4all_interface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc);
+        if (wave_h > 0) draw_instrument_surface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc, wv);
         return;
     }
     if (e == ENG_SA) draw_sample4all(b.x+p, vy, b.w-2*p, vis_h, tr, cc);
