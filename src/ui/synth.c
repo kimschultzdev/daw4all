@@ -351,7 +351,7 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
 static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr, Col cc, int wave_engine) {
     int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM);
     int top_h = h * 24 / 100, macro_h = h * 14 / 100;
-    int bottom_h = h - top_h * 2 - macro_h - gap * 3;
+    int bottom_h = h - top_h * 2 - macro_h - gap * 4;
     if (bottom_h < u * 4) bottom_h = u * 4;
     int col_w = (w - gap) / 2;
     int wt1 = (int)(tr->p[P_M1] / 127.f * (synth_table_count() - 1) + 0.5f);
@@ -428,7 +428,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         }
     }
 
-    int my = y + top_h * 2 + gap;
+    int my = y + top_h * 2 + gap * 2;
     rbox(x, my, w, macro_h, u / 5, PANEL);
     if (panel_focus == 4) frame(x - 1, my - 1, w / 2 + 2, macro_h + 2, 2, ACCENT);
     if (panel_focus == 5) frame(x + w / 2 - 1, my - 1, w - w / 2 + 2, macro_h + 2, 2, ACCENT);
@@ -453,17 +453,19 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         if (i < 2) {
             int qx = bx + p, qy = by + th + p, qw = bw - 2 * p, qh = bottom_h - th - 2 * p;
             int gh = qh - th;
-            for (int k = 1; k < 4; k++) vline(qx + qw * k / 4, qy, gh, alpha(LINE2, 120));
-            for (int k = 1; k < 4; k++) hline(qx, qy + gh * k / 4, qw, alpha(LINE2, 120));
-            hline(qx, qy + gh / 2, qw, LINE2);
-            float lfo_cycles = i ? 2.f : 1.f;
-            for (int j = 0; j < qw; j++) {
-                float phase = (float)j / (qw > 1 ? qw - 1 : 1) * (float)M_PI * 2.f * lfo_cycles;
-                int yy = qy + gh / 2 - (int)(sinf(phase) * gh * 0.34f); fill(qx + j, yy, 1, 2, i ? GREEN : cc);
+            int *par = i == 0 ? (int[]){P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_LFO_SHAPE} : (int[]){P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE};
+            static const char *ln[4] = {"RATE", "AMT", "DEST", "SHAPE"};
+            static const char *dest[4] = {"FILT", "PITCH", "WT", "AMP"};
+            static const char *shape[4] = {"SIN", "TRI", "SQR", "SAW"};
+            int kr = u / 4, cy = qy + gh / 2;
+            for (int k = 0; k < 4; k++) {
+                int cx = qx + qw * (2 * k + 1) / 8;
+                int value = tr->p[par[k]];
+                const char *val = k == 2 ? dest[value * 4 / 128] : k == 3 ? shape[value * 4 / 128] : NULL;
+                char vb[12];
+                if (!val) { snprintf(vb, sizeof vb, "%d%%", value * 100 / 127); val = vb; }
+                knob(cx, cy, kr, value / 127.f, i ? GREEN : cc, ln[k], val, panel_focus == 6 + i && g_ui.syn_col == k);
             }
-            if (i == 0) snprintf(s, sizeof s, "RATE %d%%  \xC2\xB7  AMT %d%%", tr->p[P_LFO_RATE], tr->p[P_LFO_AMT] * 100 / 127);
-            else snprintf(s, sizeof s, "RATE %d%%  \xC2\xB7  AMT %d%%", tr->p[P_LFO2_RATE], tr->p[P_LFO2_AMT] * 100 / 127);
-            text_fit(F_SEMI, S_SM, qx, by + bottom_h - th - p, qw, DIM, s);
         } else {
             if (wave_engine) {
                 snprintf(s, sizeof s, "%d / %d WAVE CHANNELS", wave_count(), wave_max()); text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, s);

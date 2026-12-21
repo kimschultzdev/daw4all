@@ -2,6 +2,8 @@
 
 ## 1.1.4 · R36-first Wave4all interface; CHOPPAH removed
 
+- Added independent LFO destinations and sine/triangle/square/saw waveforms for both LFOs, with four-axis panel editing and compact control readouts.
+- Separated the PLAY bank from the envelope row with a visible panel gap while retaining the compact instrument layout.
 - Refined the WAVE Synth-tab panels with oscillator frame-position displays, filter response scales and cutoff marker, filled ADSR stages and values, filter-envelope state, and gridded LFOs.
 - Kept the interface within the daw4all Synth tab and the handheld control flow; only real engine parameters are presented.
 - Applied the same R36-first graph-and-control layout to both WAVE and LITE synth channels, with engine-specific status instead of requiring a Wave channel to see the new design.

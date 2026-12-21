@@ -752,6 +752,13 @@ static inline float fenv_step(Voice *v) {
     return v->fenv_env;
 }
 
+static float lfo_shape(float phase, int shape) {
+    if (shape == 1) return 1.f - 4.f * fabsf(phase - 0.5f);
+    if (shape == 2) return phase < 0.5f ? 1.f : -1.f;
+    if (shape == 3) return 2.f * phase - 1.f;
+    return fsin(phase);
+}
+
 #define VOICE_GAIN 1.0f
 static void render_wave(Voice *v, const float *p, float *out, float *side, int n) {
     int tab1 = (int)(p[P_M1] * (NTAB - 1) + 0.5f);
@@ -765,7 +772,8 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     float noise_amt = p[P_NOISE] * 0.5f;
     float lfo_rate = 0.05f * exp2f(8.643856f * p[P_LFO_RATE]);   /* 0.05 .. 20 Hz */
     float lfo_amt = p[P_LFO_AMT];
-    int lfo_dest = (int)(p[P_LFO_DEST] * 2.99f);
+    int lfo_dest = (int)(p[P_LFO_DEST] * 3.99f);
+    int lfo_shape1 = (int)(p[P_LFO_SHAPE] * 3.99f);
     int uni = v->uni < 1 ? 1 : v->uni;
     float inv_uni = 1.f / uni;
     /* 1.25 voice: oscillator 2 interval, own filter envelope, velocity -> filter, sub, width */
@@ -777,6 +785,8 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     /* LFO 2 */
     float lfo2_rate = 0.05f * exp2f(8.643856f * p[P_LFO2_RATE]);
     float lfo2_amt = p[P_LFO2_AMT];
+    int lfo2_dest = (int)(p[P_LFO2_DEST] * 3.99f);
+    int lfo_shape2 = (int)(p[P_LFO2_SHAPE] * 3.99f);
     float lfo2_inc = lfo2_rate * g_inv_rate;
     float sub = p[P_SUB] * 0.8f, sub_inc = v->freq * 0.5f * g_inv_rate;
     float width = side ? p[P_WIDTH] : 0;
@@ -804,22 +814,25 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
         else fe = e;
         /* LFO 2: modulates filter cutoff */
         v->lfo2 = wrap1(v->lfo2 + lfo2_inc);
-        float lfo2_val = fsin(v->lfo2) * lfo2_amt;
+        float lfo2_val = lfo_shape(v->lfo2, lfo_shape2) * lfo2_amt;
+        float lfo_val = lfo_shape(v->lfo, lfo_shape1) * lfo_amt;
         if ((s & 15) == 0) {
-            float cut = p[P_M5] + envamt * fe * 0.25f + velf + lfo2_val * 0.25f;
+            float cut = p[P_M5] + envamt * fe * 0.25f + velf;
+            if (lfo2_dest == 0) cut += lfo2_val * 0.25f;
             if (cut < 0) cut = 0; if (cut > 1) cut = 1;
             float hz = knob_hz(cut) * keytrack;
-            if (lfo_dest == 0) hz *= exp2f(v->lfo * lfo_amt * 3.f);
+            if (lfo_dest == 0) hz *= exp2f(lfo_val * 3.f);
+            if (lfo2_dest == 0) hz *= exp2f(lfo2_val * 3.f);
             svf_set(&c, hz, res);
         }
         v->lfo = wrap1(v->lfo + lfo_inc);
-        float lfo = fsin(v->lfo);
-        float vib = lfo_dest == 1 ? exp2f(lfo * lfo_amt * 2.f / 12.f) : 1.f;
+        float vib = 1.f;
+        if (lfo_dest == 1) vib *= exp2f(lfo_val * 2.f / 12.f);
+        if (lfo2_dest == 1) vib *= exp2f(lfo2_val * 2.f / 12.f);
         float p1 = pos1, p2 = pos2;
-        if (lfo_dest == 2) {
-            p1 += lfo * lfo_amt * 0.5f;
-            if (p1 < 0) p1 = 0; if (p1 > 1) p1 = 1;
-        }
+        if (lfo_dest == 2) p1 += lfo_val * 0.5f;
+        if (lfo2_dest == 2) p1 += lfo2_val * 0.5f;
+        if (p1 < 0) p1 = 0; if (p1 > 1) p1 = 1;
         float o1 = 0, o2 = 0, d1 = 0, d2 = 0;             /* d: the left - right difference (WIDTH) */
         for (int k = 0; k < uni; k++) {
             float spread = uni > 1 ? (k - (uni - 1) * 0.5f) / ((uni - 1) * 0.5f) : 0;
@@ -831,7 +844,10 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
             v->ph[0][k] = wrap1(v->ph[0][k] + inc);
             v->ph[1][k] = wrap1(v->ph[1][k] + inc * ratio2);
         }
-        float o = (o1 * lvl1 + o2 * lvl2) * inv_uni;
+        float amp_mod = 1.f;
+        if (lfo_dest == 3) amp_mod *= 1.f + lfo_val * 0.5f;
+        if (lfo2_dest == 3) amp_mod *= 1.f + lfo2_val * 0.5f;
+        float o = (o1 * lvl1 + o2 * lvl2) * inv_uni * amp_mod;
         if (sub > 0) { o += sub * fsin(v->subph); v->subph = wrap1(v->subph + sub_inc); }
         if (noise_amt > 0) o += noise(&v->rng) * noise_amt;
         float dn = drive > 2 ? drive * 0.5f : 1;

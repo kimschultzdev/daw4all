@@ -72,7 +72,8 @@ enum { P_M1, P_M2, P_M3, P_M4, P_M5, P_M6, P_M7, P_M8,   /* engine macros */
        P_EQMID,                                           /* EQ mid band, a bell at 1 kHz, 64 = flat (older songs: 64) */
        P_DUCK,                                            /* sidechain ducking from the DUCK source channel, 0 = off */
        P_FATK, P_FDCY, P_FSUS, P_FREL,                   /* filter envelope ADSR (all 0 = follow the amp envelope) */
-       P_LFO2_RATE, P_LFO2_AMT,                          /* LFO 2 */
+       P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, /* LFO 2 */
+       P_LFO_SHAPE,                                  /* LFO 1 waveform */
        NPARAMS };
 
 typedef struct { uint16_t t, len; uint8_t pitch, vel; } Note;   /* t, len in ticks (clip-relative) */

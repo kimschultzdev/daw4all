@@ -102,8 +102,8 @@ static void panel_stick_params(int panel, int out[4]) {
     case 3: out[0]=P_FATK;out[1]=P_FDCY;out[2]=P_FSUS;out[3]=P_FREL;break;/* FILT ENV */
     case 4: out[0]=P_M1; out[1]=P_M2; out[2]=P_M3; out[3]=P_M4; break;   /* PLAY LEFT */
     case 5: out[0]=P_M5; out[1]=P_M6; out[2]=P_M7; out[3]=P_M8; break;   /* PLAY RIGHT */
-    case 6: out[0]=P_LFO_RATE;out[1]=P_LFO_AMT;out[2]=-1;out[3]=-1;break;/* LFO 1 */
-    case 7: out[0]=P_LFO2_RATE;out[1]=P_LFO2_AMT;out[2]=-1;out[3]=-1;break;/* LFO 2 */
+    case 6: out[0]=P_LFO_RATE;out[1]=P_LFO_AMT;out[2]=P_LFO_DEST;out[3]=P_LFO_SHAPE;break;/* LFO 1 */
+    case 7: out[0]=P_LFO2_RATE;out[1]=P_LFO2_AMT;out[2]=P_LFO2_DEST;out[3]=P_LFO2_SHAPE;break;/* LFO 2 */
     default:out[0]=-1;out[1]=-1;out[2]=-1;out[3]=-1; break;              /* ENGINE: no edit */
     }
 }
