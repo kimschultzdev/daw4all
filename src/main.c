@@ -368,10 +368,6 @@ static void export_progress(double f) {
 /* ---- main ---------------------------------------------------------------------------- */
 int g_notelog;
 int main(int argc, char **argv) {
-    if (getenv("D4A_CHOPPAH_TEST")) {
-        extern int choppah_device_selftest(void);
-        return choppah_device_selftest() ? 0 : 1;
-    }
     { extern int synth_selftest(void); if (getenv("D4A_PLUGTEST")) return synth_selftest() ? 0 : 1; }
     g_notelog = getenv("D4A_NOTELOG") != NULL;
     { extern int synth_preset_stats(void); if (getenv("D4A_PRESETSTAT")) return synth_preset_stats() ? 0 : 1; }

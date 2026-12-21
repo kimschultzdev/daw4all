@@ -235,6 +235,193 @@ static void draw_synth_panels(int x, int y, int w, int h, const Track *tr, int e
  * The four stages are a picture, not four knobs. d-pad left/right picks A/D/S/R,
  * the analog sticks turn the value (the same stick editor as the other knobs). */
 static float env_time(int v) { return 0.001f * powf(4000.f, v / 127.f); }
+static void draw_adsr_graph(int x, int y, int w, int h, const Track *tr, int stage, Col cc) {
+    int p = g_lay.pad, th = text_h(S_SM), px = x + p, py = y + th + p;
+    int pw = w - 2 * p, ph = h - th - 2 * p - 3 * th;
+    if (pw < 12 || ph < 12) return;
+    float a = env_time(tr->p[P_ATK]), d = env_time(tr->p[P_DEC]), r = env_time(tr->p[P_REL]);
+    float sus = tr->p[P_SUS] / 127.f, hold = 0.35f * (a + d + r + 0.35f), total = a + d + r + hold;
+    int wa = (int)(pw * a / total), wd = (int)(pw * d / total), wr = (int)(pw * r / total);
+    if (wa < 2) wa = 2; if (wd < 2) wd = 2; if (wr < 2) wr = 2;
+    int wh = pw - wa - wd - wr; if (wh < 2) wh = 2;
+    int xa = px + wa, xd = xa + wd, xs = xd + wh, xr = xs + wr, top = py, bot = py + ph;
+    int sy = bot - (int)(sus * ph);
+    int points[5][2] = { { px, bot }, { xa, top }, { xd, sy }, { xs, sy }, { xr, bot } };
+    /* graph paper is functional: the stage boundaries and sustain level stay visible */
+    for (int g = 1; g < 4; g++) hline(px, top + ph * g / 4, pw, alpha(LINE2, 150));
+    for (int g = 1; g < 4; g++) vline(px + pw * g / 4, top, ph, alpha(LINE2, 110));
+    hline(px, bot, pw, LINE2);
+    for (int i = 0; i < 4; i++) {
+        int x0 = points[i][0], y0 = points[i][1], x1 = points[i + 1][0], y1 = points[i + 1][1];
+        Col sc = i == stage ? ACCENT : cc;
+        for (int k = 0; k <= x1 - x0; k++) {
+            int xx = x0 + k, yy = y0 + (y1 - y0) * k / (x1 - x0 ? x1 - x0 : 1);
+            fill(xx, yy + 1, 1, bot - yy, alpha(sc, i == stage ? 42 : 24));
+            fill(xx, yy, 1, 2, sc);
+        }
+    }
+    for (int i = 0; i < 5; i++) {
+        int active = stage >= 0 && i == stage + 1;
+        disc(points[i][0], points[i][1], active ? p / 2 + 2 : p / 3 + 1, active ? ACCENT : cc);
+        if (active) disc(points[i][0], points[i][1], p / 4, TEXT);
+    }
+    static const char *names[4] = { "A", "D", "S", "R" };
+    for (int i = 0; i < 4; i++) {
+        int cx = px + (2 * i + 1) * pw / 8;
+        Col c = i == stage ? ACCENT : DIM;
+        text_c(F_BOLD, S_SM, cx, y + h - 2 * th, c, names[i]);
+        char v[16];
+        if (i == 2) snprintf(v, sizeof v, "%d%%", tr->p[P_SUS] * 100 / 127);
+        else snprintf(v, sizeof v, "%.0fms", env_time(tr->p[P_ATK + i]) * 1000.f);
+        text_c(F_SEMI, S_SM, cx, y + h - th, i == stage ? TEXT : DIM, v);
+    }
+}
+
+static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, int stage, Col cc) {
+    int p = g_lay.pad, th = text_h(S_SM), px = x + p, py = y + th + p;
+    int pw = w - 2 * p, ph = h - th - 2 * p - 3 * th;
+    if (pw < 12 || ph < 12) return;
+    int decay = tr->p[P_FDEC];
+    if (!decay) { draw_adsr_graph(x, y, w, h, tr, stage, cc); return; }
+    for (int g = 1; g < 4; g++) hline(px, py + ph * g / 4, pw, alpha(LINE2, 150));
+    for (int g = 1; g < 4; g++) vline(px + pw * g / 4, py, ph, alpha(LINE2, 110));
+    int ytop = py + 2, ybottom = py + ph - 2, prev = ytop;
+    for (int i = 0; i < pw; i++) {
+        float t = (float)i / (float)(pw > 1 ? pw - 1 : 1);
+        float v = expf(-5.f * t);
+        int yy = ybottom - (int)(v * (ybottom - ytop));
+        int lo = yy < prev ? yy : prev, hi = yy > prev ? yy : prev;
+        fill(px + i, lo, 1, hi - lo + 2, GREEN);
+        if (i < pw - 1) fill(px + i, yy + 1, 1, ybottom - yy, alpha(GREEN, 34));
+        prev = yy;
+    }
+    hline(px, ybottom, pw, LINE2);
+    text(F_SEMI, S_SM, px, y + h - 2 * th, FAINT, "FILTER DEPTH");
+    char v[24]; snprintf(v, sizeof v, "%d%%", tr->p[P_M7] * 100 / 127);
+    text_r(F_BOLD, S_SM, px + pw, y + h - 2 * th, cc, v);
+    text(F_SEMI, S_SM, px, y + h - th, FAINT, "DECAY");
+    snprintf(v, sizeof v, "%.0f ms", env_time(decay) * 1000.f);
+    text_r(F_BOLD, S_SM, px + pw, y + h - th, TEXT, v);
+}
+
+/* ---- Wave4all's instrument-specific surface. It keeps the device identity visible
+ * instead of forcing the full synth macro layout onto a heavier engine. */
+static void draw_wave4all_interface(int x, int y, int w, int h, const Track *tr, Col cc) {
+    int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM);
+    int top_h = h * 24 / 100, macro_h = h * 14 / 100;
+    int bottom_h = h - top_h * 2 - macro_h - gap * 3;
+    if (bottom_h < u * 4) bottom_h = u * 4;
+    int col_w = (w - gap) / 2;
+    int wt1 = (int)(tr->p[P_M1] / 127.f * (synth_table_count() - 1) + 0.5f);
+    float cut = 30.f * powf(600.f, tr->p[P_M5] / 127.f);
+    float res = tr->p[P_M6] / 127.f;
+    char s[96];
+    int env_stage = g_ui.syn_row == 4 ? g_ui.syn_col : -1;
+
+    for (int i = 0; i < 4; i++) {
+        int row = i / 2, col = i % 2;
+        int tx = x + col * (col_w + gap), ty = y + row * (top_h + gap);
+        rbox(tx, ty, col_w, top_h, u / 5, PANEL);
+        text(F_BOLD, S_MD, tx + p, ty + p, i == 3 ? GREEN : cc,
+             i == 0 ? "OSCILLATORS" : i == 1 ? "FILTER" : i == 2 ? "AMP ENVELOPE" : "FILTER ENVELOPE");
+        if (i == 3) {
+            snprintf(s, sizeof s, "%s  %d%%", tr->p[P_FDEC] ? "DECAY" : "AMP FOLLOW", tr->p[P_M7] * 100 / 127);
+            text_r(F_SEMI, S_SM, tx + col_w - p, ty + p + 1, GREEN, s);
+        }
+        int qx = tx + p, qy = ty + th + p, qw = col_w - 2 * p, qh = top_h - th - 2 * p;
+        hline(tx + p, ty + th + p / 2, col_w - 2 * p, LINE2);
+        if (i == 0 && qw > 8 && qh > 8) {
+            float wav1[160], wav2[160];
+            int tab2 = (int)(tr->p[P_M3] / 127.f * (synth_table_count() - 1) + 0.5f);
+            synth_wave_shape(wt1, tr->p[P_M2] / 127.f, wav1, 160);
+            synth_wave_shape(tab2, tr->p[P_M4] / 127.f, wav2, 160);
+            int gx = qx, gy = qy + th, gw = qw, gh = qh - th - th;
+            for (int k = 1; k < 4; k++) vline(gx + gw * k / 4, gy, gh, alpha(LINE2, 150));
+            for (int k = 1; k < 4; k++) hline(gx, gy + gh * k / 4, gw, alpha(LINE2, 150));
+            hline(gx, gy + gh / 2, gw, LINE2);
+            wave_plot(gx, gy, gw, gh, wav1, 160, cc, 2);
+            if (tr->p[P_M3] > 0) wave_plot(gx, gy, gw, gh, wav2, 160, GREEN, 1);
+            /* POS is wavetable frame selection, not oscillator phase: show it as a frame rail. */
+            int rail_y = gy + gh + 3, rail_w = gw - 2;
+            hline(gx + 1, rail_y, rail_w, LINE2);
+            int marker = gx + 1 + rail_w * tr->p[P_M2] / 127;
+            fill(marker - 1, rail_y - 2, 3, 5, cc);
+            snprintf(s, sizeof s, "1  %s  %d%%", synth_table_name(wt1), tr->p[P_M2] * 100 / 127);
+            text_fit(F_SEMI, S_SM, qx, qy, qw / 2, TEXT, s);
+            if (tr->p[P_M3] > 0) snprintf(s, sizeof s, "2  %s  %d%%", synth_table_name(tab2), tr->p[P_M4] * 100 / 127);
+            else snprintf(s, sizeof s, "2  OFF");
+            text_fit(F_SEMI, S_SM, qx + qw / 2, qy, qw / 2, GREEN, s);
+        } else if (i == 1 && qw > 8 && qh > 8) {
+            int gy = qy + th, gh = qh - th;
+            snprintf(s, sizeof s, "CUTOFF  %.0f Hz", cut);
+            text(F_SEMI, S_SM, qx, qy, TEXT, s);
+            snprintf(s, sizeof s, "RES  %d%%", tr->p[P_M6] * 100 / 127);
+            text_r(F_SEMI, S_SM, qx + qw, qy, cc, s);
+            int prev_y = gy + gh;
+            for (int k = 0; k < qw; k++) {
+                float hz = 20.f * powf(1000.f, (float)k / (float)(qw > 1 ? qw - 1 : 1));
+                float g = synth_filter_gain(cut, res, hz);
+                float norm = (20.f * log10f(g > 1e-5f ? g : 1e-5f) + 36.f) / 48.f;
+                int yy = gy + gh - (int)(fminf(1.f, fmaxf(0.f, norm)) * gh);
+                int lo = yy < prev_y ? yy : prev_y, hi = yy > prev_y ? yy : prev_y;
+                fill(qx + k, lo, 1, hi - lo + 2, cc);
+                fill(qx + k, yy + 2, 1, gy + gh - yy, alpha(cc, 32));
+                prev_y = yy;
+            }
+            for (int k = 1; k < 4; k++) vline(qx + qw * k / 4, gy, gh, alpha(LINE2, 150));
+            for (int k = 1; k < 4; k++) hline(qx, gy + gh * k / 4, qw, alpha(LINE2, 150));
+            float xf = logf(cut / 20.f) / logf(1000.f);
+            int cx = qx + (int)(fminf(1.f, fmaxf(0.f, xf)) * qw);
+            vline(cx, gy, gh, alpha(cc, 170));
+            hline(qx, gy + gh, qw, LINE2);
+            text(F_SEMI, S_SM, qx, ty + top_h - th - p, DIM, "20 Hz");
+            text_r(F_SEMI, S_SM, qx + qw, ty + top_h - th - p, DIM, "20 kHz");
+        } else if (i == 2) {
+            draw_adsr_graph(tx, ty, col_w, top_h, tr, env_stage, cc);
+        } else {
+            draw_filter_env_graph(tx, ty, col_w, top_h, tr, env_stage, GREEN);
+        }
+    }
+
+    int my = y + top_h * 2 + gap;
+    rbox(x, my, w, macro_h, u / 5, PANEL);
+    text(F_BOLD, S_SM, x + p, my + p / 2, TEXT, "PLAY");
+    text_r(F_SEMI, S_SM, x + w - p, my + p / 2, FAINT, "OSC 1    OSC 2    FILTER    VOICE");
+    int kw = (w - 2 * p) / 8, ky = my + text_h(S_SM) + p / 2;
+    static const char *WN[8] = { "W1", "POS1", "W2", "POS2", "CUT", "RES", "ENV", "UNI" };
+    for (int k = 0; k < 8; k++) {
+        int cx = x + p + kw * k + kw / 2, kr = u * 2 / 3;
+        if (k == 2 || k == 4 || k == 6) vline(x + p + kw * k, my + text_h(S_SM), macro_h - text_h(S_SM), LINE2);
+        knob(cx, ky + kr, kr, tr->p[P_M1 + k] / 127.f, cc, WN[k], "", g_ui.syn_row == 2 + k / 4 && g_ui.syn_col == k % 4);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, ky, kr * 2, kr * 2 }, .id = UI_CTL_SYNTH_KNOB_BASE + k });
+    }
+
+    int by = my + macro_h + gap, bw = (w - gap * 2) / 3;
+    for (int i = 0; i < 3; i++) {
+        int bx = x + i * (bw + gap);
+        rbox(bx, by, bw, bottom_h, u / 5, PANEL);
+        text(F_BOLD, S_MD, bx + p, by + p, i == 2 ? TEXT : cc, i == 0 ? "LFO 1" : i == 1 ? "LFO 2" : "ENGINE");
+        hline(bx + p, by + th + p / 2, bw - 2 * p, LINE2);
+        if (i < 2) {
+            int qx = bx + p, qy = by + th + p, qw = bw - 2 * p, qh = bottom_h - th - 2 * p;
+            int gh = qh - th;
+            for (int k = 1; k < 4; k++) vline(qx + qw * k / 4, qy, gh, alpha(LINE2, 120));
+            for (int k = 1; k < 4; k++) hline(qx, qy + gh * k / 4, qw, alpha(LINE2, 120));
+            hline(qx, qy + gh / 2, qw, LINE2);
+            for (int j = 0; j < qw; j++) {
+                float phase = (float)j / (qw > 1 ? qw - 1 : 1) * (float)M_PI * 2.f * (i ? 2.f : 1.f);
+                int yy = qy + gh / 2 - (int)(sinf(phase) * gh * 0.34f); fill(qx + j, yy, 1, 2, i ? GREEN : cc);
+            }
+            snprintf(s, sizeof s, "RATE %d%%  ·  AMT %d%%", tr->p[P_LFO_RATE], tr->p[P_LFO_AMT] * 100 / 127);
+            text_fit(F_SEMI, S_SM, qx, by + bottom_h - th - p, qw, DIM, s);
+        } else {
+            snprintf(s, sizeof s, "%d / %d WAVE CHANNELS", wave_count(), wave_max()); text(F_SEMI, S_SM, bx + p, by + th * 3, TEXT, s);
+            snprintf(s, sizeof s, "CPU  %.1f%%", atomic_load(&g_play.cpu_x10) / 10.0); text(F_SEMI, S_SM, bx + p, by + th * 5, DIM, s);
+            text(F_SEMI, S_SM, bx + p, by + th * 7, FAINT, "WAVE4ALL  ·  READY");
+        }
+    }
+}
+
 static void draw_adsr(int x, int y, int w, int h, const Track *tr, int stage, int selected, Col cc) {
     int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM);
     rbox(x, y, w, h, u / 5, PANEL);
@@ -330,7 +517,7 @@ static void draw_synth(void) {
     { int pi = wv ? tr->wpre : tr->preset; if (!wv && g_wave_mode && e <= ENG_PLUCK) pi = tr->preset; snprintf(s, sizeof s, "<  %s  %d/%d  >", preset_name(e, pi), pi + 1, preset_count(e)); }
     text_r(F_BOLD, S_MD, fx + fw - u / 2, fy + p, g_ui.syn_row == 1 ? ACCENT : DIM, s);
     text_wrap2(F_SEMI, S_SM, fx + u / 2, fy + p * 2 + text_h(S_LG), fw - u, mixc(TEXT, DIM, 0.4f),
-               wv ? "wave4all's engine (Vital's synthesis): the full sound, heavier on the CPU. The 8 knobs are the preset's PLAY knobs."
+               wv ? "Wavetable voice: shape the oscillator, filter and modulation here. The PLAY controls are the preset's quick sound controls."
                   : (g_wave_mode && e <= ENG_PLUCK) ? "LITE on this channel: every WAVE CHANNEL is in use (SETTINGS > SONG)." : plugin_blurb(e));
     if (g_ui.syn_row == 0) frame(fx, fy, fw, fh, 2, ACCENT);
     if (g_ui.syn_row == 1) hline(fx + fw - u / 2 - (int)text_w(F_BOLD, S_MD, s), fy + p + text_h(S_MD) + 1, (int)text_w(F_BOLD, S_MD, s), ACCENT);
@@ -339,23 +526,23 @@ static void draw_synth(void) {
     if (vis_h < u * 3) vis_h = u * 3;
     if (vis_h > u * 5) vis_h = u * 5;
     int vy = fy + fh + p;
-    if (e == ENG_SA) draw_sample4all(b.x+p, vy, b.w-2*p, vis_h, tr, cc);
-    else if (!wv) draw_synth_panels(b.x + p, vy, b.w - 2 * p, vis_h, tr, e, cc);
-    else {
-        rbox(b.x + p, vy, b.w - 2 * p, vis_h, u / 4, PANEL);
-        text_c(F_BOLD, S_MD, b.x + b.w / 2.f, vy + vis_h / 2.f - text_h(S_MD), cc, "WAVE  \xC2\xB7  wave4all");
-        snprintf(s, sizeof s, "%d of %d WAVE channels in use  \xC2\xB7  CPU %.1f %%", wave_count(), wave_max(), atomic_load(&g_play.cpu_x10) / 10.0);
-        text_c(F_SEMI, S_SM, b.x + b.w / 2.f, vy + vis_h / 2.f + 2, DIM, s);
+    if (wv) {
+        int wave_h = b.y + b.h - vy - p;
+        if (wave_h > 0) draw_wave4all_interface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc);
+        return;
     }
+    if (e == ENG_SA) draw_sample4all(b.x+p, vy, b.w-2*p, vis_h, tr, cc);
+    else draw_synth_panels(b.x + p, vy, b.w - 2 * p, vis_h, tr, e, cc);
     /* eight macro knobs, two rows of four, then the envelope picture */
     int ky = vy + vis_h + p, th = text_h(S_SM);
-    int stick_h = u * 3 / 2 + p;
+    /* Density mockup: keep the instrument readable while recovering vertical space. */
+    int stick_h = u + p;
     int hint_h = th + p;
-    int env_h = u * 5; if (env_h < u * 3) env_h = u * 3; if (env_h > u * 5) env_h = u * 5;
+    int env_h = u * 4; if (env_h < u * 3) env_h = u * 3; if (env_h > u * 4) env_h = u * 4;
     int avail = b.y + b.h - ky - env_h - stick_h - hint_h;
-    int kr = (int)((avail - 2 * (u + th * 2)) / 4.6f);
-    if (kr > u * 2 + u / 2) kr = u * 2 + u / 2;
-    if (kr < u * 3 / 4) kr = u * 3 / 4;
+    int kr = (int)((avail - 2 * (u + th * 2)) / 5.2f);
+    if (kr > u * 2) kr = u * 2;
+    if (kr < u * 2 / 3) kr = u * 2 / 3;
     int cell = kr * 2 + u + th * 2;
     for (int k = 0; k < 8; k++) {
         int row = k / 4, col = k % 4;

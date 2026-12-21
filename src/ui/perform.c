@@ -9,6 +9,8 @@ static void stick_pad(int x, int y, int w, int h, int sx, int sy, const char *ti
     text(F_BOLD, S_SM, x + u / 2, y + u / 4, DIM, title);
     int r = (h - u * 2) / 2 < w / 2 - u ? (h - u * 2) / 2 : w / 2 - u;
     int cx = x + w / 2, cy = y + u + (h - u) / 2;
+    /* Density mockup: keep the FX pad visible without dominating the panel. */
+    r = r * 3 / 4;
     disc(cx, cy, r, BG);
     hline(cx - r, cy, 2 * r, LINE); vline(cx, cy - r, 2 * r, LINE);
     disc(cx + sx * r / 1000, cy + sy * r / 1000, u / 2, c);
