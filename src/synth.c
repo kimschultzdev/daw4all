@@ -814,6 +814,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
         else fe = e;
         /* LFO 2: modulates filter cutoff */
         v->lfo2 = wrap1(v->lfo2 + lfo2_inc);
+        v->lfo = wrap1(v->lfo + lfo_inc);
         float lfo2_val = lfo_shape(v->lfo2, lfo_shape2) * lfo2_amt;
         float lfo_val = lfo_shape(v->lfo, lfo_shape1) * lfo_amt;
         if ((s & 15) == 0) {
@@ -825,7 +826,6 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
             if (lfo2_dest == 0) hz *= exp2f(lfo2_val * 3.f);
             svf_set(&c, hz, res);
         }
-        v->lfo = wrap1(v->lfo + lfo_inc);
         float vib = 1.f;
         if (lfo_dest == 1) vib *= exp2f(lfo_val * 2.f / 12.f);
         if (lfo2_dest == 1) vib *= exp2f(lfo2_val * 2.f / 12.f);
