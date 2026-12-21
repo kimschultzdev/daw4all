@@ -337,12 +337,6 @@ static void pointer_activate(int id, int px, int py) {
         edit_pointer_knob(P_M1 + id - UI_CTL_SYNTH_KNOB_BASE, py, c->rect.y, c->rect.h);
         return;
     }
-    if (id >= UI_CTL_SYNTH_VIEW_BASE && id < UI_CTL_SYNTH_VIEW_BASE + 3) {
-        g_ui.synth_view = id - UI_CTL_SYNTH_VIEW_BASE;
-        ui_toast("SYNTH VIEW  %s", g_ui.synth_view == 0 ? "MACRO" : g_ui.synth_view == 1 ? "PERFORMANCE" : "RACK");
-        g_ui.dirty = 1;
-        return;
-    }
     if (id >= UI_CTL_TAB_BASE && id < UI_CTL_TAB_BASE + NTABS) {
         g_ui.tab = id - UI_CTL_TAB_BASE;
         g_ui.dirty = 1;

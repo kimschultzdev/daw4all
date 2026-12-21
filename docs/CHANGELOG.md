@@ -1,12 +1,11 @@
 # Changelog
 
-## 1.1.2 · legal CHOPPAH SDK foundation
+## 1.1.4 · R36-first Wave4all interface; CHOPPAH removed
 
-- Pinned the upstream CHOPPAH SDK as an MPL-2.0 submodule.
-- Added a context-only C99 engine adapter compiled for macOS ARM and aarch64.
-- Added `make choppah-sdk-test` and included it in the full test suite.
-- Documented CHOPPAH attribution and third-party license boundaries.
-- The standalone choppah-boy application remains separate; this release does not yet expose CHOPPAH as a playable Synth-tab device.
+- Refined the WAVE Synth-tab panels with oscillator frame-position displays, filter response scales and cutoff marker, filled ADSR stages and values, filter-envelope state, and gridded LFOs.
+- Kept the interface within the daw4all Synth tab and the handheld control flow; only real engine parameters are presented.
+- Removed the CHOPPAH device, SDK adapter, SDK submodule and related build/test integration.
+- Preserved the R36 aarch64 target and existing mouse/touch/keyboard/gamepad routes.
 
 ## 1.1.0 · desktop and touch modernization
 

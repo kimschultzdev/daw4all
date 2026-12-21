@@ -12,20 +12,14 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.1.2
+## 1.1.4
 
-The first modernization release after 1.0:
+R36-first Wave4all synth surface and CHOPPAH removal:
 
-- unified mouse, touch, keyboard and gamepad hit routing for desktop and handheld use;
-- optional desktop layout and persisted UI scale modes while retaining the compact handheld layout;
-- recursive sample indexing, keyboard search filtering and selected-file metadata in the browser;
-- stable internal device identifiers for the built-in synth, sampler, samples4all, seq4all and MIDI devices;
-- pointer and touch editing for synth macro knobs, including captured drag gestures;
-- aarch64/R36 build remains supported alongside the native macOS ARM build.
-- pinned the legal MPL-2.0 CHOPPAH SDK context engine and added a daw4all adapter self-test;
-- the CHOPPAH engine is an integration foundation in this release, not yet a selectable Synth-tab device.
-
-External VST3/AU hosting and the playable CHOPPAH Synth-tab device remain intentionally deferred until the internal device contract is fully migrated.
+- Reworked the Synth-tab WAVE interface for the 720×720 R36 Ultra: oscillator frame displays, a readable filter response, real ADSR values, filter-envelope state, and gridded LFOs.
+- Kept the Synth page inside daw4all's DAW navigation and controller workflow; the interface is not a shrunken desktop plugin.
+- Removed the CHOPPAH device, SDK adapter and associated build/test integration. The built-in WAVE engine remains.
+- Preserved the existing unified mouse, touch, keyboard and gamepad routing and R36 aarch64 target.
 
 ## 1.0
 
@@ -146,7 +140,7 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.1.2-PortMaster.zip
+make port      # dist/daw4all-1.1.4-PortMaster.zip
 ```
 
 Only the PortMaster target is maintained. Other platforms build from the same
