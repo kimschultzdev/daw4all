@@ -4,6 +4,7 @@
 
 - Refined the WAVE Synth-tab panels with oscillator frame-position displays, filter response scales and cutoff marker, filled ADSR stages and values, filter-envelope state, and gridded LFOs.
 - Kept the interface within the daw4all Synth tab and the handheld control flow; only real engine parameters are presented.
+- Applied the same R36-first graph-and-control layout to both WAVE and LITE synth channels, with engine-specific status instead of requiring a Wave channel to see the new design.
 - Removed the CHOPPAH device, SDK adapter, SDK submodule and related build/test integration.
 - Preserved the R36 aarch64 target and existing mouse/touch/keyboard/gamepad routes.
 
