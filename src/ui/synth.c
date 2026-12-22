@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
 /* Part of ui.c (included there, in order: not compiled on its own). */
 /* ---- SYNTH ---------------------------------------------------------------------------- */
-static void knob(int cx, int cy, int r, float v, Col c, const char *name, const char *val, int sel) {
+static void knob(int cx, int cy, int r, float v, Col c, const char *name, const char *val, int sel, int outline) {
     float a0 = -2.35f, a1 = 2.35f, av = a0 + (a1 - a0) * v;
     arc(cx, cy, r, r * 0.22f, a0, a1, LINE2);
     arc(cx, cy, r, r * 0.22f, a0, av, c);
@@ -11,7 +11,7 @@ static void knob(int cx, int cy, int r, float v, Col c, const char *name, const 
     float ax = cx + s * r * 0.18f, ay = cy + k * r * 0.18f, bx = cx + s * r * 0.6f, by = cy + k * r * 0.6f;
     tri(ax - k * w, ay + s * w, bx - k * w, by + s * w, ax + k * w, ay - s * w, TEXT);
     tri(bx - k * w, by + s * w, bx + k * w, by - s * w, ax + k * w, ay - s * w, TEXT);
-    if (sel) frame(cx - r - 4, cy - r - 4, 2 * r + 8, 2 * r + 8 + g_lay.u + text_h(S_SM), 2, ACCENT);
+    if (outline) frame(cx - r - 4, cy - r - 4, 2 * r + 8, 2 * r + 8 + g_lay.u + text_h(S_SM), 1, ACCENT);
     text_c(F_BOLD, S_SM, cx, cy + r + g_lay.u / 5, sel ? TEXT : DIM, name);
     text_c(F_SEMI, S_SM, cx, cy + r + g_lay.u / 5 + text_h(S_SM), sel ? ACCENT : FAINT, val);
 }
@@ -336,7 +336,7 @@ static void draw_filter_env_graph(int x, int y, int w, int h, const Track *tr, i
  * used by the lightweight synth and Wave engine; only engine status differs. */
 static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr, Col cc, int wave_engine) {
     int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM);
-    int top_h = h * 39 / 100;
+    int top_h = h * (w < 680 ? 34 : 37) / 100;
     int bottom_h = h - top_h * 2 - gap * 3;
     int knob_h = u + 3 * th + p;
     if (bottom_h < u * 4) bottom_h = u * 4;
@@ -438,7 +438,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             else if ((i == 2 || i == 3) && (k == 0 || k == 1 || k == 3))
                 snprintf(vb, sizeof vb, "%.0fms", env_time(value) * 1000.f);
             else snprintf(vb, sizeof vb, "%d%%", value * 100 / 127);
-            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, 0);
+            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, 0, 0);
             ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + param });
         }
     }
@@ -467,17 +467,24 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             hline(qx, qy + gh / 2, qw, LINE2);
             for (int g = 1; g < 4; g++) vline(qx + qw * g / 4, qy, gh, alpha(LINE2, 130));
             wave_plot(qx, qy, qw, gh, wav, 128, amount > 0.01f ? (i ? GREEN : cc) : DIM, 2);
-            int kr = u / 3;
+            int row_w = qw / 4;
+            int kr = row_w / 5;
+            if (kr > u * 2 / 3) kr = u * 2 / 3;
             if (kr < 3) kr = 3;
             int cy = by + bottom_h - 3 * th - p - kr - u / 5;
-            int row_w = qw / 4;
+            if (panel_focus == 4 + i) {
+                int gx = qx + 2, gy = cy - kr - p / 2;
+                int gw = qw - 4, gh = 2 * kr + 2 * th + p + 2;
+                rbox(gx, gy, gw, gh, u / 6, alpha(ACCENT, 24));
+                frame(gx, gy, gw, gh, 1, ACCENT);
+            }
             for (int k = 0; k < 4; k++) {
                 int cx = qx + row_w * k + row_w / 2;
                 int value = tr->p[par[k]];
                 const char *val = k == 2 ? dest[value * 3 / 128] : k == 3 ? shape[value * 4 / 128] : NULL;
                 char vb[12];
                 if (!val) { snprintf(vb, sizeof vb, "%d%%", value * 100 / 127); val = vb; }
-                knob(cx, cy, kr, value / 127.f, i ? GREEN : cc, ln[k], val, panel_focus == 4 + i);
+                knob(cx, cy, kr, value / 127.f, i ? GREEN : cc, ln[k], val, panel_focus == 4 + i, 0);
                 ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + par[k] });
             }
         } else {
@@ -619,7 +626,7 @@ static void draw_synth(void) {
         int cx = b.x + b.w * (2 * col + 1) / 8, cy = ky + kr + row * cell;
         char vb[24]; const char *v = plugin_knob_text(e, k, tr->p[P_M1 + k], vb, sizeof vb);
         char nm[32]; snprintf(nm, sizeof nm, padm && g_song.tr[t].sa_pp[pd][k] ? "%s *" : "%s", macro_name(e, k));
-        knob(cx, cy, kr, tr->p[P_M1 + k] / 127.f, padm && g_song.tr[t].sa_pp[pd][k] ? ACCENT : cc, nm, v, g_ui.syn_row == 2 + row && g_ui.syn_col == col);
+        knob(cx, cy, kr, tr->p[P_M1 + k] / 127.f, padm && g_song.tr[t].sa_pp[pd][k] ? ACCENT : cc, nm, v, g_ui.syn_row == 2 + row && g_ui.syn_col == col, g_ui.syn_row == 2 + row && g_ui.syn_col == col);
         ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 },
                                                .id = UI_CTL_SYNTH_KNOB_BASE + k });
         if (g_ui.syn_row == 2 + row) axis_tag(cx + kr + text_h(S_SM) / 2, cy - kr - text_h(S_SM) / 2, col, g_ui.syn_col == col ? ACCENT : DIM);
