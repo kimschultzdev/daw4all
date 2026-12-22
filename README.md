@@ -12,9 +12,9 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.1.5
+## 1.1.6
 
-GEN octave controls and a four-parameter panel, with saved settings. Performance testing on R36 Ultra found no repeatable compile-flag speedup; no performance gain is claimed.
+ARRANGE clip selection and movement: press A on a clip to select or deselect it, then move it with the D-pad. SELECT + left/right continues to resize clips; its control mapping appears in the bottom cheat sheet without changing the SELECT LAYER panel.
 
 ## 1.1.4
 
@@ -144,7 +144,7 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.1.5-PortMaster.zip
+make port      # dist/daw4all-1.1.6-PortMaster.zip
 ```
 
 Only the PortMaster target is maintained. Other platforms build from the same
