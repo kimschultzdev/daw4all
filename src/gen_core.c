@@ -136,6 +136,7 @@ void gc_init(gc_note_fn fn) {
 }
 
 int gc_modes(void) { return M_SETTINGS; }   /* STEPS .. DRUMMER */
+int gc_mode_selectable(int m) { return m >= 0 && m < M_SETTINGS && m != M_SONG && ENG[m] != 0; }
 const char *gc_mode_name(int m) { return mode_name(m); }
 int gc_mode_src(int m) { return m >= 0 && m < NMODES && ENG[m] ? ENG[m]->src : -1; }
 int gc_mode_takes(int m, int src) {          /* does a channel following mode m take a note from engine src? */

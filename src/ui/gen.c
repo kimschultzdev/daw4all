@@ -8,6 +8,7 @@ static void draw_gen(void) {
     const Track *tr = &g_song.tr[t];
     Col tc = TRACKC[t];
     int m = tr->gen ? tr->gen - 1 : -1;
+    if (m < 0) { g_ui.gen_row = 0; g_ui.gen_col = 0; }
     char s[200];
     int x0 = b.x + p, w = b.w - 2 * p, y = b.y + p;
     /* header */
@@ -33,7 +34,7 @@ static void draw_gen(void) {
         static const char *L[] = {
             "Pick an engine with left / right on ENGINE (or A):",
             "STEPS  a step sequencer   \xC2\xB7   BUBBLES  physics notes   \xC2\xB7   MOODS  chord progressions",
-            "TUNES  melodies   \xC2\xB7   SONG  chords + melody   \xC2\xB7   DICE  chance music   \xC2\xB7   DRUMMER  classic breaks",
+            "TUNES  melodies   \xC2\xB7   DICE  chance music   \xC2\xB7   DRUMMER  classic breaks",
             "The channel's instrument plays it (LITE, WAVE, SAMPLER or MIDI OUT). DRUMMER sends GM drum notes:",
             "choose a SAMPLE4ALL kit in SYNTH or use MIDI OUT.",
         };

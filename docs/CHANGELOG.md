@@ -3,6 +3,8 @@
 ## 1.1.5
 
 - GEN: holding SELECT + D-pad up/down transposes generated notes by octaves (±4 range); the current octave is shown in the GEN header and saved with the song.
+- GEN: when the active channel has GEN off, focus returns to the visible ENGINE row; the engine chooser skips SONG (legacy SONG projects remain playable).
+- ARRANGE: while SELECT is held, show only the SELECT LAYER stick panel; hide the redundant shortcut/history card and modifier footer.
 - Removed the PART row and the three unpopulated middle-panel controls from GEN. KNOBS now shows only its four live parameters.
 
 ## 1.1.4 · R36-first Wave4all interface; CHOPPAH removed

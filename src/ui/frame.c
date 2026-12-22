@@ -111,7 +111,7 @@ void ui_draw(SDL_Renderer *r, double t) {
     if (g_ui.mat_pick) draw_matrix_pick();
     draw_top();
     draw_shortcuts();
-    draw_hints();
+    if (!(g_ui.tab == TAB_ARRANGE && pad_layer() == LAYER_EDIT)) draw_hints();
     geo_flush(); text_flush();
     draw_rec_strip();
     draw_tour();
