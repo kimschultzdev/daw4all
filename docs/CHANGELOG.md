@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.5
+
+- GEN: holding SELECT + D-pad up/down transposes generated notes by octaves (±4 range); the current octave is shown in the GEN header and saved with the song.
+- Removed the PART row and the three unpopulated middle-panel controls from GEN. KNOBS now shows only its four live parameters.
+
 ## 1.1.4 · R36-first Wave4all interface; CHOPPAH removed
 
 - Holding SELECT uses tab-specific controls on SYNTH, GEN, MATRIX, MIX and PERFORM; ARRANGE and ROLL keep their clip-edit bindings. The hold-SELECT cheat sheet now labels each tab's actions and the GEN footer no longer shows clip-history status.

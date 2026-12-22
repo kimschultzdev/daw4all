@@ -433,7 +433,7 @@ void layer_status(int layer, char *b, int n) {
         switch (g_ui.tab) {
         case TAB_ROLL: ADD("ROLL/CUT  ·  D-PAD edit  ·  L2 quantise  ·  X/Y undo/redo"); break;
         case TAB_SYNTH: ADD("SYNTH  ·  A listen  ·  B reset  ·  X browser  ·  L/R preset  ·  D-PAD panel/value"); break;
-        case TAB_GEN: ADD("GEN  ·  A toggle/trick  ·  B page-/off  ·  X page+  ·  Y PRINT  ·  L2/R2 turn knob"); break;
+        case TAB_GEN: ADD("GEN  ·  UP/DOWN octave  ·  A toggle/trick  ·  X/B page  ·  Y PRINT  ·  L2/R2 knob"); break;
         case TAB_MATRIX: ADD("MATRIX  ·  A add/choose  ·  B clear/back  ·  X source  ·  Y destination  ·  L2/R2 amount"); break;
         case TAB_MIX: ADD("MIX  ·  A arm  ·  B mute  ·  X solo  ·  Y listen  ·  L2/R2 turn value"); break;
         case TAB_PERFORM: ADD(track_kit(&g_song.tr[g_ui.track]) ?

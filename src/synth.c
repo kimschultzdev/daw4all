@@ -968,9 +968,11 @@ void synth_init(int rate) {
     for (int n = 0; n < 128; n++) note_hz[n] = (float)(440.0 * pow(2.0, (n - 69) / 12.0));
     Uint64 t0 = SDL_GetPerformanceCounter();
     build_tables();
+    double tables_ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
+    t0 = SDL_GetPerformanceCounter();
     sa_init();
-    double ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
-    d4a_log("synth: wavetables + sample4all in %.1f ms", ms);
+    double sample4all_ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
+    d4a_log("synth: wavetables %.1f ms; sample4all %.1f ms", tables_ms, sample4all_ms);
     memset(V, 0, sizeof V);
     memset(G, 0, sizeof G);
     g_steal_c = expf(-1.f / (0.0015f * rate));

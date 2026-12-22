@@ -14,7 +14,7 @@
 # (Signalsmith Stretch + audio-resampler for clips). seq4all's engines (third_party/seq4all)
 # are C11 and drive the GEN channels through src/gen_core.c.
 
-VERSION = 1.1.4
+VERSION = 1.1.5
 BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
@@ -228,7 +228,7 @@ shots: build/$(BIN).host
 	mkdir -p shots
 	@for r in $(SHOT_RES); do \
 	  D4A_TEST=1 D4A_DATA=build/shots-data D4A_RES=$$r D4A_SECONDS=6 \
-	  D4A_SCRIPT="0:locate=8,0:play,1.5:track=1,1.5:bar=5,1.5:clip=5,1.5:shot=shots/$$r-1-arrange.png,1.6:tab=1,1.6:cell=4.45,1.6:shot=shots/$$r-2-roll.png,1.7:lane=2,1.7:shot=shots/$$r-3-roll-lane.png,1.8:lane=0,1.8:tab=2,1.8:syn=2.0,1.8:shot=shots/$$r-4-synth.png,1.82:tab=3,1.82:gen=1/3/0,1.82:genrow=2.1,1.84:shot=shots/$$r-4a-gen.png,1.85:gen=1/0/0,1.85:tab=4,1.86:shot=shots/$$r-4b-matrix.png,1.9:tab=5,1.9:mix=1.0,1.9:shot=shots/$$r-5-mix.png,2:tab=6,2:stick=2.600,2:stick=3.-400,2:pads=1,2:shot=shots/$$r-6-perform.png,2.1:stick=2.0,2.1:stick=3.0,2.1:pads=0,2.1:tab=0,2.1:down=SELECT,2.1:shot=shots/$$r-7-hold-select.png,2.1:up=SELECT,2.1:down=START,2.1:shot=shots/$$r-8-hold-start.png,2.1:up=START,2.2:overlay=settings,2.2:shot=shots/$$r-9-settings.png,2.3:setpage=3,2.3:shot=shots/$$r-10-pad-map.png,2.35:setpage=4,2.4:shot=shots/$$r-11-midi.png,2.45:overlay=none,2.5:overlay=plugins,2.6:shot=shots/$$r-12-presets.png,2.7:tap=B,2.8:plug=8/0,4.8:shot=shots/$$r-13-sample4all.png,4.9:down=FN,4.9:shot=shots/$$r-14-fn.png,5:tap=R3,5:up=FN,5.1:down=B,5.1:shot=shots/$$r-15-drums.png,5.2:up=B" \
+	  D4A_SCRIPT="0:locate=8,0:play,1.5:track=1,1.5:bar=5,1.5:clip=5,1.5:shot=shots/$$r-1-arrange.png,1.6:tab=1,1.6:cell=4.45,1.6:shot=shots/$$r-2-roll.png,1.7:lane=2,1.7:shot=shots/$$r-3-roll-lane.png,1.8:lane=0,1.8:tab=2,1.8:syn=2.0,1.8:shot=shots/$$r-4-synth.png,1.82:tab=3,1.82:gen=1/3/0,1.82:genrow=1.1,1.84:shot=shots/$$r-4a-gen.png,1.85:gen=1/0/0,1.85:tab=4,1.86:shot=shots/$$r-4b-matrix.png,1.9:tab=5,1.9:mix=1.0,1.9:shot=shots/$$r-5-mix.png,2:tab=6,2:stick=2.600,2:stick=3.-400,2:pads=1,2:shot=shots/$$r-6-perform.png,2.1:stick=2.0,2.1:stick=3.0,2.1:pads=0,2.1:tab=0,2.1:down=SELECT,2.1:shot=shots/$$r-7-hold-select.png,2.1:up=SELECT,2.1:down=START,2.1:shot=shots/$$r-8-hold-start.png,2.1:up=START,2.2:overlay=settings,2.2:shot=shots/$$r-9-settings.png,2.3:setpage=3,2.3:shot=shots/$$r-10-pad-map.png,2.35:setpage=4,2.4:shot=shots/$$r-11-midi.png,2.45:overlay=none,2.5:overlay=plugins,2.6:shot=shots/$$r-12-presets.png,2.7:tap=B,2.8:plug=8/0,4.8:shot=shots/$$r-13-sample4all.png,4.9:down=FN,4.9:shot=shots/$$r-14-fn.png,5:tap=R3,5:up=FN,5.1:down=B,5.1:shot=shots/$$r-15-drums.png,5.2:up=B" \
 	  ./build/$(BIN).host || exit 1; done
 
 # Large-screen gate: desktop layout is opt-in and uses the same input registry.
