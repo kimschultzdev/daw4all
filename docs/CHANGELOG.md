@@ -6,7 +6,8 @@
 - Removed the PLAY bank from the instrument surface; the four main modules expose six labeled real-parameter knobs beneath their graphs. A cycles the stick mapping through 1–4, 2–5 and 3–6 on the focused panel.
 - Restored shape-and-depth LFO previews and kept four editable controls (rate, amount, destination, shape) in each LFO panel.
 - Refined the WAVE Synth-tab panels with oscillator frame-position displays, filter response scales and cutoff marker, filled ADSR stages with values beside their knobs, filter-envelope state, and gridded LFOs.
-- Added a third four-axis bank to the four main LITE panels (1–4, 2–5, 3–6), with six real controls per panel and a shared accent frame around the mapped quartet; LFO panels remain unchanged.
+- Added a third four-axis bank to the four main LITE panels (1–4, 2–5, 3–6), with six real controls per panel and a shared accent frame around the mapped quartet.
+- Kept each LFO at four controls, but replaced cramped per-knob focus boxes with one shared group selection and separated the preview graph from the knob row.
 - Added backward-compatible LITE controls for filter key tracking, amp-envelope depth and filter-envelope curve shaping. New parameter values persist without changing existing saved parameter indices.
 - Kept the interface within the daw4all Synth tab and the handheld control flow; only real engine parameters are presented.
 - Applied the same R36-first graph-and-control layout to both WAVE and LITE synth channels, with engine-specific status instead of requiring a Wave channel to see the new design.
