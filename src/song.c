@@ -42,25 +42,25 @@ const PickCat g_mod_pick[MOD_PICK_CAT_N] = {
 
 static const PickItem PAR_WT_ITEMS[] = { { "WAVE 1", P_M1 }, { "POSITION 1", P_M2 },
                                          { "WAVE 2", P_M3 }, { "POSITION 2", P_M4 } };
-static const PickItem PAR_FILTER_ITEMS[] = { { "CUTOFF", P_M5 }, { "RESONANCE", P_M6 }, { "FILTER DECAY", P_FDEC }, { "VEL > FILTER", P_VELF } };
+static const PickItem PAR_FILTER_ITEMS[] = { { "CUTOFF", P_M5 }, { "RESONANCE", P_M6 }, { "FILTER DECAY", P_FDEC }, { "VEL > FILTER", P_VELF }, { "KEY TRACK", P_FKEY } };
 static const PickItem PAR_ENV_ITEMS[] = { { "ENV AMOUNT", P_M7 }, { "ATTACK", P_ATK }, { "DECAY", P_DEC },
-                                          { "SUSTAIN", P_SUS }, { "RELEASE", P_REL } };
+                                          { "SUSTAIN", P_SUS }, { "RELEASE", P_REL }, { "AMP DEPTH", P_ADEPTH } };
 static const PickItem PAR_OSC_ITEMS[] = { { "LEVEL 1", P_LEVEL1 }, { "LEVEL 2", P_LEVEL2 },
                                           { "DETUNE", P_DETUNE }, { "DRIVE", P_DRIVE }, { "NOISE", P_NOISE },
                                           { "OSC 2 PITCH", P_PITCH2 }, { "SUB", P_SUB }, { "WIDTH", P_WIDTH } };
 static const PickItem PAR_LFO_ITEMS[] = { { "LFO RATE", P_LFO_RATE }, { "LFO AMOUNT", P_LFO_AMT }, { "LFO DEST", P_LFO_DEST },
                                           { "LFO2 RATE", P_LFO2_RATE }, { "LFO2 AMT", P_LFO2_AMT }, { "LFO2 DEST", P_LFO2_DEST }, { "LFO2 SHAPE", P_LFO2_SHAPE }, { "LFO SHAPE", P_LFO_SHAPE } };
-static const PickItem PAR_FENV_ITEMS[] = { { "F.ATTACK", P_FATK }, { "F.DECAY", P_FDCY }, { "F.SUSTAIN", P_FSUS }, { "F.RELEASE", P_FREL } };
+static const PickItem PAR_FENV_ITEMS[] = { { "F.ATTACK", P_FATK }, { "F.DECAY", P_FDCY }, { "F.SUSTAIN", P_FSUS }, { "F.RELEASE", P_FREL }, { "F.CURVE", P_FCURVE } };
 static const PickItem PAR_VOICE_ITEMS[] = { { "UNISON", P_M8 } };
 static const PickItem PAR_MIX_ITEMS[] = { { "VOLUME", P_VOL }, { "PAN", P_PAN }, { "SEND A", P_SENDA },
                                           { "SEND B", P_SENDB }, { "EQ LOW", P_EQLO }, { "EQ HIGH", P_EQHI },
                                           { "COMP", P_COMP }, { "EQ MID", P_EQMID }, { "DUCK", P_DUCK } };
 const PickCat g_param_pick[PARAM_PICK_CAT_N] = {
-    { "WAVETABLE", PAR_WT_ITEMS, 4 }, { "FILTER", PAR_FILTER_ITEMS, 4 },
-    { "ENVELOPE", PAR_ENV_ITEMS, 5 }, { "OSCILLATOR", PAR_OSC_ITEMS, 8 },
+    { "WAVETABLE", PAR_WT_ITEMS, 4 }, { "FILTER", PAR_FILTER_ITEMS, 5 },
+    { "ENVELOPE", PAR_ENV_ITEMS, 6 }, { "OSCILLATOR", PAR_OSC_ITEMS, 8 },
     { "LFO", PAR_LFO_ITEMS, 8 }, { "VOICE", PAR_VOICE_ITEMS, 1 },
     { "MIXER", PAR_MIX_ITEMS, 9 },
-    { "FILTER ENV", PAR_FENV_ITEMS, 4 }, { "LFO 2", PAR_LFO_ITEMS + 3, 4 }
+    { "FILTER ENV", PAR_FENV_ITEMS, 5 }, { "LFO 2", PAR_LFO_ITEMS + 3, 4 }
 };
 
 const char *MARK_NAME[NMARKNAME] = { "INTRO", "VERSE", "PRE", "CHORUS", "BREAK", "DROP", "BRIDGE", "OUTRO", "END" };
@@ -71,7 +71,8 @@ const char *PARAM_NAME[NPARAMS] = {
     "ATTACK", "DECAY", "SUSTAIN", "RELEASE",
     "VOLUME", "PAN", "SEND A", "SEND B", "EQ LOW", "EQ HIGH", "COMP",
     "OSC 2 PITCH", "FILTER DECAY", "VEL > FILTER", "SUB", "WIDTH", "EQ MID", "DUCK",
-    "F.ATTACK", "F.DECAY", "F.SUSTAIN", "F.RELEASE", "LFO2 RATE", "LFO2 AMT", "LFO2 DEST", "LFO2 SHAPE", "LFO SHAPE" };
+    "F.ATTACK", "F.DECAY", "F.SUSTAIN", "F.RELEASE", "LFO2 RATE", "LFO2 AMT", "LFO2 DEST", "LFO2 SHAPE", "LFO SHAPE",
+    "KEY TRACK", "AMP DEPTH", "F. CURVE" };
 
 const char *track_param(int t, int k) {
     if ((unsigned)k >= NPARAMS) return "?";
@@ -172,6 +173,7 @@ static void track_defaults(int t, const char *name, int engine, int preset) {
     track_set_engine(t, engine, preset);
     tr->p[P_VOL] = 80;   /* 1.25: -4 dB headroom by default */ tr->p[P_PAN] = 64; tr->p[P_SENDA] = 0; tr->p[P_SENDB] = 18;
     tr->p[P_EQLO] = 64; tr->p[P_EQHI] = 64; tr->p[P_EQMID] = 64;
+    tr->p[P_FKEY] = 64; tr->p[P_ADEPTH] = 127; tr->p[P_FCURVE] = 64;
 }
 
 int song_add_track(void) {
@@ -742,7 +744,8 @@ int song_save(const char *path) {
         const Track *tr = &s->tr[t];
         fprintf(f, "track %d %d %d %d %d %d %d %s\ntp %d", t, tr->engine, tr->preset, tr->mute, tr->solo, tr->stick_p[0], tr->stick_p[1], tr->name, t);
         int nparams = NPARAMS;
-        if (!tr->p[P_LFO2_DEST] && !tr->p[P_LFO2_SHAPE] && !tr->p[P_LFO_SHAPE]) nparams = P_LFO2_DEST;
+        if (!tr->p[P_LFO2_DEST] && !tr->p[P_LFO2_SHAPE] && !tr->p[P_LFO_SHAPE] &&
+            tr->p[P_FKEY] == 64 && tr->p[P_ADEPTH] == 127 && tr->p[P_FCURVE] == 64) nparams = P_LFO2_DEST;
         for (int k = 0; k < nparams; k++) fprintf(f, " %d", tr->p[k]);
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < MAX_MODS; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
@@ -835,7 +838,7 @@ int song_load(const char *path) {
             char *p = line + 3; int t = (int)strtol(p, &p, 10);
             if (t < 0 || t >= MAX_TRACKS) continue;
             int got = 0;
-            for (int k = 0; k < NPARAMS; k++) { char *q = p; s->tr[t].p[k] = (uint8_t)strtol(p, &p, 10); if (p != q) got = k + 1; }
+            for (int k = 0; k < NPARAMS; k++) { char *q = p; long v = strtol(p, &p, 10); if (p != q) { s->tr[t].p[k] = (uint8_t)clampi((int)v, 0, 127); got = k + 1; } }
             if (got <= P_EQMID) s->tr[t].p[P_EQMID] = 64;   /* before 1.25: no mid band = flat */
         } else if (!strncmp(line, "mods ", 5)) {
             char *p = line + 5; int t = (int)strtol(p, &p, 10);

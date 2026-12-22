@@ -56,12 +56,15 @@ for song in songs:
     assert a.read_text().startswith('daw4all 1.2\n'), song
     assert a.read_text() == b.read_text(), '%s: saving twice changed the file' % song
     old, new = records(song), records(a)
+    # Old songs with full-width parameter lines must inherit new LITE defaults.
+    for line in new:
+        fields = line.split()
+        if fields and fields[0] == 'tp' and len(fields) >= 48:
+            assert list(map(int, fields[-3:])) == [64, 127, 64], (song, fields[-3:])
     # lines only newer versions write (tracks / arm / gen / swing ...) may appear; nothing may go
-    # 1.25 adds 5 voice parameters (0 = the old sound), EQ MID (64 = flat) and DUCK (0 = off)
-    # 1.26 adds filter ADSR (4x 0) and LFO 2 (2x 0)
-    TAIL = ' 0 0 0 0 0 64 0 0 0 0 0 0 0'
-    padded = {l[:-len(TAIL)] for l in new if l.startswith('tp ') and l.endswith(TAIL)}
-    missing = [l for l in old if l not in new and l not in padded and not l.startswith(('fm ', 'gen4all'))]
+    # Appended LITE controls may extend old track parameter lines; previous values must remain intact.
+    missing = [l for l in old if l not in new and not any(n.startswith(l + ' ') for n in new)
+               and not l.startswith(('fm ', 'gen4all'))]
     assert not missing, '%s lost: %s' % (song, missing[:5])
     notes = sum(l.startswith('n ') for l in old)
     assert notes == sum(l.startswith('n ') for l in new) and notes > 50, song

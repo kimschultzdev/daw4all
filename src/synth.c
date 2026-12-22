@@ -374,6 +374,7 @@ void preset_apply(Track *t, int e, int i) {
     t->p[P_FATK] = 0; t->p[P_FDCY] = 0; t->p[P_FSUS] = 0; t->p[P_FREL] = 0;
     t->p[P_LFO2_RATE] = 0; t->p[P_LFO2_AMT] = 0;
     t->p[P_LFO2_DEST] = 0; t->p[P_LFO2_SHAPE] = 0; t->p[P_LFO_SHAPE] = 0;
+    t->p[P_FKEY] = 64; t->p[P_ADEPTH] = 127; t->p[P_FCURVE] = 64;
 }
 int plugins_in_cat(int cat, int out[NENGINES]) {
     if (cat < 0 || cat >= NENGINES) return 0;
@@ -802,7 +803,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
     const float (*tab)[WT_FRAMES][WT_N + 1] = g_wtm[wt_level(fmax)];
     float lfo_inc = lfo_rate * g_inv_rate;
     float pitch = v->freq * g_inv_rate;
-    float keytrack = exp2f((v->note - 60) / 24.f);             /* 50 % key tracking */
+    float keytrack = exp2f((v->note - 60) * (p[P_FKEY] / 127.f) / 12.f);
     SvfC c;
     for (int s = 0; s < n; s++) {
         if (v->gate > 0) { v->gate--; if (v->gate == 0) { v->st = ST_REL; if (fenv_adsr) v->fenv_st = ST_REL; } }
@@ -814,6 +815,9 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
         if (fenv_adsr) fe = fenv_step(v);
         else if (fdec_c > 0) { v->fenv *= fdec_c; fe = v->fenv; }
         else fe = e;
+        float curve = 1.f + (p[P_FCURVE] - 0.5f) * 2.f;
+        fe = powf(fmaxf(fe, 0.f), curve);
+        float amp_env = 1.f - p[P_ADEPTH] * (1.f - e);
         /* LFO 2: modulates filter cutoff */
         v->lfo2 = wrap1(v->lfo2 + lfo2_inc);
         v->lfo = wrap1(v->lfo + lfo_inc);
@@ -853,14 +857,14 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
             float dd = (d1 * lvl1 + d2 * lvl2) * inv_uni * width;
             float yl = svf_lp(&c, &v->ic1, &v->ic2, ftanh((o + dd) * drive) / dn);
             float yr = svf_lp(&c, &v->ic3, &v->ic4, ftanh((o - dd) * drive) / dn);
-            float g = e * v->vel * VOICE_GAIN;
+            float g = amp_env * v->vel * VOICE_GAIN;
             out[s] += (yl + yr) * 0.5f * g;
             side[s] += (yl - yr) * 0.5f * g;
             continue;
         }
         o = ftanh(o * drive) / dn;
         float y = svf_lp(&c, &v->ic1, &v->ic2, o);
-        out[s] += y * e * v->vel * VOICE_GAIN;
+        out[s] += y * amp_env * v->vel * VOICE_GAIN;
     }
 }
 

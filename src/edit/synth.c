@@ -157,7 +157,7 @@ static void synth_action(int a) {
     }
     if (a == ACT_MENU) { audition(t, track_note(t), 100); return; }
     if (a == ACT_OK && !held && e <= ENG_PLUCK && row >= 2 && g_ui.syn_panel < 4) {
-        g_ui.syn_knob_bank ^= 1;
+        g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % 3;
         g_ui.dirty = 1;
         return;
     }

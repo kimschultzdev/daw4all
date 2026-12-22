@@ -408,32 +408,37 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         } else {
             draw_filter_env_graph(tx, ty, col_w, graph_h, tr, env_stage, GREEN);
         }
-        static const int params[4][5] = {
-            {P_M1,P_M2,P_M3,P_M4,P_DETUNE}, {P_M5,P_M6,P_FDEC,P_VELF,P_DRIVE},
-            {P_ATK,P_DEC,P_SUS,P_REL,P_VOL}, {P_FATK,P_FDCY,P_FSUS,P_FREL,P_M7}
+        static const int params[4][6] = {
+            {P_M1,P_M2,P_M3,P_M4,P_DETUNE,P_LEVEL2}, {P_M5,P_M6,P_FDEC,P_VELF,P_DRIVE,P_FKEY},
+            {P_ATK,P_DEC,P_SUS,P_REL,P_VOL,P_ADEPTH}, {P_FATK,P_FDCY,P_FSUS,P_FREL,P_M7,P_FCURVE}
         };
-        static const char *labels[4][5] = {
-            {"W1","POS1","W2","POS2","DETUNE"}, {"CUTOFF","RES","F.DEC","VELF","DRIVE"},
-            {"ATTACK","DECAY","SUSTAIN","RELEASE","LEVEL"}, {"F.ATT","F.DEC","F.SUS","F.REL","AMOUNT"}
+        static const char *labels[4][6] = {
+            {"W1","POS1","W2","POS2","DETUNE","LVL2"}, {"CUTOFF","RES","F.DEC","VELF","DRIVE","KEY"},
+            {"ATTACK","DECAY","SUSTAIN","RELEASE","LEVEL","DEPTH"}, {"F.ATT","F.DEC","F.SUS","F.REL","AMOUNT","CURVE"}
         };
         int kr = (col_w - 2 * p) / 14;
         if (kr > u / 2) kr = u / 2;
         if (kr < 3) kr = 3;
         int cy = ty + top_h - 3 * th - p - kr - u / 5;
-        for (int k = 0; k < 5; k++) {
-            int cx = tx + p + (col_w - 2 * p) * (2 * k + 1) / 10;
+        int bank = panel_focus == i ? g_ui.syn_knob_bank : 0;
+        if (panel_focus == i) {
+            int x0 = tx + p + (col_w - 2 * p) * (2 * bank + 1) / 12 - kr - p / 2;
+            int x1 = tx + p + (col_w - 2 * p) * (2 * (bank + 3) + 1) / 12 + kr + p / 2;
+            rbox(x0, cy - kr - p / 2, x1 - x0, 2 * kr + 2 * th + 2 * p, u / 5, alpha(ACCENT, 38));
+            frame(x0, cy - kr - p / 2, x1 - x0, 2 * kr + 2 * th + 2 * p, 2, ACCENT);
+        }
+        for (int k = 0; k < 6; k++) {
+            int cx = tx + p + (col_w - 2 * p) * (2 * k + 1) / 12;
             int param = params[i][k], value = tr->p[param];
             char vb[16];
             if (i == 1 && k == 0 && cut >= 1000.f)
                 snprintf(vb, sizeof vb, "%.1fk", cut / 1000.f);
             else if (i == 1 && k == 0)
                 snprintf(vb, sizeof vb, "%.0fHz", cut);
-            else if ((i == 2 || i == 3) && k != 2 && k != 4)
+            else if ((i == 2 || i == 3) && (k == 0 || k == 1 || k == 3))
                 snprintf(vb, sizeof vb, "%.0fms", env_time(value) * 1000.f);
             else snprintf(vb, sizeof vb, "%d%%", value * 100 / 127);
-            int bank = panel_focus == i ? g_ui.syn_knob_bank : 0;
-            int mapped = panel_focus == i && k >= bank && k < bank + 4;
-            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, mapped);
+            knob(cx, cy, kr, value / 127.f, i == 3 ? GREEN : cc, labels[i][k], vb, 0);
             ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - kr, cy - kr, kr * 2, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + param });
         }
     }
