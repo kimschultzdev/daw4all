@@ -2,10 +2,11 @@
 
 Kim Schultz · @kimschultz.jpg · kimschultz.com.br -- bug reports on Instagram @kimschultz.jpg
 
-## Gamepad defaults (fixed for every 1.x version)
+## Gamepad defaults and tab-specific SELECT layer
 
-This map does not change within 1.x: `make test` compares it with `test/mapping-1.x.conf`.
-New features use free combinations (mostly hold A + a button) instead of moving old ones.
+This map is user-configurable in SETTINGS > PAD. ARRANGE and ROLL use the SELECT column below;
+SYNTH, GEN, MATRIX, MIX and PERFORM use tab-specific SELECT controls described in those sections.
+New context-specific controls do not change the plain, START or FN layers.
 
 Tap **START** to play or stop. Hold a modifier first to see its shortcuts.
 In editors, tap A to act or hold A and press a direction to adjust the value.
@@ -94,8 +95,8 @@ knobs + its SELECT / TYPE / PRESET) · **TRICKS** (eight switches, A toggles).
 - Turn a knob: **hold A + d-pad** or **L2 / R2**. The **two sticks turn all four knobs at once**:
   L↔ knob 1, L↕ knob 2, R↔ knob 3, R↕ knob 4.
 - **X / B** on KNOBS or TRICKS: the engine's next / previous page. **B** on ENGINE turns GEN off.
-- **Y = PRINT**: what the channel played in the loop (loop on) or in the last 4 bars becomes a
-  normal MIDI clip at the same place (after the channel's last clip if that place is taken).
+- **Y = PRINT** on the plain layer: what the channel played in the loop (loop on) or in the last 4 bars becomes a normal MIDI clip at the same place (after the channel's last clip if that place is taken).
+- **Hold SELECT in GEN**: A toggles GEN / the selected trick; B turns GEN off on ENGINE/PART or goes to the previous page on KNOBS/TRICKS; X goes to the next page; Y prints a clip; L2/R2 turn the selected knob; d-pad navigates GEN rows and controls.
 - The song's KEY (SETTINGS > SONG) is the engines' key. Their patterns save with the song.
 - DRUMMER plays GM drum notes. Pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
 
@@ -138,6 +139,7 @@ synth channels (default 3, up to 8) play wave4all and its 51 sounds; the 8 knobs
 preset's PLAY knobs. The other channels stay LITE. On the R36, keep WAVE CHANNELS at 3 or less.
 
 Rows: instrument · preset · eight macro knobs · envelope · left-stick assignment.
+**Hold SELECT:** A listens, B resets the selected value, X opens the preset browser, L1/R1 and L2/R2 step presets, the d-pad moves between panels/values, L3 resets zoom and R3 opens live pads.
 - **A** on the instrument or preset row opens the preset menu (CATEGORY | PRESET).
   Move with the d-pad; the sound loads and plays as you move. **A** keeps it, **B** cancels.
 - **left/right** on the instrument row changes the bank: SYNTH, BASS, KEYS, PAD, LEAD,
@@ -168,7 +170,7 @@ Sources: track LFO, STICK L X/Y, STICK R X/Y, MOD WHEEL, and BTN A/B/X/Y/L1/R1/L
 while held. Destinations: every channel parameter. Amount is bipolar (-127..127).
 d-pad moves over slots and columns; **A adds a free slot**; **B clears**.
 Direct editing: **X** opens the SOURCE picker, **Y** opens the DESTINATION picker, **L2/R2**
-change AMOUNT. On a used slot, put the cursor on SOURCE or DESTINATION and press **A** to
+change AMOUNT. **Hold SELECT:** A adds/chooses, B clears or backs out, X opens SOURCE, Y opens DESTINATION, L2/R2 change AMOUNT and the d-pad navigates slots/fields. On a used slot, put the cursor on SOURCE or DESTINATION and press **A** to
 open the same picker. The picker is grouped in categories (LFO / STICKS / CONTROLLERS /
 BUTTONS, or WAVETABLE / FILTER / ENVELOPE / OSCILLATOR / LFO / VOICE / MIXER):
 **left/right or L1/R1** switch category, up/down selects, **A chooses**, **B backs out**.
@@ -194,6 +196,7 @@ Each strip has **R (arm) · M (mute) · S (solo) · A (add automation)**. R arms
 (red); A adds a stick -> parameter slot to the MATRIX and switches auto-write on; the first
 press is STICK L X -> CUTOFF, later ones add more pairs. X does the same as A.
 **L2 / R2** switch the channel bank (channels 1-8, 9-16, ...).
+**Hold SELECT:** A arm, B mute, X solo, Y listen, L1/R1 select the previous/next track, L2/R2 turn the selected value, and the d-pad moves between strips and knobs.
 
 ## PERFORM
 Clip launcher, launches on the next bar. A launch · B stop · X scene (whole column) · Y back to

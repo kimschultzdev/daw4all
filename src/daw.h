@@ -138,6 +138,7 @@ typedef struct {
 } PadState;
 extern PadState g_pad;
 int  pad_layer(void);
+int  pad_action_for(int layer, int button);
 int  pad_fx(void);
 void pad_cancel(void);
 int  fn_open(void);

@@ -116,5 +116,10 @@ assert filter_params[4] > 64 and filter_params[5] == 64, (filter_params[4], filt
 # On the first block, a new kit must already play its kick. Short gates are one-shots.
 pcm = run('0:new,0:plug=8/0,0:tab=6,0:tap=L2,0:tap=B,0.1:down=FN,0.1:tap=R1,0.1:up=FN')
 loud(pcm[100:5000])
+# Holding SELECT on GEN keeps GEN semantics: Y prints what the generator has played.
+gen_select = '0:new,0:tab=3,0:gen=0/1/0,0:play,4:down=SELECT,4:tap=Y,4:up=SELECT,4.5:save=@/gen-select-print,4.8:quit'
+run(gen_select, seconds=5, name='gen-select-print')
+assert any(l.startswith('n ') for l in song('gen-select-print')), 'SELECT+Y on GEN should print generated notes'
+
 temp.cleanup()
-print("Controller OK: layers, presets, recording, imports, mixer, mapping migration, synth knob banks, PRINT and playback")
+print("Controller OK: layers, presets, recording, imports, mixer, mapping migration, synth knob banks, GEN SELECT, PRINT and playback")

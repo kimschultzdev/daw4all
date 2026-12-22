@@ -124,6 +124,53 @@ int pad_layer(void) {
     return LAYER_PLAIN;
 }
 
+/* SELECT is a context layer: keep the clip-edit map on ARRANGE and ROLL, but use
+ * actions that make sense on each other tab. The cheat sheet reads this same resolver. */
+int pad_action_for(int layer, int b) {
+    if (layer < 0 || layer >= NLAYERS || b < 0 || b >= B_COUNT) return ACT_NONE;
+    int base = g_pad_map[layer][b];
+    if (layer != LAYER_EDIT || g_ui.overlay) return base;
+    static const int select_factory[B_COUNT] = {
+        [B_A]=ACT_DUPLICATE, [B_B]=ACT_DELETE, [B_X]=ACT_REDO, [B_Y]=ACT_UNDO,
+        [B_L1]=ACT_COPY, [B_R1]=ACT_PASTE, [B_L2]=ACT_QUANTIZE, [B_R2]=ACT_SELECT_MODE,
+        [B_L3]=ACT_RESET_ZOOM, [B_R3]=ACT_LOOP,
+        [B_UP]=ACT_NUDGE_UP, [B_DOWN]=ACT_NUDGE_DOWN, [B_LEFT]=ACT_NUDGE_LEFT, [B_RIGHT]=ACT_NUDGE_RIGHT
+    };
+    if (base != select_factory[b]) return base;   /* explicit SETTINGS > PAD override wins */
+    static const int context[NTABS][B_COUNT] = {
+        [TAB_SYNTH] = {
+            [B_A]=ACT_MENU, [B_B]=ACT_BACK, [B_X]=ACT_ALT, [B_Y]=ACT_UNDO,
+            [B_L1]=ACT_PRESET_PREV, [B_R1]=ACT_PRESET_NEXT,
+            [B_L2]=ACT_ZOOM_OUT, [B_R2]=ACT_ZOOM_IN, [B_L3]=ACT_RESET_ZOOM, [B_R3]=ACT_PADS,
+            [B_UP]=ACT_UP, [B_DOWN]=ACT_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
+        },
+        [TAB_GEN] = {
+            [B_A]=ACT_OK, [B_B]=ACT_BACK, [B_X]=ACT_ALT, [B_Y]=ACT_MENU,
+            [B_L2]=ACT_ZOOM_OUT, [B_R2]=ACT_ZOOM_IN,
+            [B_UP]=ACT_UP, [B_DOWN]=ACT_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
+        },
+        [TAB_MATRIX] = {
+            [B_A]=ACT_OK, [B_B]=ACT_BACK, [B_X]=ACT_ALT, [B_Y]=ACT_MENU,
+            [B_L2]=ACT_ZOOM_OUT, [B_R2]=ACT_ZOOM_IN,
+            [B_UP]=ACT_UP, [B_DOWN]=ACT_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
+        },
+        [TAB_MIX] = {
+            [B_A]=ACT_ARM, [B_B]=ACT_MUTE, [B_X]=ACT_SOLO, [B_Y]=ACT_AUDITION,
+            [B_L1]=ACT_TRACK_PREV, [B_R1]=ACT_TRACK_NEXT,
+            [B_L2]=ACT_ZOOM_OUT, [B_R2]=ACT_ZOOM_IN,
+            [B_UP]=ACT_UP, [B_DOWN]=ACT_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
+        },
+        [TAB_PERFORM] = {
+            [B_A]=ACT_OK, [B_B]=ACT_BACK, [B_X]=ACT_ALT, [B_Y]=ACT_MENU,
+            [B_L2]=ACT_ZOOM_OUT, [B_R2]=ACT_ZOOM_IN,
+            [B_L1]=ACT_TRACK_PREV, [B_R1]=ACT_TRACK_NEXT,
+            [B_UP]=ACT_NUDGE_UP, [B_DOWN]=ACT_NUDGE_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
+        }
+    };
+    if (g_ui.tab >= TAB_SYNTH && g_ui.tab < NTABS) return context[g_ui.tab][b];
+    return base;
+}
+
 static int fn_bits;
 void fn_source(int source, int on, double t) {
     fn_bits = on ? fn_bits | source : fn_bits & ~source;
@@ -168,7 +215,7 @@ void pad_press(int b, double t) {
     int l = pad_layer();
     if (l == LAYER_PLAIN && perform_pad(b, 1)) return;
     g_pad.layer_at_press[b] = l;
-    int a = g_pad_map[l][b];
+    int a = pad_action_for(l, b);
     /* Always leave a route to the editor even if someone unmaps navigation. */
     if (l == LAYER_PROJECT && b == B_X && g_pad_map[l][b] != ACT_SETTINGS) {
         int found = 0;
