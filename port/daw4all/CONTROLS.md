@@ -21,8 +21,8 @@ Live pads sound on press. Hold **SELECT + START** for one second to quit.
 | L1 / R1 | Tab − / + | Copy / paste | Channel − / + | Channel − / + |
 | L2 / R2 | Tab-specific pair | Quantise / loop edit | Home / loop | Preset − / + |
 | L3 / R3 | Channel − / + | Reset zoom / loop | Tap tempo / silence voices | SYNTH / live pads |
-| Left / right | Navigate | Nudge earlier / later | Previous / next bar | System volume |
-| Up / down | Navigate | Nudge / transpose | Tempo + / − | System brightness |
+| Left / right | Navigate | Resize clip / move selected clip | Previous / next bar | System volume |
+| Up / down | Navigate | Move selected clip / track | Tempo + / − | System brightness |
 
 The FN directions stay unassigned in the DAW for ArkOS4Clone. Silence voices
 leaves the transport running. Custom maps keep their bindings and gain the FN defaults.
@@ -34,7 +34,8 @@ and middle send A, B and Y. Scroll to move vertically, Alt + scroll or a
 horizontal wheel to move sideways.
 
 ## ARRANGE
-Timeline: A new clip / open · B delete · X import audio (browser) · Y duplicate · hold A size/move.
+Timeline: A new clip / open; on an existing clip, A selects it (accent outline) or toggles it off · B delete · X import audio (browser) · Y duplicate · hold A size/move.
+With a clip selected, the plain D-pad moves it: left/right by a bar, up/down to an adjacent channel. While holding SELECT, left/right resizes the clip by a bar. The bottom cheat sheet lists the full SELECT mapping; L1 copies and R1 pastes.
 **Linked clips:** hold A + Y makes a linked copy after the clip (edit one, all change); hold A + B unlinks it.
 **AUTOMATION:** hold A + X opens the channel's lane over the whole song. Left/right move a beat,
 A sets a point, hold A + up/down its value, hold A + left/right moves it a 1/16, B deletes it,

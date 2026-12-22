@@ -289,6 +289,7 @@ typedef struct {
     /* ARRANGE */
     int    bar, zoom, scroll_bar;
     int    arr_chan;        /* 1: the selection square is on the channel headers */
+    int    arr_sel_clip;    /* actively selected ARRANGE clip index, or -1 */
     int    arr_loop;        /* 1: loop edit mode in ARRANGE */
     int    arr_env;         /* 1: AUTOMATION: editing a channel's (or the master's) lane in ARRANGE */
     int    env_track;       /* the lane being edited: channel, or -1 = master */

@@ -394,7 +394,7 @@ void edit_init(const char *data_dir) {
     snprintf(g_music_dir, sizeof g_music_dir, "%s", md && *md ? md : g_samples_dir);
     snprintf(g_renders_dir, sizeof g_renders_dir, "%s/../renders", data_dir);
     snprintf(g_midi_dir, sizeof g_midi_dir, "%s/../midi", data_dir); mkdirs(g_midi_dir);
-    g_ui.clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.pad_oct = 4;
+    g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.pad_oct = 4;
     g_ui.track_zoom = -1;
     g_ui.sa_pad = sa_pad(36);
     undo_init();

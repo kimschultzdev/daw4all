@@ -94,10 +94,10 @@ static int hint_chip(int x, int y, int h, const char *btn, const char *what, Col
 /* Show actual assignments, including stick clicks which rarely fit in the footer. */
 static void draw_shortcuts(void) {
     int l = pad_layer(), u = g_lay.u, p = g_lay.pad;
-    /* Arrange already draws its dedicated SELECT LAYER stick panel. */
+    /* ARRANGE's dedicated SELECT LAYER panel is the only overlay; its mapping belongs in the footer. */
     if (l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE) return;
     if (!l || g_ui.overlay || g_ui.mat_pick) return;
-    int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;   /* ARRANGE: the stick panel sits below */
+    int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;
     const Track *tr = &g_song.tr[g_ui.track];
     const char **bn = g_ui.kb_hints ? KEYNAME : BNAME;
     const int order[] = { B_A,B_B, B_X,B_Y, B_L1,B_R1, B_L2,B_R2, B_L3,B_R3, B_LEFT,B_RIGHT, B_UP,B_DOWN };
@@ -278,6 +278,11 @@ static void draw_hints(void) {
             if (!g_ui.overlay && !g_ui.mat_pick && !g_pad_map[layer][B_UP] && !g_pad_map[layer][B_DOWN] &&
                 !g_pad_map[layer][B_LEFT] && !g_pad_map[layer][B_RIGHT])
                 text_r(F_SEMI,S_SM,W-u/2,vcen(S_SM,cy,ch),DIM,"D-PAD   /   SYSTEM VOLUME + BRIGHTNESS");
+            return;
+        }
+        if (layer == LAYER_EDIT && g_ui.tab == TAB_ARRANGE) {
+            text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - x - u / 2, TEXT,
+                     "A duplicate  ·  B delete  ·  X redo  ·  Y undo  ·  L1 / R1 copy / paste  ·  L2 quantise  ·  R2 loop edit  ·  LEFT / RIGHT resize  ·  UP / DOWN move clip / track");
             return;
         }
         Col lc = layer == LAYER_EDIT ? g_theme.edit_fg : g_theme.proj_fg;

@@ -246,12 +246,12 @@ static void settings_action(int a) {
         if (r == SR_SAVE) ui_toast(song_save(p) == 0 ? "Saved to slot %d" : "Could not save slot %d", g_ui.slot + 1);
         else {
             cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 });
-            if (song_load(p) == 0) { undo_push(0); track_clamp_ui(); ui_toast("Loaded slot %d", g_ui.slot + 1); g_ui.clip = -1; g_ui.overlay = OV_NONE; }
+            if (song_load(p) == 0) { undo_push(0); track_clamp_ui(); ui_toast("Loaded slot %d", g_ui.slot + 1); g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.overlay = OV_NONE; }
             else ui_toast("Slot %d is empty", g_ui.slot + 1);
         }
         break;
-    case SR_NEW: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.overlay = OV_NONE; ui_toast("New song"); } break;
-    case SR_DEMO: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_demo(); demo_load_audio(); track_clamp_ui(); g_ui.clip = -1; g_ui.overlay = OV_NONE; ui_toast("Demo loaded"); } break;
+    case SR_NEW: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.overlay = OV_NONE; ui_toast("New song"); } break;
+    case SR_DEMO: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_demo(); demo_load_audio(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.overlay = OV_NONE; ui_toast("Demo loaded"); } break;
     case SR_EXPORT: case SR_STEMS:
         if (a == ACT_OK) {
             int32_t end = song_end();

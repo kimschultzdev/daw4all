@@ -296,7 +296,8 @@ static void draw_arrange(void) {
         SDL_Rect clipr = { lx, ty0, lw, b.h - rul }; geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &clipr);
         clip_body(c, ci, x + 2, y + top + 1, w - 4, h - top - 3, tc);
         geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
-        if (ci == g_ui.clip) frame(vx, y - 1, vw, h + 2, 1, TEXT);
+        if (ci == g_ui.arr_sel_clip) frame(vx, y - 1, vw, h + 2, 2, ACCENT);
+        else if (ci == g_ui.clip) frame(vx, y - 1, vw, h + 2, 1, TEXT);
     }
     for (int t = first; t < n && t < first + vis; t++) {   /* channel automation lanes, over the clips */
         int ed = g_ui.arr_env && g_ui.env_track == t;
