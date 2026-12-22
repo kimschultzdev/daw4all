@@ -3,9 +3,11 @@
 ## 1.1.4 · R36-first Wave4all interface; CHOPPAH removed
 
 - Added independent LFO destinations and sine/triangle/square/saw waveforms for both LFOs, with four-axis panel editing and compact control readouts.
-- Removed the PLAY bank from the instrument surface; the four main modules now each expose five labeled real-parameter knobs beneath their graph. SELECT + right-stick vertical addresses each module’s fifth control.
+- Removed the PLAY bank from the instrument surface; the four main modules expose six labeled real-parameter knobs beneath their graphs. A cycles the stick mapping through 1–4, 2–5 and 3–6 on the focused panel.
 - Restored shape-and-depth LFO previews and kept four editable controls (rate, amount, destination, shape) in each LFO panel.
-- Refined the WAVE Synth-tab panels with oscillator frame-position displays, filter response scales and cutoff marker, filled ADSR stages and values, filter-envelope state, and gridded LFOs.
+- Refined the WAVE Synth-tab panels with oscillator frame-position displays, filter response scales and cutoff marker, filled ADSR stages with values beside their knobs, filter-envelope state, and gridded LFOs.
+- Added a third four-axis bank to the four main LITE panels (1–4, 2–5, 3–6), with six real controls per panel and a shared accent frame around the mapped quartet; LFO panels remain unchanged.
+- Added backward-compatible LITE controls for filter key tracking, amp-envelope depth and filter-envelope curve shaping. New parameter values persist without changing existing saved parameter indices.
 - Kept the interface within the daw4all Synth tab and the handheld control flow; only real engine parameters are presented.
 - Applied the same R36-first graph-and-control layout to both WAVE and LITE synth channels, with engine-specific status instead of requiring a Wave channel to see the new design.
 - Removed the CHOPPAH device, SDK adapter, SDK submodule and related build/test integration.

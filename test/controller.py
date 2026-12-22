@@ -84,8 +84,37 @@ loud(run('0:load=@/print,0:tap=START')[100:44100])
 run('0:load=@/print,0:stop,0:export=@/bounce.wav')
 with wave.open(str(root / 'bounce.wav')) as w:
     loud(array('h', w.readframes(44100)))
+def bank_values(toggles, name):
+    script = ('0:new,0:tab=2,0:syn=2.0,0:param=0/0/64,0:param=0/1/64,'
+              + '0:tap=A,' * toggles
+              + '0.05:stick=0.900,0.65:stick=0.0,0.7:save=@/' + name + ',0.9:quit')
+    run(script, seconds=1, name='bank-' + name)
+    line = next(x for x in song(name) if x.startswith('tp 0 '))
+    return list(map(int, line.split()[2:]))
+
+# Three banks expose all six controls; A wraps, and focus changes reset to bank 1.
+first = bank_values(False, 'knobs-1-4')
+second = bank_values(1, 'knobs-2-5')
+third = bank_values(2, 'knobs-3-6')
+back = bank_values(3, 'knobs-wrap-to-1-4')
+assert first[0] > 64 and first[1] == 64, (first[0], first[1])
+assert second[0] == 64 and second[1] > 64, (second[0], second[1])
+assert third[0] == 64 and third[1] == 64 and third[2] > 64, (third[0], third[1], third[2])
+assert back[0] > 64 and back[1] == 64, (back[0], back[1])
+# Appended LITE parameters survive a save/load round trip without perturbing old indices.
+run('0:new,0:param=0/43/17,0:param=0/44/33,0:param=0/45/96,0.1:save=@/new-params,'
+    '0.2:load=@/new-params,0.3:save=@/new-params-roundtrip,0.4:quit', seconds=1, name='new-params')
+params_a = list(map(int, next(x for x in song('new-params') if x.startswith('tp 0 ')).split()[2:]))
+params_b = list(map(int, next(x for x in song('new-params-roundtrip') if x.startswith('tp 0 ')).split()[2:]))
+assert params_a == params_b and params_a[-3:] == [17, 33, 96], (params_a[-3:], params_b[-3:])
+run('0:new,0:tab=2,0:syn=2.0,0:param=0/4/64,0:param=0/5/64,0:tap=A,0:tap=RIGHT,'
+    '0.05:stick=0.900,0.65:stick=0.0,0.7:save=@/knobs-focus-reset,0.9:quit',
+    seconds=1, name='bank-focus-reset')
+filter_line = next(x for x in song('knobs-focus-reset') if x.startswith('tp 0 '))
+filter_params = list(map(int, filter_line.split()[2:]))
+assert filter_params[4] > 64 and filter_params[5] == 64, (filter_params[4], filter_params[5])
 # On the first block, a new kit must already play its kick. Short gates are one-shots.
 pcm = run('0:new,0:plug=8/0,0:tab=6,0:tap=L2,0:tap=B,0.1:down=FN,0.1:tap=R1,0.1:up=FN')
 loud(pcm[100:5000])
 temp.cleanup()
-print('Controller OK: layers, presets, recording, imports, mixer, mapping migration, PRINT and playback')
+print("Controller OK: layers, presets, recording, imports, mixer, mapping migration, synth knob banks, PRINT and playback")

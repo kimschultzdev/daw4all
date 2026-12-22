@@ -358,7 +358,8 @@ static uint64_t sm_mask(int engine, int wave) {
         uint64_t all = 0;
         static const uint8_t ALWAYS[] = { P_LEVEL1, P_LEVEL2, P_DETUNE, P_DRIVE, P_LFO_RATE, P_LFO_AMT, P_NOISE,
                                           P_VOL, P_PAN, P_SENDA, P_SENDB, P_EQLO, P_EQHI, P_COMP, P_EQMID, P_DUCK,
-                                          P_FATK, P_FDCY, P_FSUS, P_FREL, P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, P_LFO_SHAPE };
+                                          P_FATK, P_FDCY, P_FSUS, P_FREL, P_FKEY, P_ADEPTH, P_FCURVE,
+                                          P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, P_LFO_SHAPE };
         for (unsigned i = 0; i < sizeof ALWAYS; i++) all |= 1ull << ALWAYS[i];
         for (int e = 0; e < NENGINES; e++) {
             uint64_t m = all;
