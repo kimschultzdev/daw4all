@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.6
+
+- ARRANGE: press A on a clip to select or deselect it; selected clips have an accent outline and move with the plain D-pad.
+- ARRANGE: preserve SELECT + left/right clip resizing and show the SELECT-layer mappings in the bottom cheat sheet only; the SELECT LAYER panel is unchanged.
+- Reset transient clip selection when starting or loading a song.
+
 ## 1.1.5
 
 - GEN: holding SELECT + D-pad up/down transposes generated notes by octaves (±4 range); the current octave is shown in the GEN header and saved with the song.
