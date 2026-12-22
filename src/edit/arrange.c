@@ -24,6 +24,7 @@ void track_clamp_ui(void) {
     if (g_ui.track < 0) g_ui.track = 0;
     if (g_ui.track >= g_song.track_count) g_ui.track = g_song.track_count - 1;
     if (g_ui.clip >= 0 && (!g_song.clip[g_ui.clip].used || g_song.clip[g_ui.clip].track >= g_song.track_count)) g_ui.clip = -1;
+    if (g_ui.arr_sel_clip >= 0 && (g_ui.arr_sel_clip >= MAX_CLIPS || !g_song.clip[g_ui.arr_sel_clip].used || g_song.clip[g_ui.arr_sel_clip].track >= g_song.track_count)) g_ui.arr_sel_clip = -1;
     if (g_ui.mix_ch >= g_song.track_count && g_ui.mix_ch >= 0) g_ui.mix_ch = g_song.track_count - 1;
     int max_first = g_song.track_count > 1 ? g_song.track_count - 1 : 0;
     if (g_ui.track_scroll > max_first) g_ui.track_scroll = max_first;
@@ -320,6 +321,24 @@ static void arrange_action(int a) {
         default: return;
         }
     }
+    if (!held && g_ui.arr_sel_clip >= 0) {
+        int si = g_ui.arr_sel_clip;
+        Clip *sc = si < MAX_CLIPS && g_song.clip[si].used ? &g_song.clip[si] : NULL;
+        if (!sc) { g_ui.arr_sel_clip = -1; }
+        else if (a == ACT_LEFT || a == ACT_RIGHT || a == ACT_UP || a == ACT_DOWN) {
+            int32_t ns = sc->start;
+            int nt = sc->track;
+            if (a == ACT_LEFT || a == ACT_RIGHT) ns += a == ACT_RIGHT ? BAR_TICKS : -BAR_TICKS;
+            else nt = clampi((int)sc->track + (a == ACT_DOWN ? 1 : -1), 0, n - 1);
+            if (clip_fits(nt, ns, sc->len, si)) {
+                undo_push(120 + a);
+                song_lock(); sc->start = ns; sc->track = (uint8_t)nt; song_unlock();
+                g_ui.track = nt; g_ui.bar = ns / BAR_TICKS;
+            }
+            arr_follow();
+            return;
+        }
+    }
     switch (a) {
     case ACT_UP: case ACT_DOWN:
         if (held && c) {                                  /* move the clip to another track */
@@ -347,7 +366,11 @@ static void arrange_action(int a) {
             song_unlock();
             if (n < 0) { ui_toast("No more clips (%d)", MAX_CLIPS); break; }
             g_ui.clip = n;
-        } else { g_ui.clip = ci; ui_toast("Clip selected -- R1 opens it in ROLL/CUT"); }
+        } else {
+            g_ui.clip = ci;
+            g_ui.arr_sel_clip = g_ui.arr_sel_clip == ci ? -1 : ci;
+            ui_toast(g_ui.arr_sel_clip == ci ? "Clip selected -- D-pad moves it" : "Clip unselected");
+        }
         break;
     case ACT_BACK: case ACT_DELETE:
         if (c && held && a == ACT_BACK) {                 /* hold A + B: unlink (the clip keeps its notes) */
@@ -355,7 +378,7 @@ static void arrange_action(int a) {
             else ui_toast("Not a linked clip (hold A + Y makes a linked copy)");
             break;
         }
-        if (c) { undo_push(0); song_lock(); c->used = 0; song_unlock(); audio_clip_render(ci); if (g_ui.clip == ci) g_ui.clip = -1; }
+        if (c) { undo_push(0); song_lock(); c->used = 0; song_unlock(); audio_clip_render(ci); if (g_ui.clip == ci) g_ui.clip = -1; if (g_ui.arr_sel_clip == ci) g_ui.arr_sel_clip = -1; }
         break;
     case ACT_MENU: case ACT_DUPLICATE:                    /* copy right after itself; hold A + Y: a linked copy */
         if (c) {
@@ -392,13 +415,27 @@ static void arrange_action(int a) {
             audio_clip_render(n); g_ui.clip = n;
         }
         break;
-    case ACT_NUDGE_LEFT: case ACT_NUDGE_RIGHT:
-        if (c) {
-            int32_t ns = c->start + (a == ACT_NUDGE_RIGHT ? BAR_TICKS : -BAR_TICKS);
-            if (clip_fits(t, ns, c->len, ci)) { undo_push(120 + a); song_lock(); c->start = ns; song_unlock(); g_ui.bar = ns / BAR_TICKS; }
+    case ACT_NUDGE_LEFT: case ACT_NUDGE_RIGHT: {
+        Clip *target = g_ui.arr_sel_clip >= 0 ? &g_song.clip[g_ui.arr_sel_clip] : c;
+        int ti = g_ui.arr_sel_clip >= 0 ? g_ui.arr_sel_clip : ci;
+        if (target && target->used) {
+            int32_t nl = target->len + (a == ACT_NUDGE_RIGHT ? BAR_TICKS : -BAR_TICKS);
+            if (nl >= BAR_TICKS && clip_fits(target->track, target->start, nl, ti)) {
+                undo_push(110); song_lock(); target->len = nl; song_unlock();
+            }
         }
         break;
-    case ACT_NUDGE_UP: case ACT_NUDGE_DOWN: arrange_action(a == ACT_NUDGE_UP ? ACT_UP : ACT_DOWN); break;
+    }
+    case ACT_NUDGE_UP: case ACT_NUDGE_DOWN:
+        if (g_ui.arr_sel_clip >= 0 && g_ui.arr_sel_clip < MAX_CLIPS && g_song.clip[g_ui.arr_sel_clip].used) {
+            int si = g_ui.arr_sel_clip; Clip *sc = &g_song.clip[si];
+            int nt = clampi((int)sc->track + (a == ACT_NUDGE_DOWN ? 1 : -1), 0, n - 1);
+            if (nt != sc->track && clip_fits(nt, sc->start, sc->len, si)) {
+                undo_push(120 + a); song_lock(); sc->track = (uint8_t)nt; song_unlock();
+                g_ui.track = nt; g_ui.bar = sc->start / BAR_TICKS; arr_follow();
+            }
+        } else arrange_action(a == ACT_NUDGE_UP ? ACT_UP : ACT_DOWN);
+        break;
     case ACT_SELECT_MODE:                                  /* enter LOOP EDIT, seeded from the clip / current band */
         undo_push(0); song_lock();
         if (c) { g_song.loop_start = c->start; g_song.loop_len = c->len; }

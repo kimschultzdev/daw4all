@@ -226,7 +226,7 @@ static void run_cmd(char *c) {
     else if (IS("deltrack")) { song_delete_track(g_ui.track); track_clamp_ui(); }
     else if (IS("movetrack")) { g_ui.track = song_move_track(g_ui.track, atoi(v)); track_clamp_ui(); }
     else if (IS("tracks")) d4a_log("tracks: %d", g_song.track_count);
-    else if (IS("new"))   { song_new(); track_clamp_ui(); g_ui.clip = -1; }
+    else if (IS("new"))   { song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; }
     else if (IS("sample")) { int si = sample_load(v); if (si >= 0) { song_lock(); int ci = clip_alloc(g_ui.track, g_ui.bar * BAR_TICKS, 2 * BAR_TICKS, CLIP_AUDIO); if (ci >= 0) g_song.clip[ci].sample = (int16_t)si; song_unlock(); if (ci >= 0) { audio_clip_render(ci); g_ui.clip = ci; } } }
     else if (IS("sampler")) { if (sample_load(v) >= 0) { song_lock(); track_set_engine(g_ui.track, ENG_SAMPLER, 0); song_unlock(); g_ui.dirty = 1; } }
     /* aedit=semis/keylock/stretch/reverse: set the selected audio clip's edits directly */
@@ -239,7 +239,7 @@ static void run_cmd(char *c) {
     else if (IS("master")) { sscanf(v, "%d/%d", &x, &y); song_lock(); g_song.master_vol = (uint8_t)clampi(x, 0, 127); g_song.comp = (uint8_t)clampi(y, 0, 127); song_unlock(); }
     else if (IS("solo"))  { song_lock(); g_song.tr[clampi(atoi(v), 0, g_song.track_count - 1)].solo = 1; song_unlock(); }
     else if (IS("save"))  { song_save(v); }
-    else if (IS("load"))  { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); if (song_load(v) == 0) { track_clamp_ui(); g_ui.clip = -1; ui_toast("Loaded"); } else ui_toast("Load failed"); }
+    else if (IS("load"))  { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); if (song_load(v) == 0) { track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; ui_toast("Loaded"); } else ui_toast("Load failed"); }
     else if (IS("link"))  { link_enable(atoi(v)); if (atoi(v)) link_set_tempo(g_song.bpm); }
     else if (IS("export")) export_wav(v, 0, 16 * BAR_TICKS);
     else if (IS("stems")) { mkdir_p(v); char m[1200]; snprintf(m, sizeof m, "%s/MIX.wav", v); int ns = 0;
