@@ -14,23 +14,20 @@ static void draw_gen(void) {
     rbox(x0, y, w, u * 3, u / 4, PANEL);
     fill(x0, y, u / 4, u * 3, tc);
     text(F_BOLD, S_MD, x0 + u / 2, y + u / 3, TEXT, "GEN  \xC2\xB7  seq4all engines");
-    snprintf(s, sizeof s, "%s  \xC2\xB7  %s", tr->name, m < 0 ? "not generating" : gen_running(m) ? (atomic_load(&g_play.playing) ? "PLAYING" : "ready: START plays it") : "starting...");
+    snprintf(s, sizeof s, "%s  ·  %s  ·  OCT %+d", tr->name, m < 0 ? "not generating" : gen_running(m) ? (atomic_load(&g_play.playing) ? "PLAYING" : "ready: START plays it") : "starting...", tr->gen_octave);
     text_r(F_BOLD, S_SM, x0 + w - u / 2, y + u / 3, m >= 0 ? ACCENT : FAINT, s);
     text_fit(F_SEMI, S_SM, x0 + u / 2, y + u * 1.6f, w - u, DIM,
              "The engine plays this channel's sound, in time with the song (loop + Link). Y = PRINT what it played into a clip.");
     y += u * 3 + p;
+    /* ENGINE row */
     int rh = u * 2 + u / 2;
-    /* ENGINE + PART rows */
-    for (int r = 0; r < 2; r++) {
-        int sel = g_ui.gen_row == r;
-        rbox(x0, y, w, rh, u / 5, sel ? PANEL2 : PANEL);
-        if (sel) frame(x0, y, w, rh, 2, ACCENT);
-        text(F_BOLD, S_SM, x0 + u / 2, vcen(S_SM, y, rh), FAINT, r == 0 ? "ENGINE" : "PART");
-        if (r == 0) snprintf(s, sizeof s, "<  %s  >", m < 0 ? "OFF" : gen_mode_name(m));
-        else snprintf(s, sizeof s, "<  %s  >", tr->gen_part ? gen_part_name(tr->gen_part - 1) : "ALL PARTS");
-        text_c(F_BOLD, S_MD, x0 + w / 2.f, vcen(S_MD, y, rh), sel ? TEXT : (m < 0 && r == 1 ? FAINT : DIM), s);
-        y += rh + p / 2;
-    }
+    int sel = g_ui.gen_row == 0;
+    rbox(x0, y, w, rh, u / 5, sel ? PANEL2 : PANEL);
+    if (sel) frame(x0, y, w, rh, 2, ACCENT);
+    text(F_BOLD, S_SM, x0 + u / 2, vcen(S_SM, y, rh), FAINT, "ENGINE");
+    snprintf(s, sizeof s, "<  %s  >", m < 0 ? "OFF" : gen_mode_name(m));
+    text_c(F_BOLD, S_MD, x0 + w / 2.f, vcen(S_MD, y, rh), sel ? TEXT : DIM, s);
+    y += rh + p / 2;
     if (m < 0) {
         int hy = y + u;
         static const char *L[] = {
@@ -43,33 +40,29 @@ static void draw_gen(void) {
         for (int i = 0; i < 5; i++) text_c(F_SEMI, S_SM, b.x + b.w / 2.f, hy + i * (text_h(S_SM) + 6), i ? DIM : TEXT, L[i]);
         return;
     }
-    /* KNOBS: the engine's four + SELECT / TYPE / PRESET */
+    /* KNOBS: the engine's four live parameters */
     char lab[4][16], val[4][16]; int pct[4];
     gen_knobs(m, lab, val, pct);
-    int sel = g_ui.gen_row == 2;
+    sel = g_ui.gen_row == 1;
     int kh = u * 4;
     rbox(x0, y, w, kh + u, u / 5, sel ? PANEL2 : PANEL);
     if (sel) frame(x0, y, w, kh + u, 2, ACCENT);
     text(F_BOLD, S_SM, x0 + u / 2, y + 4, FAINT, "KNOBS");
-    int cw = (w - u) / 7;
-    static const char *EXTRA[3] = { "SELECT", "TYPE", "PRESET" };
-    for (int k = 0; k < 7; k++) {
+    int cw = (w - u) / 4;
+    for (int k = 0; k < 4; k++) {
         int cx = x0 + u / 2 + k * cw, cy = y + u;
         int foc = sel && g_ui.gen_col == k;
         rbox(cx + 2, cy, cw - 4, kh - 4, u / 6, foc ? alpha(ACCENT, 40) : alpha(LINE, 60));
         if (foc) frame(cx + 2, cy, cw - 4, kh - 4, 1, ACCENT);
-        const char *l = k < 4 ? lab[k] : EXTRA[k - 4];
-        text_fit(F_BOLD, S_SM, cx + u / 3, cy + 4, cw - u * 2 / 3, foc ? TEXT : DIM, l);
-        if (k < 4) {
-            text_fit(F_BOLD, S_MD, cx + u / 3, cy + 6 + text_h(S_SM), cw - u * 2 / 3, foc ? ACCENT : TEXT, val[k][0] ? val[k] : "--");
-            fill(cx + u / 3, cy + kh - u, cw - u * 2 / 3, 3, LINE);
-            fill(cx + u / 3, cy + kh - u, (cw - u * 2 / 3) * pct[k] / 100, 3, foc ? ACCENT : tc);
-            axis_tag(cx + cw - u / 2 - text_h(S_SM) / 2, cy + 4, k, foc ? ACCENT : DIM);
-        } else text_fit(F_SEMI, S_SM, cx + u / 3, cy + 6 + text_h(S_SM), cw - u * 2 / 3, FAINT, "turn");
+        text_fit(F_BOLD, S_SM, cx + u / 3, cy + 4, cw - u * 2 / 3, foc ? TEXT : DIM, lab[k]);
+        text_fit(F_BOLD, S_MD, cx + u / 3, cy + 6 + text_h(S_SM), cw - u * 2 / 3, foc ? ACCENT : TEXT, val[k][0] ? val[k] : "--");
+        fill(cx + u / 3, cy + kh - u, cw - u * 2 / 3, 3, LINE);
+        fill(cx + u / 3, cy + kh - u, (cw - u * 2 / 3) * pct[k] / 100, 3, foc ? ACCENT : tc);
+        axis_tag(cx + cw - u / 2 - text_h(S_SM) / 2, cy + 4, k, foc ? ACCENT : DIM);
     }
     y += kh + u + p / 2;
     /* TRICKS: eight switches */
-    sel = g_ui.gen_row == 3;
+    sel = g_ui.gen_row == 2;
     int th = u * 2 + u / 2;
     rbox(x0, y, w, th * 2 + u, u / 5, sel ? PANEL2 : PANEL);
     if (sel) frame(x0, y, w, th * 2 + u, 2, ACCENT);

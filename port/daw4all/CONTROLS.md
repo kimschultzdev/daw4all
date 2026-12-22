@@ -90,13 +90,12 @@ Opens the clip selected in ARRANGE.
 The channel follows one of seq4all's engines; its own instrument (LITE, WAVE, SAMPLE4ALL, SAMPLER or
 MIDI OUT) plays the notes, in time with the song, the loop and Ableton Link.
 Rows: **ENGINE** (left/right: OFF, STEPS, BUBBLES, MOODS, TUNES, SONG, DICE, DRUMMER; A on/off) ·
-**PART** (ALL, or only LEAD / BASS / CHORDS / ... of the engine) · **KNOBS** (the engine's four
-knobs + its SELECT / TYPE / PRESET) · **TRICKS** (eight switches, A toggles).
+**KNOBS** (the engine's four live parameters) · **TRICKS** (eight switches, A toggles).
 - Turn a knob: **hold A + d-pad** or **L2 / R2**. The **two sticks turn all four knobs at once**:
   L↔ knob 1, L↕ knob 2, R↔ knob 3, R↕ knob 4.
 - **X / B** on KNOBS or TRICKS: the engine's next / previous page. **B** on ENGINE turns GEN off.
 - **Y = PRINT** on the plain layer: what the channel played in the loop (loop on) or in the last 4 bars becomes a normal MIDI clip at the same place (after the channel's last clip if that place is taken).
-- **Hold SELECT in GEN**: A toggles GEN / the selected trick; B turns GEN off on ENGINE/PART or goes to the previous page on KNOBS/TRICKS; X goes to the next page; Y prints a clip; L2/R2 turn the selected knob; d-pad navigates GEN rows and controls.
+- **Hold SELECT in GEN**: A toggles GEN / the selected trick; B turns GEN off on ENGINE or goes to the previous page on KNOBS/TRICKS; X goes to the next page; Y prints a clip; L2/R2 turn the selected knob; up/down transpose by an octave; left/right navigate GEN rows and controls.
 - The song's KEY (SETTINGS > SONG) is the engines' key. Their patterns save with the song.
 - DRUMMER plays GM drum notes. Pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
 

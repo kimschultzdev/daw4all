@@ -750,7 +750,7 @@ int song_save(const char *path) {
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < MAX_MODS; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
         fprintf(f, "\narm %d %d %d", t, tr->armed, tr->auto_write);
-        fprintf(f, "\ngen %d %d %d %d", t, tr->gen, tr->gen_part, tr->wpre);
+        fprintf(f, "\ngen %d %d %d %d %d", t, tr->gen, tr->gen_part, tr->wpre, tr->gen_octave);
         fputc('\n', f);
         if (tr->swing) fprintf(f, "chswing %d %d\n", t, tr->swing);
         if (tr->env.n) env_write(f, "env", t, &tr->env);
@@ -860,9 +860,11 @@ int song_load(const char *path) {
             char *p = line + 4; int t = (int)strtol(p, &p, 10);
             if (t >= 0 && t < MAX_TRACKS) {
                 int g = (int)strtol(p, &p, 10), gp = (int)strtol(p, &p, 10), wp = (int)strtol(p, &p, 10);
+                char *q = p; int go = (int)strtol(p, &p, 10);
                 s->tr[t].gen = (uint8_t)clampi(g, 0, 7);
                 s->tr[t].gen_part = (uint8_t)clampi(gp, 0, 8);
                 s->tr[t].wpre = (uint8_t)clampi(wp, 0, 255);
+                s->tr[t].gen_octave = (int8_t)(q == p ? 0 : clampi(go, -4, 4));
             }
         } else if (!strncmp(line, "gen4all ", 8)) {
             gen_read(line + 8);

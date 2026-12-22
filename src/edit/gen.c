@@ -2,11 +2,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
 /* Part of edit.c (included there, in order: not compiled on its own). */
 /* ---- GEN ------------------------------------------------------------------------------
- * The channel follows one of seq4all's engines. Rows: ENGINE, PART, KNOBS (the engine's four
- * knobs + its SELECT / TYPE / PRESET encoders), TRICKS (eight switches). Y prints what the
- * channel played into a clip. Nothing is a submenu. */
-enum { GR_ENGINE, GR_PART, GR_KNOBS, GR_TRICKS, NGROWS };
-#define GEN_NKNOBS 7
+ * The channel follows one of seq4all's engines. Rows: ENGINE, KNOBS (four engine parameters),
+ * TRICKS (eight switches). Y prints what the channel played into a clip. Nothing is a submenu. */
+enum { GR_ENGINE, GR_KNOBS, GR_TRICKS, NGROWS };
+#define GEN_NKNOBS 4
 static int g_gen_last = 2;   /* the engine A brings back (MOODS) */
 static int gen_mode_of(int t) { return t >= 0 && t < g_song.track_count && g_song.tr[t].gen ? g_song.tr[t].gen - 1 : -1; }
 static void gen_set(int t, int gen, int part) {
@@ -40,6 +39,15 @@ static void gen_action(int a) {
         gen_turn(m, col, a == ACT_RIGHT || a == ACT_UP ? 1 : -1);    /* hold A + d-pad turns the knob */
         return;
     }
+    if (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN) {
+        undo_push(0);
+        song_lock();
+        tr->gen_octave = (int8_t)clampi(tr->gen_octave + (a == ACT_NUDGE_UP ? 1 : -1), -4, 4);
+        int octave = tr->gen_octave;
+        song_unlock();
+        ui_toast("GEN octave %s: %+d", a == ACT_NUDGE_UP ? "up" : "down", octave);
+        return;
+    }
     switch (a) {
     case ACT_UP: g_ui.gen_row = clampi(row - 1, 0, NGROWS - 1); g_ui.gen_col = 0; break;
     case ACT_DOWN: g_ui.gen_row = clampi(row + 1, 0, NGROWS - 1); g_ui.gen_col = 0; break;
@@ -50,12 +58,6 @@ static void gen_action(int a) {
             gen_set(t, g, tr->gen_part);
             if (g) { g_gen_last = g - 1; ui_toast("%s plays %s%s", tr->name, gen_mode_name(g - 1), playing() ? "" : "  --  START to hear it"); }
             else ui_toast("%s: GEN off", tr->name);
-        } else if (row == GR_PART) {
-            if (m < 0) { ui_toast("Pick an engine first (ENGINE row)"); break; }
-            int np = gen_parts();
-            int p = (tr->gen_part + d + np + 1) % (np + 1);
-            gen_set(t, tr->gen, p);
-            ui_toast("Part: %s", p ? gen_part_name(p - 1) : "ALL (every part of the engine)");
         } else g_ui.gen_col = clampi(col + d, 0, ncol - 1);
         break;
     }

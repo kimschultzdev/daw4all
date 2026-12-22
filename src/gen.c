@@ -39,6 +39,7 @@ static double  g_tick;                                    /* ... at this song ti
 static int64_t g_next = -1;                               /* next pulse to run */
 static int     g_was_playing;
 static uint8_t g_want_prev[16];
+static int8_t r_octave[16];
 static uint8_t a_held[MAX_TRACKS][128];                   /* notes each GEN channel holds right now */
 static double  g_abs;                                     /* song ticks played since start (grows through loops) */
 static _Atomic int64_t g_abs_x16;                         /* ... for the UI (PRINT), in 1/16 ticks */
@@ -58,12 +59,14 @@ static void on_note(int src, int part, int note, int vel) {
     for (int t = 0; t < r_count; t++) {
         if (r_mode[t] < 0 || !gc_mode_takes(r_mode[t], src)) continue;
         if (r_part[t] >= 0 && r_part[t] != part) continue;
-        if (vel) { synth_note_on(t, note, vel, g_delay, -1); a_held[t][note & 127] = 1;
+        int out_note = note + g_song.tr[t].gen_octave * 12;
+        out_note = out_note < 0 ? 0 : out_note > 127 ? 127 : out_note;
+        if (vel) { synth_note_on(t, out_note, vel, g_delay, -1); a_held[t][out_note] = 1;
                    if (g_notelog) fprintf(stderr, "notelog gen %d %.2f %d\n", t, g_tick, note); }
-        else { if (!a_held[t][note & 127]) continue; synth_note_off(t, note); a_held[t][note & 127] = 0; }
+        else { if (!a_held[t][out_note]) continue; synth_note_off(t, out_note); a_held[t][out_note] = 0; }
         unsigned h = atomic_load_explicit(&cap_head, memory_order_relaxed);
         if (h - atomic_load_explicit(&cap_tail, memory_order_acquire) < CAPN) {
-            cap_q[h % CAPN] = (CapNote){ (float)g_tick, g_abs + (g_tick - g_seg_t0), (uint8_t)t, (uint8_t)note, (uint8_t)vel };
+            cap_q[h % CAPN] = (CapNote){ (float)g_tick, g_abs + (g_tick - g_seg_t0), (uint8_t)t, (uint8_t)out_note, (uint8_t)vel };
             atomic_store_explicit(&cap_head, h + 1, memory_order_release);
         }
     }
@@ -78,8 +81,9 @@ void gen_audio(double t0, double t1, double spt, int playing, double bpm, int lo
         r_count = s->track_count;
         for (int t = 0; t < r_count; t++) {
             int8_t m = (int8_t)(s->tr[t].gen ? s->tr[t].gen - 1 : -1), pt = (int8_t)(s->tr[t].gen_part ? s->tr[t].gen_part - 1 : -1);
-            if (m != r_mode[t] || pt != r_part[t]) release_held(t);       /* re-routed: its old notes would hang */
-            r_mode[t] = m; r_part[t] = pt;
+            int octave = s->tr[t].gen_octave;
+            if (m != r_mode[t] || pt != r_part[t] || octave != r_octave[t]) release_held(t); /* re-routed or transposed: release old notes */
+            r_mode[t] = m; r_part[t] = pt; r_octave[t] = (int8_t)octave;
         }
     }
     if (!gen_trylock()) return;

@@ -158,6 +158,7 @@ typedef struct {
     uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
     uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
     uint8_t wpre;                        /* WAVE engine preset (index in its category's list) */
+    int8_t gen_octave;                   /* GEN output transpose in octaves, -4..4 */
     uint8_t sa_slot[SA_PRESETS][SA_PADS]; /* 0 factory, else sample pool index + 1 */
     uint8_t sa_pp[SA_PADS][SA_PP];       /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel) */
     uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */

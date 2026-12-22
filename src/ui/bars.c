@@ -132,13 +132,15 @@ static void draw_shortcuts(void) {
         const char *name = ACT_NAME[a];
         if (l == LAYER_EDIT) {
             if (g_ui.tab == TAB_GEN) {
-                if (b == B_A) name = g_ui.gen_row == 3 ? "toggle trick" : "toggle GEN";
-                else if (b == B_B) name = g_ui.gen_row >= 2 ? "page -" : "GEN off";
+                if (b == B_A) name = g_ui.gen_row == 2 ? "toggle trick" : "toggle GEN";
+                else if (b == B_B) name = g_ui.gen_row >= 1 ? "page -" : "GEN off";
                 else if (b == B_X) name = "page +";
                 else if (b == B_Y) name = "PRINT";
                 else if (b == B_L2) name = "turn knob -";
                 else if (b == B_R2) name = "turn knob +";
-                else if (b >= B_UP && b <= B_RIGHT) name = "navigate GEN";
+                else if (b == B_UP) name = "octave up";
+                else if (b == B_DOWN) name = "octave down";
+                else if (b == B_LEFT || b == B_RIGHT) name = "select knob / row";
             } else if (g_ui.tab == TAB_SYNTH) {
                 if (b == B_A) name = "audition";
                 else if (b == B_B) name = "reset value";
@@ -265,7 +267,8 @@ static void draw_hints(void) {
         else if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "hold FX", DIM);
         else if (g_ui.tab == TAB_MIX && !g_ui.overlay && x + u * 8 < W) x = hint_chip(x, cy, ch, "STICKS", "edit strip", DIM);
         if (!g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_FN], "channel", DIM);
-        if (x + text_w(F_BOLD, S_SM, "hold SELECT") + u * 3 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "SHIFT" : "SELECT", "edit", DIM);
+        if (x + text_w(F_BOLD, S_SM, "hold SELECT") + u * 3 < W)
+            x = hint_chip(x, cy, ch, g_ui.kb_hints ? "SHIFT" : "SELECT", g_ui.tab == TAB_GEN ? "octave + / -" : "edit", DIM);
         if (x + text_w(F_BOLD, S_SM, "ENTER") + text_w(F_SEMI, S_SM, "play / project") + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "ENTER" : "START", "play / project", DIM);
     } else {
         if (layer == LAYER_FN) {
