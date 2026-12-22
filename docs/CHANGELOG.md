@@ -2,6 +2,13 @@
 
 ## 1.1.4 · R36-first Wave4all interface; CHOPPAH removed
 
+- Holding SELECT uses tab-specific controls on SYNTH, GEN, MATRIX, MIX and PERFORM; ARRANGE and ROLL keep their clip-edit bindings. The hold-SELECT cheat sheet now labels each tab's actions and the GEN footer no longer shows clip-history status.
+- SYNTH SELECT: A listen, B reset selected value, X browser, L1/R1 and L2/R2 preset step, D-pad navigate; L3 resets zoom and R3 opens pads.
+- GEN SELECT: A toggle GEN/trick, B previous page or GEN off, X next page, Y PRINT, L2/R2 turn the selected knob, D-pad navigate.
+- MATRIX SELECT: A add/choose, B clear/back, X source, Y destination, L2/R2 amount, D-pad slot/field navigation.
+- MIX SELECT: A arm, B mute, X solo, Y listen, L1/R1 track, L2/R2 selected value, D-pad strip/knob navigation.
+- PERFORM SELECT: A launch, B stop, X scene, Y follow arrangement, L1/R1 track, L2 toggles pads, R2 and D-pad up/down adjust octave or drum bank.
+
 - Added independent LFO destinations and sine/triangle/square/saw waveforms for both LFOs, with four-axis panel editing and compact control readouts.
 - Removed the PLAY bank from the instrument surface; the four main modules expose six labeled real-parameter knobs beneath their graphs. A cycles the stick mapping through 1–4, 2–5 and 3–6 on the focused panel.
 - Restored shape-and-depth LFO previews and kept four editable controls (rate, amount, destination, shape) in each LFO panel.

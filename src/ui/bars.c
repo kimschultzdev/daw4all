@@ -104,7 +104,7 @@ static void draw_shortcuts(void) {
         g_pad_map[l][B_LEFT] || g_pad_map[l][B_RIGHT])) rows = 5;
     int rh = u * 3 / 2, w = g_lay.W - 6*p, x = 3*p;
     if (w > 32*u) { w = 32*u; x = (g_lay.W - w)/2; }
-    int hist = l == LAYER_EDIT ? 3 : 0;                       /* 1.25: the undo history under the buttons */
+    int hist = l == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || g_ui.tab == TAB_ROLL) ? 3 : 0;
     int h = rh*(rows+1+hist) + 4*p + (hist ? p : 0), y = g_lay.H - g_lay.hint_h - h - p;
     if (above_hud) y -= u * 8 + p;
     if (y < g_lay.top_h + p) y = g_lay.top_h + p;
@@ -112,13 +112,17 @@ static void draw_shortcuts(void) {
     rbox(x, y, w, h, u/3, PANEL);
     frame(x, y, w, h, 1, LINE2);
     fill(x, y, w, 3, c);
-    text(F_BOLD, S_MD, x+u/2, y+p, c, l == LAYER_FN ? "CHANNEL" : l == LAYER_EDIT ? "EDIT" : "TRANSPORT");
+    text(F_BOLD, S_MD, x+u/2, y+p, c,
+         l == LAYER_FN ? "CHANNEL" : l == LAYER_EDIT ? (g_ui.tab == TAB_ARRANGE ? "ARRANGE EDIT" :
+         g_ui.tab == TAB_ROLL ? "ROLL / CUT EDIT" : g_ui.tab == TAB_SYNTH ? "SYNTH EDIT" :
+         g_ui.tab == TAB_GEN ? "GEN EDIT" : g_ui.tab == TAB_MATRIX ? "MATRIX EDIT" :
+         g_ui.tab == TAB_MIX ? "MIX EDIT" : "PERFORM EDIT") : "TRANSPORT");
     char info[96];
     snprintf(info, sizeof info, "%02d   %s   /   %s",g_ui.track+1,tr->name,preset_name(tr->engine,tr->preset));
     text_r(F_SEMI, S_SM, x+w-u/2, vcen(S_SM,y+p,rh), TEXT, info);
     hline(x+u/2,y+rh+2*p,w-u,LINE);
     for (int i = 0; i < rows*2; i++) {
-        int b = order[i], a = g_pad_map[l][b], xx = x + w/2*(i%2) + u/2, yy = y+3*p+rh*(1+i/2);
+        int b = order[i], a = pad_action_for(l, b), xx = x + w/2*(i%2) + u/2, yy = y+3*p+rh*(1+i/2);
         int on = (a == ACT_ARM && tr->armed) || (a == ACT_SOLO && tr->solo) || (a == ACT_MUTE && tr->mute) ||
                  (a == ACT_LOOP && g_song.loop_on) || (a == ACT_RECORD && g_ui.rec) ||
                  (a == ACT_METRONOME && atomic_load(&g_play.metronome));
@@ -126,6 +130,58 @@ static void draw_shortcuts(void) {
         rbox(xx,yy,3*u,rh-p,u/5,lit ? c : LINE);
         text_c(F_BOLD,S_SM,xx+1.5f*u,vcen(S_SM,yy,rh-p),lit ? BG : TEXT, b>=B_UP ? BNAME[b] : bn[b]);
         const char *name = ACT_NAME[a];
+        if (l == LAYER_EDIT) {
+            if (g_ui.tab == TAB_GEN) {
+                if (b == B_A) name = g_ui.gen_row == 3 ? "toggle trick" : "toggle GEN";
+                else if (b == B_B) name = g_ui.gen_row >= 2 ? "page -" : "GEN off";
+                else if (b == B_X) name = "page +";
+                else if (b == B_Y) name = "PRINT";
+                else if (b == B_L2) name = "turn knob -";
+                else if (b == B_R2) name = "turn knob +";
+                else if (b >= B_UP && b <= B_RIGHT) name = "navigate GEN";
+            } else if (g_ui.tab == TAB_SYNTH) {
+                if (b == B_A) name = "audition";
+                else if (b == B_B) name = "reset value";
+                else if (b == B_X) name = "preset browser";
+                else if (b == B_L1) name = "preset -";
+                else if (b == B_R1) name = "preset +";
+                else if (b == B_L2) name = "preset -";
+                else if (b == B_R2) name = "preset +";
+                else if (b == B_R3) name = "pads";
+                else if (b >= B_UP && b <= B_RIGHT) name = "panel / value";
+            } else if (g_ui.tab == TAB_MATRIX) {
+                if (b == B_A) name = "add / choose";
+                else if (b == B_B) name = "clear / back";
+                else if (b == B_X) name = "source";
+                else if (b == B_Y) name = "destination";
+                else if (b == B_L2) name = "amount -";
+                else if (b == B_R2) name = "amount +";
+                else if (b >= B_UP && b <= B_RIGHT) name = "slot / field";
+            } else if (g_ui.tab == TAB_MIX) {
+                if (b == B_A) name = "arm strip";
+                else if (b == B_B) name = "mute strip";
+                else if (b == B_X) name = "solo strip";
+                else if (b == B_Y) name = "listen";
+                else if (b == B_L1) name = "track -";
+                else if (b == B_R1) name = "track +";
+                else if (b == B_L2) name = "turn value -";
+                else if (b == B_R2) name = "turn value +";
+                else if (b >= B_UP && b <= B_RIGHT) name = "select strip / knob";
+            } else if (g_ui.tab == TAB_PERFORM) {
+                if (b == B_A) name = "launch slot";
+                else if (b == B_B) name = "stop track";
+                else if (b == B_X) name = "launch scene";
+                else if (b == B_Y) name = "follow arrange";
+                else if (b == B_L2) name = track_kit(tr) ? "toggle pads" : "pads";
+                else if (b == B_R2) name = track_kit(tr) ? "drum bank" : "octave +";
+                else if (b == B_UP) name = track_kit(tr) ? "drum bank 2" : "octave +";
+                else if (b == B_DOWN) name = track_kit(tr) ? "drum bank 1" : "octave -";
+                else if (b == B_LEFT || b == B_RIGHT) name = "slot";
+                else if (b == B_L1) name = "track -";
+                else if (b == B_R1) name = "track +";
+            } else if (g_ui.tab == TAB_ROLL && (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN))
+                name = a == ACT_NUDGE_UP ? "pitch +" : "pitch -";
+        }
         if (g_ui.tab == TAB_PERFORM && (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN))
             name = track_kit(tr) ? (a == ACT_NUDGE_UP ? "Drum bank 2" : "Drum bank 1") :
                                    (a == ACT_NUDGE_UP ? "Octave up" : "Octave down");

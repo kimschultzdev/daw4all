@@ -429,6 +429,20 @@ void layer_status(int layer, char *b, int n) {
     #define ADD(...) do { if (o < n) o += snprintf(b + o, (size_t)(n - o), __VA_ARGS__); } while (0)
     const char *SEP = "   \xC2\xB7   ";
     b[0] = 0;
+    if (layer == LAYER_EDIT && g_ui.tab != TAB_ARRANGE) {
+        switch (g_ui.tab) {
+        case TAB_ROLL: ADD("ROLL/CUT  ·  D-PAD edit  ·  L2 quantise  ·  X/Y undo/redo"); break;
+        case TAB_SYNTH: ADD("SYNTH  ·  A listen  ·  B reset  ·  X browser  ·  L/R preset  ·  D-PAD panel/value"); break;
+        case TAB_GEN: ADD("GEN  ·  A toggle/trick  ·  B page-/off  ·  X page+  ·  Y PRINT  ·  L2/R2 turn knob"); break;
+        case TAB_MATRIX: ADD("MATRIX  ·  A add/choose  ·  B clear/back  ·  X source  ·  Y destination  ·  L2/R2 amount"); break;
+        case TAB_MIX: ADD("MIX  ·  A arm  ·  B mute  ·  X solo  ·  Y listen  ·  L2/R2 turn value"); break;
+        case TAB_PERFORM: ADD(track_kit(&g_song.tr[g_ui.track]) ?
+                              "PERFORM  ·  A launch  ·  B stop  ·  X scene  ·  UP/DOWN drum bank  ·  R2 bank" :
+                              "PERFORM  ·  A launch  ·  B stop  ·  X scene  ·  UP/DOWN octave  ·  R2 octave+"); break;
+        default: break;
+        }
+        if (*b) return;
+    }
     if (layer == LAYER_EDIT) {
         ADD("UNDO %d  /  REDO %d", undo_steps(0), undo_steps(1));
         int ci = g_ui.clip;
