@@ -94,6 +94,8 @@ static int hint_chip(int x, int y, int h, const char *btn, const char *what, Col
 /* Show actual assignments, including stick clicks which rarely fit in the footer. */
 static void draw_shortcuts(void) {
     int l = pad_layer(), u = g_lay.u, p = g_lay.pad;
+    /* Arrange already draws its dedicated SELECT LAYER stick panel. */
+    if (l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE) return;
     if (!l || g_ui.overlay || g_ui.mat_pick) return;
     int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;   /* ARRANGE: the stick panel sits below */
     const Track *tr = &g_song.tr[g_ui.track];

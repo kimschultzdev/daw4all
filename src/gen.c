@@ -179,6 +179,7 @@ void gen_frame(void) {
 }
 
 int gen_modes(void) { return gc_modes(); }
+int gen_mode_selectable(int mode) { return gc_mode_selectable(mode); }
 const char *gen_mode_name(int m) { return gc_mode_name(m); }
 int gen_parts(void) { return gc_parts(); }
 const char *gen_part_name(int p) { return gc_part_name(p); }

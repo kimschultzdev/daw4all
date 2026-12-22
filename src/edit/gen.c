@@ -15,6 +15,14 @@ static void gen_set(int t, int gen, int part) {
     g_song.tr[t].gen_part = (uint8_t)part;
     song_unlock();
 }
+static int gen_next_choice(int current, int dir) {
+    int nm = gen_modes(), candidate = current;
+    for (int i = 0; i <= nm; i++) {
+        candidate = (candidate + dir + nm + 1) % (nm + 1);
+        if (!candidate || gen_mode_selectable(candidate - 1)) return candidate;
+    }
+    return current;
+}
 static void gen_print_now(int t) {
     int bars = g_song.loop_on && g_song.loop_len > 0 ? g_song.loop_len / BAR_TICKS : 4;
     int ci = gen_print(t, 4);
@@ -29,8 +37,9 @@ static void gen_action(int a) {
     int t = g_ui.track;
     if (t < 0 || t >= g_song.track_count) return;
     Track *tr = &g_song.tr[t];
-    int m = gen_mode_of(t), nm = gen_modes();
-    int row = clampi(g_ui.gen_row, 0, NGROWS - 1);
+    int m = gen_mode_of(t);
+    int row = m < 0 ? GR_ENGINE : clampi(g_ui.gen_row, 0, NGROWS - 1);
+    if (m < 0) { g_ui.gen_row = GR_ENGINE; g_ui.gen_col = 0; }
     int ncol = row == GR_KNOBS ? GEN_NKNOBS : row == GR_TRICKS ? 8 : 1;
     int col = clampi(g_ui.gen_col, 0, ncol - 1);
     int held = ok_held();
@@ -54,10 +63,12 @@ static void gen_action(int a) {
     case ACT_LEFT: case ACT_RIGHT: {
         int d = a == ACT_RIGHT ? 1 : -1;
         if (row == GR_ENGINE) {
-            int g = (tr->gen + d + nm + 1) % (nm + 1);            /* OFF, STEPS .. DRUMMER */
+            int g = gen_next_choice(tr->gen, d);
             gen_set(t, g, tr->gen_part);
-            if (g) { g_gen_last = g - 1; ui_toast("%s plays %s%s", tr->name, gen_mode_name(g - 1), playing() ? "" : "  --  START to hear it"); }
-            else ui_toast("%s: GEN off", tr->name);
+            if (g) {
+                if (gen_mode_selectable(g - 1)) g_gen_last = g - 1;
+                ui_toast("%s plays %s%s", tr->name, gen_mode_name(g - 1), playing() ? "" : "  --  START to hear it");
+            } else ui_toast("%s: GEN off", tr->name);
         } else g_ui.gen_col = clampi(col + d, 0, ncol - 1);
         break;
     }

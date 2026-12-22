@@ -137,6 +137,7 @@ test: build/$(BIN).host
 	python3 test/midifile.py ./build/$(BIN).host
 	python3 test/midiclock.py ./build/$(BIN).host
 	python3 test/gen.py ./build/$(BIN).host
+	python3 test/gen-chooser.py ./build/$(BIN).host
 	python3 test/split.py ./build/$(BIN).host
 	python3 test/pads.py ./build/$(BIN).host
 	python3 test/metronome.py ./build/$(BIN).host

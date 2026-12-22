@@ -251,6 +251,7 @@ void gen_lock(void);
 void gen_unlock(void);
 void gen_audio(double t0, double t1, double spt, int playing, double bpm, int locked);
 int  gen_modes(void);
+int  gen_mode_selectable(int mode); /* false for the combined legacy SONG mode, hidden from the GEN chooser */
 const char *gen_mode_name(int m);
 int  gen_parts(void);
 const char *gen_part_name(int p);

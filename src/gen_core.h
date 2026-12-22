@@ -11,6 +11,7 @@ typedef void (*gc_note_fn)(int src, int part, int note, int vel);   /* vel 0 = n
 
 void gc_init(gc_note_fn fn);
 int  gc_modes(void);                     /* STEPS BUBBLES MOODS TUNES SONG DICE DRUMMER */
+int  gc_mode_selectable(int m);          /* SONG remains loadable for old tracks but is not in the chooser */
 const char *gc_mode_name(int m);
 int  gc_mode_takes(int m, int src);
 int  gc_parts(void);
