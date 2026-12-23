@@ -18,7 +18,9 @@ static void clip_body(const Clip *c, int ci, int x, int y, int w, int h, Col tc)
         Col nc = mixc(tc, TEXT, 0.3f);
         for (int i = 0; i < c->nnotes; i++) {
             const Note *n = &c->notes[i];
-            int nx = x + (int)((long)n->t * w / c->len), nw = (int)((long)n->len * w / c->len);
+            if (!clip_in_window(c, n->t)) continue;       /* what sounds; the clip rect cuts a long last note */
+            int local_t = n->t - c->region_start;
+            int nx = x + (int)((long)local_t * w / c->len), nw = (int)((long)n->len * w / c->len);
             int ny = y + h - nh - (span > 1 ? (n->pitch - lo) * (h - nh) / (span - 1) : (h - nh) / 2);
             fill(nx, ny, nw > 1 ? nw - 1 : 1, nh, nc);
         }
@@ -61,6 +63,8 @@ static void step_bar(int x, int y, int w, int h, int n, int on, Col c) {
 }
 static void draw_layer_hud(SDL_Rect b) {
     int u = g_lay.u, p = g_lay.pad;
+    int roll = g_ui.tab == TAB_ROLL && g_ui.clip >= 0 && g_ui.clip < MAX_CLIPS &&
+               g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_MIDI;
     int kind = 0;   /* 1 SELECT, 2 L2 FX, 3 LOOP EDIT */
     if (pad_layer() == LAYER_EDIT && !g_ui.overlay) kind = 1;
     else if (g_ui.arr_loop) kind = 3;
@@ -91,39 +95,55 @@ static void draw_layer_hud(SDL_Rect b) {
         int colw = (w - 3 * pad) / 2, lx = x + pad, rx = x + pad + colw + pad;
         vline(x + pad + colw + pad / 2, cy, h - (cy - y) - u * 2, LINE);
         text_fit(F_BOLD, S_SM, lx, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  ZOOM");
-        text_fit(F_BOLD, S_SM, rx, cy, colw, TEXT, "RIGHT STICK  \xC2\xB7  LOOP");
+        text_fit(F_BOLD, S_SM, rx, cy, colw, TEXT, roll ? "RIGHT STICK  \xC2\xB7  WINDOW" : "RIGHT STICK  \xC2\xB7  LOOP");
         int yy = cy + lh + u / 2;
-        text(F_SEMI, S_SM, lx, yy, DIM, "HORIZONTAL");
-        step_bar(lx + u * 5, yy + 1, colw - u * 5, lh - 2, 6, g_ui.zoom + 1, ACCENT);
-        char hs[16]; snprintf(hs, sizeof hs, "%d/6", g_ui.zoom + 1);
+        text(F_SEMI, S_SM, lx, yy, DIM, roll ? "TIME" : "HORIZONTAL");
+        int hz = roll ? g_ui.roll_zoom : g_ui.zoom;
+        step_bar(lx + u * 5, yy + 1, colw - u * 5, lh - 2, 6, hz + 1, ACCENT);
+        char hs[16]; snprintf(hs, sizeof hs, "%d/6", hz + 1);
         text_r(F_BOLD, S_SM, lx + colw, yy, TEXT, hs);
         yy += lh + u / 3;
-        text(F_SEMI, S_SM, lx, yy, DIM, "VERTICAL");
-        int vz = g_ui.track_zoom < 0 ? 0 : g_ui.track_zoom + 1;
+        text(F_SEMI, S_SM, lx, yy, DIM, roll ? "PITCH" : "VERTICAL");
+        int vz = roll ? g_ui.roll_pitch_zoom + 1 : g_ui.track_zoom < 0 ? 0 : g_ui.track_zoom + 1;
         step_bar(lx + u * 5, yy + 1, colw - u * 5, lh - 2, 5, vz, ACCENT);
-        const char *vs = g_ui.track_zoom < 0 ? "FIT" : g_ui.track_zoom == 0 ? "2u" : g_ui.track_zoom == 1 ? "3u" : g_ui.track_zoom == 2 ? "4u" : "5u";
+        char vs_roll[16];
+        const char *vs = roll ? (snprintf(vs_roll, sizeof vs_roll, "%d/5", vz), vs_roll) :
+                         g_ui.track_zoom < 0 ? "FIT" : g_ui.track_zoom == 0 ? "2u" : g_ui.track_zoom == 1 ? "3u" : g_ui.track_zoom == 2 ? "4u" : "5u";
         text_r(F_BOLD, S_SM, lx + colw, yy, TEXT, vs);
 
         int ry = cy + lh + u / 2;
-        char ls[48]; snprintf(ls, sizeof ls, "%d-%d", g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
+        int a, l, on;
+        char ls[48], bs[32];
+        if (roll) {
+            const Clip *c = &g_song.clip[g_ui.clip];
+            int region_start = c->region_start, region_len = c->len, source_len = clip_source_end(c);
+            a = source_len > 0 ? region_start * 16 / source_len : 0;
+            l = source_len > 0 ? (region_len * 16 + source_len - 1) / source_len : 16;
+            if (l < 1) l = 1; if (a + l > 16) l = 16 - a;
+            on = 1;
+            snprintf(ls, sizeof ls, "%d-%d", region_start / STEP_TICKS + 1, (region_start + region_len + STEP_TICKS - 1) / STEP_TICKS);
+            snprintf(bs, sizeof bs, "%d STEPS", (region_len + STEP_TICKS - 1) / STEP_TICKS);
+        } else {
+            a = g_song.loop_start / BAR_TICKS; l = g_song.loop_len / BAR_TICKS; on = g_song.loop_on;
+            if (a < 0) a = 0; if (a > 15) a = 15; if (l < 1) l = 1; if (a + l > 16) l = 16 - a;
+            snprintf(ls, sizeof ls, "%d-%d", g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
+            snprintf(bs, sizeof bs, "%d BARS", g_song.loop_len / BAR_TICKS);
+        }
         text(F_BOLD, S_MD, rx, ry, TEXT, ls);
-        char bs[32]; snprintf(bs, sizeof bs, "%d BARS", g_song.loop_len / BAR_TICKS);
         text_r(F_SEMI, S_SM, rx + colw, ry, DIM, bs);
         int tx = rx, tw = colw, ty = ry + lh + u / 3, th2 = u * 3 / 4;
         fill(tx, ty, tw, th2, BG);
-        int a = g_song.loop_start / BAR_TICKS, l = g_song.loop_len / BAR_TICKS;
-        if (a < 0) a = 0; if (a > 15) a = 15; if (l < 1) l = 1; if (a + l > 16) l = 16 - a;
         for (int i = 0; i < 16; i++) {
             int bx = tx + tw * i / 16, bw = tw / 16 - 1;
-            fill(bx, ty, bw < 1 ? 1 : bw, th2, i >= a && i < a + l ? (g_song.loop_on ? WARN : LINE2) : LINE);
+            fill(bx, ty, bw < 1 ? 1 : bw, th2, i >= a && i < a + l ? (roll ? ACCENT : on ? WARN : LINE2) : LINE);
         }
-        const char *on = g_song.loop_on ? "ON" : "OFF";
-        rbox(rx + colw - u * 3, ty + th2 + u / 3, u * 3, lh + 2, u / 4, g_song.loop_on ? WARN : LINE2);
-        text_c(F_BOLD, S_SM, rx + colw - u * 3 / 2.f, ty + th2 + u / 3, g_song.loop_on ? BG : DIM, on);
-        text(F_SEMI, S_SM, rx, ty + th2 + u / 3, DIM, "LOOP");
+        const char *state = roll ? "ACTIVE" : on ? "ON" : "OFF";
+        rbox(rx + colw - u * 3, ty + th2 + u / 3, u * 3, lh + 2, u / 4, roll ? ACCENT : on ? WARN : LINE2);
+        text_c(F_BOLD, S_SM, rx + colw - u * 3 / 2.f, ty + th2 + u / 3, roll || on ? BG : DIM, state);
+        text(F_SEMI, S_SM, rx, ty + th2 + u / 3, DIM, roll ? "PLAY WINDOW" : "LOOP");
         hline(x + pad, y + h - u * 3 / 2, w - 2 * pad, LINE);
         text(F_SEMI, S_SM, x + pad, y + h - u * 5 / 4, DIM, "L3 reset zoom");
-        text_r(F_SEMI, S_SM, x + w - pad, y + h - u * 5 / 4, DIM, "R3 loop on/off");
+        text_r(F_SEMI, S_SM, x + w - pad, y + h - u * 5 / 4, DIM, roll ? "R3 song loop" : "R3 loop on/off");
     } else if (kind == 2) {
         int colw = (w - 3 * pad) / 2;
         text_fit(F_BOLD, S_SM, x + pad, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  DELAY / REVERB");
@@ -293,9 +313,13 @@ static void draw_arrange(void) {
             text_fit(F_BOLD, S_SM, x + 4 > lx ? x + 4 : lx + 2, y - 1, vw - 8, BG, cn);
         }
         if (c->link) fill(vx + 1, y + h - 3, vw - 2, 3, mixc(BG, tc, 0.9f));   /* linked: a solid foot */
-        SDL_Rect clipr = { lx, ty0, lw, b.h - rul }; geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &clipr);
-        clip_body(c, ci, x + 2, y + top + 1, w - 4, h - top - 3, tc);
-        geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+        SDL_Rect body = { x + 2, y + top + 1, w - 4, h - top - 3 };
+        SDL_Rect viewport = { lx, ty0, lw, b.h - rul }, body_clip;
+        if (SDL_IntersectRect(&body, &viewport, &body_clip)) {
+            geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &body_clip);
+            clip_body(c, ci, body.x, body.y, body.w, body.h, tc);
+            geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+        }
         if (ci == g_ui.arr_sel_clip) frame(vx, y - 1, vw, h + 2, 2, ACCENT);
         else if (ci == g_ui.clip) frame(vx, y - 1, vw, h + 2, 1, TEXT);
     }

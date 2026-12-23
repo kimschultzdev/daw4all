@@ -163,13 +163,12 @@ static void roll_sticks(double t) {
     double dt = last > 0 ? t - last : 0;
     last = t;
     if (dt < 0) dt = 0; if (dt > 0.05) dt = 0.05;
-    if (g_ui.tab != TAB_ROLL || g_ui.overlay || g_ui.clip < 0 || !g_song.clip[g_ui.clip].used) {
+    if (g_ui.tab != TAB_ROLL || g_ui.overlay || pad_layer() == LAYER_EDIT || g_ui.clip < 0 || !g_song.clip[g_ui.clip].used) {
         sx = sy = sl = sv = 0; return;
     }
     Clip *c = &g_song.clip[g_ui.clip];
     if (c->kind != CLIP_MIDI) { sx = sy = sl = sv = 0; return; }
-    int steps = c->len / STEP_TICKS;
-    if (steps < 1) steps = 1;
+    int steps = roll_extent_steps(c);
     atomic_store(&g_play.stick_edit, 1);
     float lx = atomic_load(&g_play.stick[0]) / 1000.f;
     float ly = -atomic_load(&g_play.stick[1]) / 1000.f;
@@ -192,7 +191,7 @@ static void roll_sticks(double t) {
         int nl = (n ? n->len : g_ui.note_len) + ds * STEP_TICKS;
         if (nl < STEP_TICKS) nl = STEP_TICKS;
         if (n) {
-            if (n->t + nl <= c->len) { undo_push(230); song_lock(); n->len = (uint16_t)nl; song_unlock(); g_ui.note_len = nl; g_ui.dirty = 1; }
+            if (n->t + nl <= clip_source_end(c)) { undo_push(230); song_lock(); n->len = (uint16_t)nl; song_unlock(); g_ui.note_len = nl; g_ui.dirty = 1; }
         } else { g_ui.note_len = nl; g_ui.dirty = 1; }
     }
     sv += stick_acc(ry, 70.f, dt);

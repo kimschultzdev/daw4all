@@ -241,12 +241,21 @@ static int first_note(const Clip *c, int lt) {
 /* start the notes of clip c whose clip-local time is in [l0, l1); song time
  * of local 0 is base. Notes before the block start (catch-up) start at 0. */
 static void sched_clip(int t, const Clip *c, double l0, double l1, double base, double blk_t0, int seg_off, int sw) {
+    int source_start = c->region_start, source_end = clip_win_end(c);
+    if (l0 < 0) l0 = 0;
+    if (l1 > c->len) l1 = c->len;
+    if (l1 <= l0) return;
     int lo = (int)ceil(l0 - 1e-9);
     if (sw > 50) lo -= STEP_TICKS;                    /* a swung note sounds up to half a 1/16 late */
-    for (int i = first_note(c, lo < 0 ? 0 : lo); i < c->nnotes; i++) {
+    int source_lo = source_start + (lo < 0 ? 0 : lo);
+    for (int i = first_note(c, source_lo); i < c->nnotes; i++) {
         const Note *n = &c->notes[i];
-        if (n->t >= l1 || n->t >= c->len) break;
-        double st = base + n->t;                      /* song tick of the note */
+        if (n->t >= source_start + l1 || n->t >= source_end) break;
+        double local = n->t - source_start;
+        /* A swung note can sound up to one grid step after its source tick,
+         * so include that look-behind before testing its warped time below. */
+        if (local < l0 - (sw > 50 ? STEP_TICKS : 0) || local >= l1) continue;
+        double st = base + local;                      /* source window is rebased to clip start */
         if (sw > 50) {                                /* choose notes by the time they sound */
             st = swing_warp(st, sw);
             if (st < base + l0 - 1e-9 || st >= base + l1) continue;
@@ -254,7 +263,7 @@ static void sched_clip(int t, const Clip *c, double l0, double l1, double base, 
         int delay = (int)((st - blk_t0) * E.spt);
         if (delay < 0) delay = 0;
         int len = n->len;
-        if (n->t + len > c->len) len = c->len - n->t;
+        if (n->t + len > source_end) len = source_end - n->t;
         synth_note_on(t, n->pitch, n->vel, delay + seg_off, (int)(len * E.spt) - 1);
         if (g_notelog) fprintf(stderr, "notelog clip %d %.2f %d\n", t, st, n->pitch);
     }
@@ -417,13 +426,14 @@ static void update_params(int locked, int n) {
         if (ci >= 0) {
             /* a straight line from each automation point to the next one in the clip */
             const Clip *c = &s->clip[ci];
-            int step = (int)(local / STEP_TICKS);
-            float frac = (float)(local / STEP_TICKS - step);
+            double src = local + c->region_start;             /* lanes follow the PLAY WINDOW, like the notes */
+            int step = (int)(src / STEP_TICKS);
+            float frac = (float)(src / STEP_TICKS - step);
             for (int ln = 0; ln < NLANES; ln++) {
                 if (step >= MAX_STEPS || c->lane[ln][step] == LANE_EMPTY || c->lane_param[ln] >= NPARAMS) continue;
                 float v = c->lane[ln][step];
                 int nx = step + 1;
-                if (nx < MAX_STEPS && nx * STEP_TICKS < c->len && c->lane[ln][nx] != LANE_EMPTY)
+                if (nx < MAX_STEPS && nx * STEP_TICKS < clip_win_end(c) && c->lane[ln][nx] != LANE_EMPTY)
                     v += (c->lane[ln][nx] - v) * frac;
                 g_tp[t][c->lane_param[ln]] = v * (1.f / 127);
             }

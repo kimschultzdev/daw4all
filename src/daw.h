@@ -297,7 +297,7 @@ typedef struct {
     int    track_zoom;      /* -1 = fit, 0..3 = 2..5 layout units per channel */
     int    track_scroll;    /* first visible channel */
     /* ROLL/CUT */
-    int    step, pitch, roll_zoom, roll_scroll, pitch_top, lane, note_len, note_vel, cut_field;
+    int    step, pitch, roll_zoom, roll_pitch_zoom, roll_scroll, pitch_top, lane, note_len, note_vel, cut_field;
     /* SYNTH / MIX / PERFORM cursors */
     int    syn_row, syn_col, mix_ch, mix_row, perf_col, pads, pad_oct;
     int    quad_on;          /* 1.25: the sticks turn the four knobs of the group under the cursor */

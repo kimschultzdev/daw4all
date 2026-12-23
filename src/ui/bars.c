@@ -94,8 +94,8 @@ static int hint_chip(int x, int y, int h, const char *btn, const char *what, Col
 /* Show actual assignments, including stick clicks which rarely fit in the footer. */
 static void draw_shortcuts(void) {
     int l = pad_layer(), u = g_lay.u, p = g_lay.pad;
-    /* ARRANGE's dedicated SELECT LAYER panel is the only overlay; its mapping belongs in the footer. */
-    if (l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE) return;
+    /* ARRANGE and ROLL use dedicated SELECT LAYER panels; the footer carries contextual mappings. */
+    if (l == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || g_ui.tab == TAB_ROLL)) return;
     if (!l || g_ui.overlay || g_ui.mat_pick) return;
     int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;
     const Track *tr = &g_song.tr[g_ui.track];
@@ -183,8 +183,12 @@ static void draw_shortcuts(void) {
                 else if (b == B_LEFT || b == B_RIGHT) name = "slot";
                 else if (b == B_L1) name = "track -";
                 else if (b == B_R1) name = "track +";
-            } else if (g_ui.tab == TAB_ROLL && (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN))
-                name = a == ACT_NUDGE_UP ? "pitch +" : "pitch -";
+            } else if (g_ui.tab == TAB_ROLL && a >= ACT_NUDGE_UP && a <= ACT_NUDGE_RIGHT) {
+                if (a == ACT_NUDGE_UP) name = "all notes up";
+                else if (a == ACT_NUDGE_DOWN) name = "all notes down";
+                else if (a == ACT_NUDGE_LEFT) name = "slide all left";
+                else name = "slide all right";
+            }
         }
         if (g_ui.tab == TAB_PERFORM && (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN))
             name = track_kit(tr) ? (a == ACT_NUDGE_UP ? "Drum bank 2" : "Drum bank 1") :
