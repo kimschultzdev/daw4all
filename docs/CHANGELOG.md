@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 · PLAY WINDOW, editable GEN pictures
 
 - GEN: every engine has its own picture, drawn from its live state: a step grid (STEP SEQUENCER), the physics box (PARTICLES), the chord on the circle of fifths (HARMONY), the phrase (MELODY), one die per step (ALEATORIC) and the break as a ring per drum (BREAKBEAT).
 - GEN: knobs, picture and tricks stand side by side. Left/right moves between them, A enters the picture and B leaves it.
@@ -16,6 +16,7 @@
 - ROLL: SELECT + R2 is CROP, which deletes the notes and automation outside the PLAY WINDOW (one undo step; a linked clip is unlinked first).
 - Automation, recording, REPLACE, quantise, legato, split, duplicate range, clip doubling, paste and MIDI export all follow the PLAY WINDOW and leave retained notes alone.
 - Fixed: editing an automation lane with the cursor past bar 16 of the source could write outside the lane.
+- Songs from earlier versions load as before. An earlier version that opens a 1.2.0 song ignores the PLAY WINDOW and plays such a clip from the start of its source.
 
 ## 1.1.6
 

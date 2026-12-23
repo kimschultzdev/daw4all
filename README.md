@@ -12,9 +12,14 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.1.6
+## 1.2.0
 
-ARRANGE clip selection and movement: press A on a clip to select or deselect it, then move it with the D-pad. SELECT + left/right continues to resize clips; its control mapping appears in the bottom cheat sheet without changing the SELECT LAYER panel.
+- **PLAY WINDOW:** a MIDI clip keeps all its notes and plays the part inside a window. ROLL shows
+  the rest in gray, and the window's length is the clip's length in ARRANGE. CROP deletes what is outside.
+- **GEN pictures:** each generator is drawn from its live state, and you can edit it there: the steps of
+  the STEP SEQUENCER, and settings of PARTICLES, HARMONY, MELODY, ALEATORIC and BREAKBEAT
+  that had no control before. The engines now have technical names.
+- **Fixed:** PARTICLES stood still and silent on the R36 Ultra.
 
 ## 1.1.4
 
@@ -146,7 +151,7 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.1.6-PortMaster.zip
+make port      # dist/daw4all-1.2.0-PortMaster.zip
 ```
 
 Only the PortMaster target is maintained. Other platforms build from the same
