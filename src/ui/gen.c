@@ -30,6 +30,19 @@ static void text_mid(int size, SDL_Rect a, Col c, const char *s) {
     else if (size > S_SM) text_mid(S_SM, a, c, s);
     else text_fit(F_BOLD, size, a.x + 4, vcen(size, a.y, a.h), a.w - 8, c, s);
 }
+/* two words side by side, centred as one, each in its own colour; smaller type if they are too wide */
+static void text_pair(SDL_Rect r, Col ca, const char *a, Col cb, const char *b) {
+    int size = S_MD;
+    float gap = g_lay.u * 0.4f, wa = text_w(F_BOLD, size, a), wb = text_w(F_BOLD, size, b);
+    if (wa + gap + wb > r.w - 6) {
+        size = S_SM; gap = g_lay.u * 0.25f;
+        wa = text_w(F_BOLD, size, a); wb = text_w(F_BOLD, size, b);
+    }
+    float x = r.x + (r.w - wa - gap - wb) / 2, y = vcen(size, r.y, r.h);
+    if (x < r.x + 3) x = r.x + 3;
+    text(F_BOLD, size, x, y, ca, a);
+    text_fit(F_BOLD, size, x + wa + gap, y, r.x + r.w - 2 - (x + wa + gap), cb, b);
+}
 static void stage_title(SDL_Rect a, Col c, const char *l, const char *r) {
     int u = g_lay.u, y = a.y + u / 3;
     float lw = text_w(F_BOLD, S_MD, l), room = a.w - u;
@@ -129,8 +142,8 @@ static void stage_particles(const GenView *g, SDL_Rect a, Col c) {
 /* HARMONY: the sounding chord as a shape on the circle of fifths, and the progression under it */
 static void stage_harmony(const GenView *g, SDL_Rect a, Col c) {
     const S4AMoodsView *v = &g->e.moods;
-    int u = g_lay.u, np = v->nprog > 16 ? 16 : v->nprog, cols = np > 6 ? (np + 1) / 2 : np ? np : 1, rows = np > 6 ? 2 : 1;
-    int card = rows == 2 ? u * 2 : u * 5 / 2, cards_y = a.y + a.h - card * rows - u / 2;
+    int u = g_lay.u, np = v->nprog > 16 ? 16 : v->nprog, cols = np > 5 ? (np + 1) / 2 : np ? np : 1, rows = np > 5 ? 2 : 1;
+    int card = rows == 2 ? u * 9 / 5 : u * 9 / 4, cards_y = a.y + a.h - card * rows - u / 2;
     stage_title(a, c, g->title, g->info);
     SDL_Rect w = { a.x, a.y + u * 2, a.w, cards_y - a.y - u * 5 / 2 };
     int side = w.w > w.h * 3 / 2;                  /* wide: the names go beside the circle */
@@ -166,7 +179,7 @@ static void stage_harmony(const GenView *g, SDL_Rect a, Col c) {
         int now = i == v->ci;
         SDL_Rect k = { a.x + u / 2 + i % cols * cw + 2, cards_y + i / cols * card, cw - 4, card - 3 };
         rbox(k.x, k.y, k.w, k.h, 5, now ? c : LINE);
-        text_mid(S_MD, k, now ? BG : TEXT, g->name[i]);
+        text_pair(k, now ? BG : c, g->degree[i], TEXT, g->name[i]);
     }
 }
 
@@ -286,7 +299,8 @@ static void stage_breakbeat(const GenView *g, SDL_Rect a, Col c) {
     }
 }
 
-static void gen_knob(int m, int k, SDL_Rect a, const char *lab, const char *val, int pct, int foc) {
+/* `name`: a second, everyday name under the value, or "" */
+static void gen_knob(int m, int k, SDL_Rect a, const char *lab, const char *val, const char *name, int pct, int foc) {
     int u = g_lay.u;
     Col c = gen_col(m);
     rbox(a.x, a.y, a.w, a.h, 5, foc ? PANEL2 : PANEL);
@@ -294,11 +308,16 @@ static void gen_knob(int m, int k, SDL_Rect a, const char *lab, const char *val,
     text_fit(F_BOLD, S_SM, a.x + 6, a.y + 5, a.w - u * 3 / 2, foc ? TEXT : DIM, lab);
     axis_tag(a.x + a.w - u * 3 / 4, a.y + 5, k, DIM);
     int top = a.y + 5 + text_h(S_SM) + 4, bot = a.y + a.h - text_h(S_MD) - 8;
-    float r = (a.w - u < bot - top ? a.w - u : bot - top) * 0.5f, cx = a.x + a.w / 2.f, cy = top + (bot - top) / 2.f + r * 0.12f;
+    float r = (a.w - u < bot - top ? a.w - u : bot - top) * 0.5f, cx = a.x + a.w / 2.f, cy = top + (bot - top) / 2.f + (name[0] ? 0 : r * 0.12f);
     arc(cx, cy, r, 6, -2.3f, 2.3f, LINE2);
     arc(cx, cy, r, 6, -2.3f, -2.3f + 4.6f * pct / 100, c);
     geo_flush();
-    text_mid(S_MD, (SDL_Rect){ a.x, bot, a.w, a.y + a.h - bot }, TEXT, val);
+    if (!name[0]) { text_mid(S_MD, (SDL_Rect){ a.x, bot, a.w, a.y + a.h - bot }, TEXT, val); return; }
+    int low = a.y + a.h - text_h(S_SM) - 4, val_y = low - text_h(S_MD) + 1;      /* two lines, the upper one in the dial's open foot */
+    text_mid(S_MD, (SDL_Rect){ a.x, val_y, a.w, text_h(S_MD) }, TEXT, val);
+    float w = text_w(F_SEMI, S_SM, name);
+    if (w <= a.w - 8) text_c(F_SEMI, S_SM, cx, low, DIM, name);
+    else text_fit(F_SEMI, S_SM, a.x + 4, low, a.w - 8, DIM, name);
 }
 static void draw_gen_off(int x0, int y, int w) {
     static const char *L[] = {
@@ -339,7 +358,7 @@ static void draw_gen(void) {
     int pct[4], cw = u * 6, h = b.y + b.h - p - y, kh = (h - 3 * p) / 4, th = (h - 7 * p) / 8;
     gen_knobs(m, lab, val, pct);
     for (int k = 0; k < 4; k++)
-        gen_knob(m, k, (SDL_Rect){ x0, y + k * (kh + p), cw, kh }, lab[k], val[k], pct[k], g_ui.gen_row == 1 && g_ui.gen_col == k);
+        gen_knob(m, k, (SDL_Rect){ x0, y + k * (kh + p), cw, kh }, lab[k], k == 0 && v.nickname[0] ? v.info : val[k], k == 0 ? v.nickname : "", pct[k], g_ui.gen_row == 1 && g_ui.gen_col == k);
     for (int k = 0; k < 8; k++) {
         SDL_Rect a = { x0 + w - cw, y + k * (th + p), cw, th };
         int on = gen_trick_on(m, k), foc = g_ui.gen_row == 2 && g_ui.gen_col == k;

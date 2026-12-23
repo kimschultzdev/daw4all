@@ -339,6 +339,16 @@ void gc_set_turn(int m, int i, int dir) {
     else gc_turn(m, SETTING[m][i].by, dir);
 }
 
+/* chords.c keeps these two to itself: is the scale a major one, and does a major chord on this root take a flat seventh */
+static int harmony_major(void) { return !scale_has(0, H.scale, 3) || scale_has(0, H.scale, 4); }
+static int harmony_dominant(int root, int q) {
+    int t[8];
+    chord_notes(0, q, t);
+    if (t[1] == 3) return 0;
+    if ((root - H.key + 12) % 12 == 7) return 1;
+    return scale_has(H.key, H.scale, root) && scale_has(H.key, H.scale, (root + 10) % 12) && !scale_has(H.key, H.scale, (root + 11) % 12);
+}
+
 void gc_view(int m, GenView *v) {
     int val[GEN_SETS] = { 0 };
     memset(v, 0, sizeof *v);
@@ -366,15 +376,22 @@ void gc_view(int m, GenView *v) {
         S4AMoodsView *c = &v->e.moods;
         moods_view(c);
         plain_n(c->roman, sizeof c->roman); plain_n(c->symbol, sizeof c->symbol);
-        for (int i = 0; i < c->nprog && i < 16; i++) {
+        for (int i = 0; i < c->nprog && i < 16; i++) {   /* as the engine will play it, EXTENSIONS included */
+            int root = (H.key + c->step_root[i]) % 12, next = (H.key + c->step_root[(i + 1) % c->nprog]) % 12, bass = PROGS[MC.prog].c[i].bass;
+            int q = MC.colour ? quality_color(c->step_q[i], MC.colour, harmony_dominant(root, c->step_q[i])) : c->step_q[i];
             char b[24] = "";
-            chord_symbol((H.key + c->step_root[i]) % 12, c->step_q[i], -1, H.key, b);
+            ChordInfo info;
+            bass = bass < 0 ? -1 : (H.key + bass) % 12;
+            chord_symbol(root, q, bass, H.key, b);
             put(v->name[i], 16, b);
+            chord_analyse(H.key, harmony_major(), root, q, bass, next, &info);
+            put(v->degree[i], 12, info.roman);
         }
         for (int i = 0; i < 12; i++) { char b[12] = ""; note_name(i, H.key, b, 0); put(v->name[16 + i], 16, b); }
         val[0] = MC.voicing; val[1] = MC.len; val[2] = MC.bass;
         put(v->title, sizeof v->title, c->has_chord ? FUNCTION_N[c->fn % COUNT(FUNCTION_N)] : "READY");
         put(v->info, sizeof v->info, PROGS[MC.prog].nerd);
+        put(v->nickname, sizeof v->nickname, PROGS[MC.prog].normal);
         break;
     }
     case M_TUNES: {

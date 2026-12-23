@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 · chord functions in HARMONY
+
+- GEN HARMONY: every chord of the progression shows its function (roman numeral) next to its name, in two colours.
+- GEN HARMONY: the PROGRESSION knob shows the technical name in white and the everyday name in gray under it. Every other control keeps technical names only.
+- GEN HARMONY: the chord boxes follow EXTENSIONS, so a box and the sounding chord always read the same. Before, a box could say A while A13 played.
+- Fixed: long progressions were cut short on the PROGRESSION knob.
+
 ## 1.2.0 · PLAY WINDOW, editable GEN pictures
 
 - GEN: every engine has its own picture, drawn from its live state: a step grid (STEP SEQUENCER), the physics box (PARTICLES), the chord on the circle of fifths (HARMONY), the phrase (MELODY), one die per step (ALEATORIC) and the break as a ring per drum (BREAKBEAT).

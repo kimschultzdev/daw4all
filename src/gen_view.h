@@ -22,6 +22,8 @@ typedef struct {
         S4ABreaksView brk;
     } e;
     char title[28], info[44];                /* the picture's two captions */
+    char nickname[16];                       /* HARMONY: the progression's everyday name, "" elsewhere */
+    char degree[16][12];                     /* HARMONY: the chords' functions in the key, as roman numerals */
     int  nset;                               /* settings that have no knob */
     char set_label[GEN_SETS][16], set_value[GEN_SETS][20];
     char name[32][16];                       /* STEPS: tracks, HARMONY: chords, ALEATORIC: the steps' notes */
