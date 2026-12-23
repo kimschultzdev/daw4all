@@ -139,6 +139,7 @@ test: build/$(BIN).host
 	python3 test/gen.py ./build/$(BIN).host
 	python3 test/gen-chooser.py ./build/$(BIN).host
 	python3 test/arrange-select-move.py ./build/$(BIN).host
+	python3 test/arrange-clip-preview-bounds.py ./build/$(BIN).host
 	python3 test/split.py ./build/$(BIN).host
 	python3 test/pads.py ./build/$(BIN).host
 	python3 test/metronome.py ./build/$(BIN).host
@@ -146,6 +147,8 @@ test: build/$(BIN).host
 	python3 test/duprange.py ./build/$(BIN).host
 	python3 test/quantise.py ./build/$(BIN).host
 	python3 test/rolltools.py ./build/$(BIN).host
+	python3 test/roll-clip-slide.py ./build/$(BIN).host
+	python3 test/clip-window.py ./build/$(BIN).host
 	python3 test/duck.py ./build/$(BIN).host
 	python3 test/chop.py ./build/$(BIN).host
 	python3 test/genprint.py ./build/$(BIN).host

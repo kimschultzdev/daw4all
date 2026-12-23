@@ -50,6 +50,13 @@ static void transport_action(int a) {
         break;
     case ACT_TAP_TEMPO: tap_tempo(); break;
     case ACT_RESET_ZOOM:
+        if (g_ui.tab == TAB_ROLL) {
+            g_ui.roll_zoom = g_ui.roll_pitch_zoom = 2;
+            g_ui.roll_scroll = 0;
+            g_ui.dirty = 1;
+            ui_toast("ROLL zoom reset");
+            break;
+        }
         g_ui.zoom = 2; g_ui.track_zoom = -1; g_ui.track_scroll = 0; g_ui.scroll_bar = 0; g_ui.dirty = 1;
         ui_toast("Zoom reset: horizontal 2, vertical fit");
         break;
@@ -109,12 +116,16 @@ void do_action(int a) {
         if (g_ui.tab == TAB_ROLL && g_ui.clip >= 0 && g_song.clip[g_ui.clip].used) {   /* open where the notes are */
             Clip *c = &g_song.clip[g_ui.clip];
             g_ui.track = c->track;
-            if (c->kind == CLIP_MIDI && c->nnotes) { g_ui.pitch = c->notes[0].pitch; g_ui.pitch_top = g_ui.pitch + 8; }
+            if (c->kind == CLIP_MIDI && c->nnotes) {
+                int first = 0;
+                for (int i = 0; i < c->nnotes; i++) if (clip_in_window(c, c->notes[i].t)) { first = i; break; }
+                g_ui.pitch = c->notes[first].pitch; g_ui.pitch_top = g_ui.pitch + 8;
+            }
             if (track_kit(&g_song.tr[c->track])) {
                 if (!c->nnotes) g_ui.pitch = sa_notes[g_ui.sa_pad];
                 g_ui.pitch_top = g_ui.pitch + 14;
             }
-            if (g_ui.step >= c->len / STEP_TICKS) g_ui.step = 0;
+            if (!clip_in_window(c, g_ui.step * STEP_TICKS)) g_ui.step = c->region_start / STEP_TICKS;
         }
         return;
     }

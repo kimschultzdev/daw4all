@@ -129,6 +129,7 @@ void song_sort_notes(Clip *c) {           /* insertion sort: clips are small and
         while (j >= 0 && (c->notes[j].t > n.t || (c->notes[j].t == n.t && c->notes[j].pitch > n.pitch))) { c->notes[j + 1] = c->notes[j]; j--; }
         c->notes[j + 1] = n;
     }
+    c->source_len = clip_source_end(c);
 }
 
 int clip_alloc(int track, int32_t start, int32_t len, int kind) {
@@ -138,7 +139,7 @@ int clip_alloc(int track, int32_t start, int32_t len, int kind) {
         if (c->used) continue;
         memset(c, 0, sizeof *c);
         c->used = 1; c->track = (uint8_t)track; c->kind = (uint8_t)kind;
-        c->start = start; c->len = len; c->sample = -1;
+        c->start = start; c->len = len; c->source_len = len; c->sample = -1;
         c->lane_param[0] = g_song.tr[track].stick_p[0]; c->lane_param[1] = g_song.tr[track].stick_p[1];
         memset(c->lane, LANE_EMPTY, sizeof c->lane);
         c->ed.start = 0; c->ed.end = 1; c->ed.stretch = 1;
@@ -350,7 +351,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         int k = 0;
         if (x->used != y->used) k = y->used ? 1 : 2;
         else if (!x->used) continue;
-        else if (x->start != y->start || x->len != y->len || x->track != y->track) k = 3;
+        else if (x->start != y->start || x->len != y->len || x->track != y->track || x->region_start != y->region_start) k = 3;
         else if (x->nnotes != y->nnotes || memcmp(x->notes, y->notes, sizeof(Note) * x->nnotes)) k = 4;
         else if (memcmp(x->lane, y->lane, sizeof x->lane) || memcmp(x->lane_param, y->lane_param, sizeof x->lane_param)) k = 5;
         else if (memcmp(&x->ed, &y->ed, sizeof x->ed) || x->link != y->link || x->sample != y->sample) k = 6;
@@ -767,6 +768,10 @@ int song_save(const char *path) {
         const Clip *c = &s->clip[i];
         if (!c->used) continue;
         fprintf(f, "clip %d %d %d %d %d %d\n", i, c->track, c->kind, c->start, c->len, c->sample);
+        if (c->kind == CLIP_MIDI && c->source_len > c->len)
+            fprintf(f, "source %d %d\n", i, c->source_len);
+        if (c->kind == CLIP_MIDI && c->region_start > 0)
+            fprintf(f, "region %d %d %d\n", i, c->region_start, c->len);
         if (c->link) fprintf(f, "link %d\n", c->link);
         const AudioEdit *e = &c->ed;
         fprintf(f, "ed %.5f %.5f %.2f %.4f %.4f %d %d %d %d %.4f\n", e->start, e->end, e->gain_db, e->fade_in, e->fade_out, e->semis, e->cents, e->keylock, e->reverse, e->stretch);
@@ -882,9 +887,20 @@ int song_load(const char *path) {
         } else if (sscanf(line, "clip %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6 && a[0] >= 0 && a[0] < MAX_CLIPS) {
             c = &s->clip[a[0]];
             memset(c, 0, sizeof *c);
-            c->used = 1; c->track = a[1] % MAX_TRACKS; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->sample = (int16_t)a[5];
+            c->used = 1; c->track = a[1] % MAX_TRACKS; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->source_len = c->len; c->sample = (int16_t)a[5];
             memset(c->lane, LANE_EMPTY, sizeof c->lane);
             c->ed.end = 1; c->ed.stretch = 1;
+        } else if (sscanf(line, "source %d %d", &a[0], &a[1]) == 2 &&
+                   a[0] >= 0 && a[0] < MAX_CLIPS && g_song.clip[a[0]].used) {
+            g_song.clip[a[0]].source_len = clampi(a[1] * tk, g_song.clip[a[0]].len, 65535);
+            c = &g_song.clip[a[0]];
+        } else if (sscanf(line, "region %d %d %d", &a[0], &a[1], &a[2]) == 3 &&
+                   a[0] >= 0 && a[0] < MAX_CLIPS && g_song.clip[a[0]].used) {
+            c = &g_song.clip[a[0]];
+            if (c->kind == CLIP_MIDI) {
+                c->region_start = clampi(a[1] * tk, 0, 65535);
+                if (a[2] > 0) c->len = clampi(a[2] * tk, 1, MAX_CLIP_BARS * BAR_TICKS);
+            }
         } else if (c && sscanf(line, "ed %f %f %f %f %f %d %d %d %d %f", &x[0], &x[1], &x[2], &x[3], &x[4], &a[0], &a[1], &a[2], &a[3], &x[5]) == 10) {
             c->ed = (AudioEdit){ x[0], x[1], x[2], x[3], x[4], (int8_t)a[0], (int8_t)a[1], (uint8_t)a[2], (uint8_t)a[3], x[5] };
         } else if (c && sscanf(line, "lanes %d %d", &a[0], &a[1]) == 2) { c->lane_param[0] = a[0]; c->lane_param[1] = a[1]; }

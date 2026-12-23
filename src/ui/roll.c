@@ -19,6 +19,53 @@ static void roll_header(const Clip *c, const char *mode) {
     text(F_BOLD, S_SM, b.x + u / 2, vcen(S_SM, b.y, h), TRACKC[c->track], s);
 }
 
+static int roll_display_steps(const Clip *c) {
+    return (clip_source_end(c) + STEP_TICKS - 1) / STEP_TICKS;
+}
+
+static void roll_note_segment(int gx, int gy, int gw, int cw, int s0, int row, int rh,
+                              int t0, int t1, Col color) {
+    if (t1 <= t0) return;
+    int x0 = gx + (int)floor(((double)t0 / STEP_TICKS - s0) * cw);
+    int x1 = gx + (int)ceil(((double)t1 / STEP_TICKS - s0) * cw);
+    int right = gx + gw;
+    if (x0 < gx) x0 = gx;
+    if (x1 > right) x1 = right;
+    if (x1 <= x0) return;
+    int w = x1 - x0;
+    if (w < 3) w = 3;
+    if (x0 + w > right) w = right - x0;
+    rbox(x0 + 1, gy + row * rh + 1, w - 2 > 2 ? w - 2 : 2, rh - 3, 2, color);
+}
+
+/* Overview: the whole MIDI source in one slim strip. The PLAY WINDOW is framed, its notes are in
+ * the channel's colour, retained notes gray; the white line is the part the grid shows now. */
+static void draw_overview(const Clip *c, int x, int y, int w, int h, int s0, int cols) {
+    int src = clip_source_end(c);
+    if (src < 1) return;
+    #define OX(t) (x + (int)((long)(t) * w / src))
+    int a = OX(c->region_start), b = OX(clip_win_end(c));
+    if (b - a < 4) { b = a + 4; if (b > x + w) { b = x + w; a = b - 4; } }
+    fill(x, y, w, h, mixc(BG, LINE, 0.35f));
+    fill(a, y, b - a, h, PANEL2);
+    int bars = (src + BAR_TICKS - 1) / BAR_TICKS, every = 1;
+    while (w * every / bars < 8) every *= 2;
+    for (int k = 0; k < bars; k += every) vline(OX(k * BAR_TICKS), y, h, LINE);
+    int lo = 127, hi = 0;
+    for (int i = 0; i < c->nnotes; i++) { int p = c->notes[i].pitch; if (p < lo) lo = p; if (p > hi) hi = p; }
+    int span = hi > lo ? hi - lo : 1;
+    for (int i = 0; i < c->nnotes; i++) {
+        const Note *n = &c->notes[i];
+        int nx = OX(n->t), nw = OX(n->t + n->len) - nx - 1;
+        fill(nx, y + 3 + (hi - n->pitch) * (h - 9) / span, nw < 2 ? 2 : nw, 2, clip_in_window(c, n->t) ? TRACKC[c->track] : mixc(BG, LINE2, 0.95f));
+    }
+    frame(a, y, b - a, h, 2, ACCENT);
+    int v0 = OX(s0 * STEP_TICKS), v1 = OX((s0 + cols) * STEP_TICKS);
+    if (v1 > x + w) v1 = x + w;
+    fill(v0, y + h - 2, v1 - v0 > 2 ? v1 - v0 : 2, 2, TEXT);
+    #undef OX
+}
+
 static void draw_roll_notes(const Clip *c) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, hh = u * 6 / 5, kw = u * 2 + u / 2, lane_h = u * 4;
@@ -26,9 +73,14 @@ static void draw_roll_notes(const Clip *c) {
     if (kit) kw = u*5;
     static const int CW[6] = { 6, 8, 10, 14, 18, 26 };     /* step width in tenths of u */
     int cw = u * CW[g_ui.roll_zoom < 0 ? 0 : g_ui.roll_zoom > 5 ? 5 : g_ui.roll_zoom] / 10;
-    int rh = u * 3 / 4 < 10 ? 10 : u * 3 / 4;
-    int gx = b.x + kw, gy = b.y + hh, gw = b.w - kw, gh = b.h - hh - lane_h;
-    int rows = gh / rh, cols = gw / cw, steps = c->len / STEP_TICKS;
+    static const int RH[5] = { 4, 5, 6, 9, 12 };
+    int pz = g_ui.roll_pitch_zoom < 0 ? 0 : g_ui.roll_pitch_zoom > 4 ? 4 : g_ui.roll_pitch_zoom;
+    int rh = u * RH[pz] / 8;
+    if (rh < 10) rh = 10;
+    int ovh = u * 3 / 2;                                   /* overview strip under the header */
+    int gx = b.x + kw, gy = b.y + hh + ovh, gw = b.w - kw, gh = b.h - hh - ovh - lane_h;
+    int rows = gh / rh, cols = gw / cw, steps = roll_display_steps(c);
+    int region_start = c->region_start, region_end = clip_win_end(c);
     static const char *LANE_LABEL[NLANEMODES] = { "NOTES", "VELOCITY", "LANE A", "LANE B" };
     char mode[80];
     snprintf(mode, sizeof mode, "%d NOTES  \xC2\xB7  %s  \xC2\xB7  %s%d", c->nnotes, LANE_LABEL[g_ui.lane], NOTE_N[g_ui.pitch % 12], g_ui.pitch / 12 - 1);
@@ -48,9 +100,19 @@ static void draw_roll_notes(const Clip *c) {
     }
     if (cursor > g_ui.pitch_top) g_ui.pitch_top = cursor;
     if (cursor <= g_ui.pitch_top - rows) g_ui.pitch_top = cursor + rows - 1;
+    if (steps < 1) steps = 1;
+    if (g_ui.step >= steps) g_ui.step = steps - 1;
+    if (g_ui.roll_scroll < 0) g_ui.roll_scroll = 0;
     if (g_ui.step < g_ui.roll_scroll) g_ui.roll_scroll = g_ui.step;
     if (g_ui.step >= g_ui.roll_scroll + cols) g_ui.roll_scroll = g_ui.step - cols + 1;
+    int max_scroll = steps > cols ? steps - cols : 0;
+    if (g_ui.roll_scroll > max_scroll) g_ui.roll_scroll = max_scroll;
     int top = g_ui.pitch_top, s0 = g_ui.roll_scroll;
+    int active_x0 = gx + (int)(((double)region_start / STEP_TICKS - s0) * cw);
+    int active_x1 = gx + (int)(((double)region_end / STEP_TICKS - s0) * cw);
+    if (active_x0 < gx) active_x0 = gx; if (active_x0 > gx + gw) active_x0 = gx + gw;
+    if (active_x1 < active_x0) active_x1 = active_x0; if (active_x1 > gx + gw) active_x1 = gx + gw;
+    int extent_w = gw;
     for (int r = 0; r < rows; r++) {
         int p = kit ? pitch[top - r] : top - r, y = gy + r * rh;
         if (p < 0) break;
@@ -63,27 +125,45 @@ static void draw_roll_notes(const Clip *c) {
             snprintf(label,sizeof label,"%d  %s",p,k < 0 ? "-" : sa_pad_names[k]);
             text_fit(F_BOLD,S_SM,b.x+3,vcen(S_SM,y,rh),kw-5,p == g_ui.pitch && k >= 0 ? BG : TEXT,label);
         } else if (p % 12 == 0) { char s[8]; snprintf(s, sizeof s, "C%d", p / 12 - 1); text_r(F_BOLD, S_SM, b.x + kw - 4, vcen(S_SM, y, rh), BG, s); }
-        fill(gx, y, gw, rh - 1, (kit ? sa_pad(p) >= 0 : in_scale(p)) ? PANEL : BG);
-        if (p == g_ui.pitch) fill(gx, y, gw, rh - 1, PANEL2);
+        Col base = (kit ? sa_pad(p) >= 0 : in_scale(p)) ? PANEL : BG;
+        if (active_x0 > gx) fill(gx, y, active_x0 - gx, rh - 1, mixc(BG, LINE, 0.32f));
+        if (active_x1 > active_x0) fill(active_x0, y, active_x1 - active_x0, rh - 1, p == g_ui.pitch ? PANEL2 : base);
+        if (gx + gw > active_x1) fill(active_x1, y, gx + gw - active_x1, rh - 1, mixc(BG, LINE, p == g_ui.pitch ? 0.42f : 0.25f));
     }
-    for (int k = 0; k <= cols && s0 + k <= steps; k++) vline(gx + k * cw, gy, rows * rh, (s0 + k) % 16 == 0 ? LINE2 : (s0 + k) % 4 == 0 ? LINE : LINE);
-    if (steps - s0 < cols) fill(gx + (steps - s0) * cw + 1, gy, gw - (steps - s0) * cw, rows * rh, BG);
+    for (int k = 0; k <= cols; k++) {
+        int x = gx + k * cw;
+        if (x > gx + extent_w) break;
+        int st = s0 + k;
+        int tick = st * STEP_TICKS;
+        int in_region = tick >= region_start && tick < region_end;
+        Col gc = in_region ? (st % 16 == 0 ? LINE2 : LINE) : mixc(BG, LINE2, 0.5f);
+        vline(x, gy, rows * rh, gc);
+    }
+    int rx0 = gx + (int)(((double)region_start / STEP_TICKS - s0) * cw);
+    int rx1 = gx + (int)(((double)region_end / STEP_TICKS - s0) * cw);
+    if (rx0 >= gx && rx0 < gx + gw) fill(rx0, gy, 2, rows * rh, ACCENT);
+    if (rx1 >= gx && rx1 < gx + gw) fill(rx1 - 1, gy, 2, rows * rh, ACCENT);
     Col tc = TRACKC[c->track];
     for (int i = 0; i < c->nnotes; i++) {
         const Note *n = &c->notes[i];
         int r = top - (kit ? row[n->pitch & 127] : n->pitch);
         if (r < 0 || r >= rows) continue;
-        int x = gx + (int)((n->t / (double)STEP_TICKS - s0) * cw), w = (int)(n->len / (double)STEP_TICKS * cw);
-        if (x + w < gx || x > b.x + b.w) continue;
-        if (x < gx) { w -= gx - x; x = gx; }
-        rbox(x + 1, gy + r * rh + 1, w - 2 > 2 ? w - 2 : 2, rh - 3, 2, mixc(mixc(BG, tc, 0.5f), tc, n->vel / 127.f));
+        int t0 = n->t, t1 = t0 + n->len;
+        Col nc = mixc(mixc(BG, tc, 0.5f), tc, n->vel / 127.f);
+        /* Each MIDI event stays one continuous bar: in the channel's colour when it sounds (it
+         * starts inside the PLAY WINDOW), neutral gray when it is only retained. */
+        int in_region = clip_in_window(c, t0);
+        Col note_color = in_region ? nc : mixc(BG, LINE2, 0.88f);
+        roll_note_segment(gx, gy, gw, cw, s0, r, rh, t0, t1, note_color);
     }
     /* cursor + playhead */
     if (g_ui.lane == LANE_NOTES) cursor_box(gx + (g_ui.step - s0) * cw, gy + (top - cursor) * rh, cw, rh - 1);
     double pt = play_tick() - c->start;
     int ln = atomic_load(&g_play.ln_mode[c->track]);
     if (ln >= 0 && c->len > 0 && pt > 0) pt = fmod(pt, c->len);
-    if (pt >= 0 && pt < c->len) { int px = gx + (int)((pt / STEP_TICKS - s0) * cw); if (px >= gx && px < b.x + b.w) fill(px, gy, 2, rows * rh, alpha(TEXT, 200)); }
+    double source_pt = region_start + pt;
+    if (pt >= 0 && pt < c->len) { int px = gx + (int)((source_pt / STEP_TICKS - s0) * cw); if (px >= gx && px < b.x + b.w) fill(px, gy, 2, rows * rh, alpha(TEXT, 200)); }
+    draw_overview(c, b.x, b.y + hh, b.w, ovh, s0, cols);
     /* lane strip: velocity or an automation lane */
     int ly = b.y + b.h - lane_h;
     fill(b.x, ly, b.w, lane_h, PANEL);
@@ -96,11 +176,11 @@ static void draw_roll_notes(const Clip *c) {
     for (int k = 0; k < cols && s0 + k < steps; k++) {
         int st = s0 + k, x = gx + k * cw;
         if (g_ui.lane >= LANE_A) {
-            int v = c->lane[g_ui.lane - LANE_A][st];
+            int v = st < MAX_STEPS ? c->lane[g_ui.lane - LANE_A][st] : LANE_EMPTY;
             if (v != LANE_EMPTY) fill(x + 1, ly + 4 + lh - v * lh / 127, cw - 2 > 1 ? cw - 2 : 1, v * lh / 127 + 1, WARN);
         } else
             for (int i = 0; i < c->nnotes; i++)
-                if (c->notes[i].t / STEP_TICKS == st) { int v = c->notes[i].vel; fill(x + 1, ly + 4 + lh - v * lh / 127, cw / 2 > 2 ? cw / 2 : 2, v * lh / 127, tc); break; }
+                if (c->notes[i].t / STEP_TICKS == st) { int v = c->notes[i].vel; fill(x + 1, ly + 4 + lh - v * lh / 127, cw / 2 > 2 ? cw / 2 : 2, v * lh / 127, clip_in_window(c, c->notes[i].t) ? tc : mixc(BG, LINE2, 0.88f)); break; }
     }
     if (g_ui.lane != LANE_NOTES) frame(gx + (g_ui.step - s0) * cw, ly + 2, cw, lane_h - 4, 2, ACCENT);
 }
@@ -179,4 +259,5 @@ static void draw_roll(void) {
     }
     const Clip *c = &g_song.clip[g_ui.clip];
     if (c->kind == CLIP_AUDIO) draw_cut(c); else draw_roll_notes(c);
+    draw_layer_hud(b);      /* same SELECT layer card as ARRANGE, with ROLL context */
 }

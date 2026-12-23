@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- ROLL: a clip keeps its whole MIDI source and plays the part inside the PLAY WINDOW. Notes outside it stay visible and editable in gray, and never sound. ARRANGE shows exactly what the window plays; its clip length and the window length are the same thing.
+- ROLL SELECT layer: D-pad left/right slides all notes, left stick zooms time and pitch, right stick moves (X) and resizes (Y) the PLAY WINDOW. A flick is one 1/16; holding speeds up to whole bars.
+- ROLL: an overview strip under the header maps the whole source, with the PLAY WINDOW framed and retained notes in gray.
+- ROLL: SELECT + R2 is CROP, which deletes the notes and automation outside the PLAY WINDOW (one undo step; a linked clip is unlinked first).
+- Automation, recording, REPLACE, quantise, legato, split, duplicate range, clip doubling, paste and MIDI export all follow the PLAY WINDOW and leave retained notes alone.
+- Fixed: editing an automation lane with the cursor past bar 16 of the source could write outside the lane.
+
 ## 1.1.6
 
 - ARRANGE: press A on a clip to select or deselect it; selected clips have an accent outline and move with the plain D-pad.

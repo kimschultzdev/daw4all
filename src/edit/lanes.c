@@ -145,6 +145,8 @@ static void links_sync(void) {
             Clip *d = &g_song.clip[mem[k]];
             d->nnotes = s->nnotes;
             memcpy(d->notes, s->notes, sizeof(Note) * s->nnotes);
+            d->source_len = s->source_len;                 /* each copy keeps its own PLAY WINDOW */
+            d->source_len = clip_source_end(d);
             memcpy(d->lane_param, s->lane_param, sizeof d->lane_param);
             memcpy(d->lane, s->lane, sizeof d->lane);
         }

@@ -50,6 +50,8 @@ static void note_track(int t, int on, int note, int vel) {
     if (lt < 0) lt = 0;
     if (lt >= c->len) return;
     if (lt + len > c->len) len = c->len - lt;
+    lt += c->region_start;                                           /* stored in source time */
+    if (lt > UINT16_MAX) return;
     undo_push(600);
     song_lock();
     int dup = 0;                                                     /* the same note at the same tick */
@@ -127,7 +129,7 @@ static void rec_sticks(void) {
     }
     g_env_rec_last = -1;
     Clip *c = &g_song.clip[ci];
-    int step = (int)((tick - c->start) / STEP_TICKS);
+    int step = (int)((tick - c->start + c->region_start) / STEP_TICKS);
     if (step < 0 || step >= MAX_STEPS) return;
     const Track *tr = &g_song.tr[t];
     if (!tr->armed || !tr->auto_write) return;             /* arm + ADD AUTOMATION on the strip */

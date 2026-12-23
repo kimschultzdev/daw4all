@@ -8,8 +8,8 @@
  * push covers the range in about half a second. The audio thread stops moving the
  * two stick_p parameters while this is active, so the two jobs never fight. */
 /* ARRANGE + hold SELECT: left stick = horizontal (X) and vertical (Y) zoom,
- * right stick = loop start (X) and loop length (Y). The right stick moves in
- * bar steps; R3 toggles the loop, L3 resets the zoom. */
+ * right stick = loop start (X) and loop length (Y). ROLL uses the same left-stick
+ * zoom convention; its right-stick bounds are handled separately. */
 static float stick_rate(float v, float max) {
     float a = fabsf(v);
     if (a < 0.12f) return 0;
@@ -17,16 +17,60 @@ static float stick_rate(float v, float max) {
     return s * (0.30f + 0.70f * a * a) * max;
 }
 
+/* ROLL PLAY WINDOW: a flick is one 1/16; held, it repeats and after a second goes by whole bars. */
+typedef struct { int dir; double held, next; } StickHold;
+static int stick_hold(StickHold *h, float v, double dt, int *bars) {
+    int dir = v > 0.30f ? 1 : v < -0.30f ? -1 : 0;
+    *bars = 0;
+    if (!dir || dir != h->dir) { *h = (StickHold){ dir, 0, 0.35 }; return dir; }
+    h->held += dt;
+    if (h->held < h->next) return 0;
+    *bars = h->held >= 1.0;
+    h->next = h->held + (*bars ? 0.30 - 0.18 * fabsf(v) : 0.12);
+    return dir;
+}
+static int step_or_bar(int v, int dir, int bars) {
+    if (!bars) return v + dir * STEP_TICKS;
+    return dir > 0 ? (v / BAR_TICKS + 1) * BAR_TICKS : (v - 1) / BAR_TICKS * BAR_TICKS;
+}
+static void roll_window(int ci, int pos, int len, int bars) {
+    Clip *c = &g_song.clip[ci];
+    int end = (clip_source_end(c) + STEP_TICKS - 1) / STEP_TICKS * STEP_TICKS, w0 = c->region_start, nl = c->len;
+    if (len) {                                             /* the start stays, the end moves */
+        nl = step_or_bar(nl, len, bars && (len > 0 || nl > BAR_TICKS));
+        if (nl > end - w0) nl = end - w0;
+        if (nl > MAX_CLIP_BARS * BAR_TICKS) nl = MAX_CLIP_BARS * BAR_TICKS;
+        if (nl < STEP_TICKS) nl = STEP_TICKS;
+        while (nl > c->len && !clip_fits(c->track, c->start, nl, ci)) nl -= STEP_TICKS;   /* up to the next clip */
+        if (len > 0 && nl < c->len) nl = c->len;
+    }
+    if (pos) {
+        w0 = step_or_bar(w0, pos, bars);
+        if (w0 > end - nl) w0 = end - nl;
+        if (w0 < 0) w0 = 0;
+    }
+    if (w0 == c->region_start && nl == c->len) return;
+    undo_push(961);
+    song_lock();
+    c->source_len = clip_source_end(c);
+    c->region_start = w0; c->len = nl;
+    song_unlock();
+    if (pos) { g_ui.step = w0 / STEP_TICKS; g_ui.roll_scroll = g_ui.step > 4 ? g_ui.step - 4 : 0; }   /* the view goes along, one beat of lead-in */
+    g_ui.dirty = 1;
+}
 static void stick_zoom_loop(double t) {
     static double last;
     static float zx, zy, lx, ly;
+    static StickHold hx, hy;
     double dt = last > 0 ? t - last : 0;
     last = t;
     if (dt < 0) dt = 0;
     if (dt > 0.05) dt = 0.05;
-    int active = g_ui.tab == TAB_ARRANGE && !g_ui.overlay && pad_layer() == LAYER_EDIT;
+    int roll = g_ui.tab == TAB_ROLL && !g_ui.overlay && g_ui.clip >= 0 && g_ui.clip < MAX_CLIPS &&
+               g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_MIDI && g_song.clip[g_ui.clip].len > 0;
+    int active = !g_ui.overlay && pad_layer() == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || roll);
     atomic_store(&g_play.zoom_layer, active);
-    if (!active) { zx = zy = lx = ly = 0; return; }
+    if (!active) { zx = zy = lx = ly = 0; hx = hy = (StickHold){ 0 }; return; }
     float x = atomic_load(&g_play.stick[0]) / 1000.f;
     float y = -atomic_load(&g_play.stick[1]) / 1000.f;
     float rx = atomic_load(&g_play.stick[2]) / 1000.f;
@@ -35,25 +79,43 @@ static void stick_zoom_loop(double t) {
     if ((s = stick_rate(x, 7.f)) != 0) {
         zx += s * (float)dt;
         int st = (int)zx;
-        if (st) { zx -= st; g_ui.zoom = clampi(g_ui.zoom + st, 0, 5); g_ui.dirty = 1; }
+        if (st) {
+            zx -= st;
+            if (roll) g_ui.roll_zoom = clampi(g_ui.roll_zoom + st, 0, 5);
+            else g_ui.zoom = clampi(g_ui.zoom + st, 0, 5);
+            g_ui.dirty = 1;
+        }
     } else zx = 0;
     if ((s = stick_rate(y, 7.f)) != 0) {
         zy += s * (float)dt;
         int st = (int)zy;
-        if (st) { zy -= st; g_ui.track_zoom = clampi(g_ui.track_zoom + st, -1, 3); g_ui.dirty = 1; }
+        if (st) {
+            zy -= st;
+            if (roll) g_ui.roll_pitch_zoom = clampi(g_ui.roll_pitch_zoom + st, 0, 4);
+            else g_ui.track_zoom = clampi(g_ui.track_zoom + st, -1, 3);
+            g_ui.dirty = 1;
+        }
     } else zy = 0;
     int pos = 0, len = 0;
+    if (roll) {                                            /* one axis at a time, so a move never resizes */
+        int bx, by, along = fabsf(rx) >= fabsf(ry);
+        pos = stick_hold(&hx, along ? rx : 0, dt, &bx);
+        len = stick_hold(&hy, along ? 0 : ry, dt, &by);
+        if (pos || len) roll_window(g_ui.clip, pos, len, pos ? bx : by);
+        return;
+    }
     if ((s = stick_rate(rx, 5.f)) != 0) {
         lx += s * (float)dt;
         int st = (int)lx;
-        if (st) { lx -= st; g_ui.dirty = 1; pos = st; }
+        if (st) { lx -= st; pos = st; }
     } else lx = 0;
     if ((s = stick_rate(ry, 5.f)) != 0) {
         ly += s * (float)dt;
         int st = (int)ly;
-        if (st) { ly -= st; g_ui.dirty = 1; len = st; }
+        if (st) { ly -= st; len = st; }
     } else ly = 0;
     if (!pos && !len) return;
+    g_ui.dirty = 1;
     undo_push(960);
     song_lock();
     if (g_song.loop_len <= 0) { g_song.loop_start = g_ui.bar * BAR_TICKS; g_song.loop_len = 4 * BAR_TICKS; }
@@ -63,7 +125,7 @@ static void stick_zoom_loop(double t) {
         if (g_song.loop_len < BAR_TICKS) g_song.loop_len = BAR_TICKS;
         if (g_song.loop_len > 256 * BAR_TICKS) g_song.loop_len = 256 * BAR_TICKS;
     }
-    g_song.loop_on = 1;                 /* moving the right stick starts the loop immediately */
+    g_song.loop_on = 1;
     song_unlock();
 }
 
@@ -199,6 +261,10 @@ static void mix_stick_knobs(double t) {
  * replaces the one before. The sweep runs in unwrapped time: every loop wrap
  * adds the loop length, so the erase front never jumps back over a take. */
 static double rp_prev = -1, rp_off, rp_front = -1;
+static int erase_hits(const Clip *c, const Note *n, double x0, double x1) {   /* only what the PLAY WINDOW plays */
+    double st = c->start + n->t - c->region_start;
+    return clip_in_window(c, n->t) && st >= x0 && st < x1;
+}
 static void erase_notes(double x0, double x1) {
     for (int t = 0; t < g_song.track_count; t++) {
         if (!g_song.tr[t].armed) continue;
@@ -207,12 +273,12 @@ static void erase_notes(double x0, double x1) {
             if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
             if (c->start >= x1 || c->start + c->len <= x0) continue;
             int hit = 0;
-            for (int k = 0; k < c->nnotes; k++) { double st = c->start + c->notes[k].t; if (st >= x0 && st < x1) { hit = 1; break; } }
+            for (int k = 0; k < c->nnotes; k++) if (erase_hits(c, &c->notes[k], x0, x1)) { hit = 1; break; }
             if (!hit) continue;
             undo_push(600);
             song_lock();
             int w = 0;
-            for (int k = 0; k < c->nnotes; k++) { double st = c->start + c->notes[k].t; if (st < x0 || st >= x1) c->notes[w++] = c->notes[k]; }
+            for (int k = 0; k < c->nnotes; k++) if (!erase_hits(c, &c->notes[k], x0, x1)) c->notes[w++] = c->notes[k];
             c->nnotes = (uint16_t)w;
             song_unlock();
             g_ui.dirty = 1;
@@ -394,7 +460,7 @@ void edit_init(const char *data_dir) {
     snprintf(g_music_dir, sizeof g_music_dir, "%s", md && *md ? md : g_samples_dir);
     snprintf(g_renders_dir, sizeof g_renders_dir, "%s/../renders", data_dir);
     snprintf(g_midi_dir, sizeof g_midi_dir, "%s/../midi", data_dir); mkdirs(g_midi_dir);
-    g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.pad_oct = 4;
+    g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.roll_pitch_zoom = 2; g_ui.pad_oct = 4;
     g_ui.track_zoom = -1;
     g_ui.sa_pad = sa_pad(36);
     undo_init();
@@ -431,7 +497,7 @@ void layer_status(int layer, char *b, int n) {
     b[0] = 0;
     if (layer == LAYER_EDIT && g_ui.tab != TAB_ARRANGE) {
         switch (g_ui.tab) {
-        case TAB_ROLL: ADD("ROLL/CUT  ·  D-PAD edit  ·  L2 quantise  ·  X/Y undo/redo"); break;
+        case TAB_ROLL: ADD("D-PAD slide / transpose  ·  L STICK zoom  ·  R STICK window  ·  R2 crop  ·  L2 quantise  ·  X / Y redo / undo"); break;
         case TAB_SYNTH: ADD("SYNTH  ·  A listen  ·  B reset  ·  X browser  ·  L/R preset  ·  D-PAD panel/value"); break;
         case TAB_GEN: ADD("GEN  ·  UP/DOWN octave  ·  A toggle/trick  ·  X/B page  ·  Y PRINT  ·  L2/R2 knob"); break;
         case TAB_MATRIX: ADD("MATRIX  ·  A add/choose  ·  B clear/back  ·  X source  ·  Y destination  ·  L2/R2 amount"); break;

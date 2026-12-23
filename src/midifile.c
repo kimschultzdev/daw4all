@@ -95,15 +95,16 @@ int midi_file_export(const char *path, char *msg, int n) {
             if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
             for (int j = 0; j < c->nnotes; j++) {
                 const Note *no = &c->notes[j];
-                if (no->t >= c->len) continue;
-                int len = no->len; if (no->t + len > c->len) len = c->len - no->t;
+                if (!clip_in_window(c, no->t)) continue;
+                int at = no->t - c->region_start, len = no->len;
+                if (at + len > c->len) len = c->len - at;
                 if (len < 1) len = 1;
                 if (ne + 2 > evcap) {
                     Ev *q = realloc(ev, sizeof(Ev) * evcap * 2);
                     if (!q) { free(ev); free(file.p); free(tr.p); snprintf(msg, n, "Out of memory"); return -1; }
                     ev = q; evcap *= 2;
                 }
-                double on = swing_warp((double)c->start + no->t, sw), off = swing_warp((double)c->start + no->t + len, sw);
+                double on = swing_warp((double)c->start + at, sw), off = swing_warp((double)c->start + at + len, sw);
                 int32_t ton = (int32_t)lround(on), toff = (int32_t)lround(off);
                 if (toff <= ton) toff = ton + 1;
                 ev[ne++] = (Ev){ ton, 0x90, no->pitch & 127, (uint8_t)(no->vel ? no->vel : 1) };

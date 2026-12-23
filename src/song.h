@@ -137,6 +137,8 @@ typedef struct {
     uint8_t  used, track, kind;
     uint8_t  link;                       /* linked copies share 1..255 (0 = own notes): edit one, all change */
     int32_t  start, len;                 /* ticks, song time */
+    int32_t  region_start;               /* MIDI: source tick heard at the clip's start; the PLAY WINDOW is [region_start, region_start + len) */
+    int32_t  source_len;                 /* MIDI: retained source extent; notes and lanes are stored in source time */
     uint16_t nnotes;
     Note     notes[MAX_NOTES];           /* kept sorted by t (song_sort_notes) */
     uint8_t  lane_param[NLANES];         /* which track parameter each lane drives (P_*) */
@@ -144,6 +146,16 @@ typedef struct {
     int16_t  sample;                     /* CLIP_AUDIO: index into the sample pool */
     AudioEdit ed;
 } Clip;
+/* Notes and automation lanes live in SOURCE time. Clip-local time (0 = the clip's start in the
+ * song) is source time - region_start. Everything that goes between the two uses these. */
+static inline int clip_win_end(const Clip *c) { return c->region_start + c->len; }
+static inline int clip_in_window(const Clip *c, int source_t) { return source_t >= c->region_start && source_t < clip_win_end(c); }
+static inline int clip_source_end(const Clip *c) {      /* the end of everything kept: window, extent, notes */
+    int end = clip_win_end(c);
+    if (c->source_len > end) end = c->source_len;
+    for (int i = 0; i < c->nnotes; i++) if (c->notes[i].t + c->notes[i].len > end) end = c->notes[i].t + c->notes[i].len;
+    return end;
+}
 
 enum { SAP_ATK = 8, SAP_PAN = 12, SA_PP = 13 };   /* per-pad settings of a sample4all kit */
 typedef struct {

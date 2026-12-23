@@ -58,7 +58,8 @@ static int clip_split_one(int ci, int32_t off, int new_link) {
     d->link = (uint8_t)new_link;
     d->sample = c->sample; d->ed = c->ed;
     memcpy(d->lane_param, c->lane_param, sizeof d->lane_param);
-    int so = off / STEP_TICKS;
+    int cut_t = c->region_start + off;                    /* the cut in source time (region_start is 0 for audio) */
+    int so = cut_t / STEP_TICKS;
     for (int k = 0; k < NLANES; k++)
         for (int i = 0; i < MAX_STEPS; i++) {
             d->lane[k][i] = i + so < MAX_STEPS ? c->lane[k][i + so] : LANE_EMPTY;
@@ -68,10 +69,13 @@ static int clip_split_one(int ci, int32_t off, int new_link) {
         int keep = 0;
         for (int i = 0; i < c->nnotes; i++) {
             Note n = c->notes[i];
-            if (n.t >= off) { n.t = (uint16_t)(n.t - off); d->notes[d->nnotes++] = n; }
-            else { if (n.t + n.len > off) n.len = (uint16_t)(off - n.t); c->notes[keep++] = n; }
+            if (n.t >= cut_t) { n.t = (uint16_t)(n.t - cut_t); d->notes[d->nnotes++] = n; }
+            else { if (n.t + n.len > cut_t) n.len = (uint16_t)(cut_t - n.t); c->notes[keep++] = n; }
         }
         c->nnotes = (uint16_t)keep;
+        /* retained notes before the window stay with the left half, those after it go right */
+        d->source_len = c->source_len - cut_t; d->source_len = clip_source_end(d);
+        c->source_len = cut_t;
     } else {
         ClipCache *cc = &g_cache[ci];
         double spt = 60.0 * g_rate / ((g_song.bpm > 1 ? g_song.bpm : 120) * TPB);
@@ -108,13 +112,14 @@ static void clip_quantise(int ci) {
     uint32_t rng = 0x9E3779B9u ^ (uint32_t)ci * 2654435761u;
     for (int i = 0; i < c->nnotes; i++) {
         Note *n = &c->notes[i];
-        int t = n->t;
+        if (!clip_in_window(c, n->t)) continue;           /* retained notes stay as they are */
+        int t = n->t - c->region_start;
         if (g) { int q = (t + g / 2) / g * g; t += (q - t) * strength / 100; if (n->len < g / 2) n->len = (uint16_t)(g / 2 > 1 ? g / 2 : 1); }
         else {
             rng = rng * 1664525u + 1013904223u; t += (int)(rng >> 24) % (2 * jit + 1) - jit;
             rng = rng * 1664525u + 1013904223u; n->vel = (uint8_t)clampi(n->vel + (int)(rng >> 24) % 25 - 12, 1, 127);
         }
-        n->t = (uint16_t)clampi(t, 0, c->len - 1);
+        n->t = (uint16_t)(clampi(t, 0, c->len - 1) + c->region_start);
     }
     song_sort_notes(c);
     song_unlock();
@@ -237,10 +242,17 @@ static void clip_split_playhead(void) {
     int32_t off = (ph - c->start + STEP_TICKS / 2) / STEP_TICKS * STEP_TICKS;
     if (off <= 0 || off >= c->len) { ui_toast("Split: the playhead is at the clip's edge"); return; }
     int g = c->link, ng = 0, cnt = 0;
+    /* copies that play another window of the shared notes cannot take the same cut: this one leaves the group */
+    if (g) for (int i = 0; i < MAX_CLIPS; i++) {
+        const Clip *o = &g_song.clip[i];
+        if (o->used && o->link == g && (o->region_start != c->region_start || o->len != c->len)) { g = 0; break; }
+    }
+    int leave = c->link && !g;
     if (g) { for (int i = 0; i < MAX_CLIPS; i++) cnt += g_song.clip[i].used && g_song.clip[i].link == g; if (cnt > 1) ng = link_new_id(); }
     undo_push(0);
     if (c->kind == CLIP_AUDIO) audio_clip_render(ci);
     song_lock();
+    if (leave) c->link = 0;
     int ni = -1, n = 0;
     if (g && cnt > 1) {
         int list[MAX_CLIPS], m = 0;
@@ -350,7 +362,12 @@ static void arrange_action(int a) {
         int d = a == ACT_RIGHT ? 1 : -1;
         if (held && c) {                                  /* resize the clip by a bar */
             int32_t nl = c->len + d * BAR_TICKS;
-            if (nl >= BAR_TICKS && clip_fits(t, c->start, nl, ci)) { undo_push(110); song_lock(); c->len = nl; song_unlock(); }
+            if (nl >= BAR_TICKS && clip_fits(t, c->start, nl, ci)) {
+                undo_push(110); song_lock();
+                c->len = nl;
+                c->source_len = clip_source_end(c);
+                song_unlock();
+            }
             g_ui.bar = clampi((c->start + c->len) / BAR_TICKS - 1, 0, 998);
         } else {
             if (a == ACT_LEFT && g_ui.bar == 0) { g_ui.arr_chan = 1; return; }
@@ -421,7 +438,10 @@ static void arrange_action(int a) {
         if (target && target->used) {
             int32_t nl = target->len + (a == ACT_NUDGE_RIGHT ? BAR_TICKS : -BAR_TICKS);
             if (nl >= BAR_TICKS && clip_fits(target->track, target->start, nl, ti)) {
-                undo_push(110); song_lock(); target->len = nl; song_unlock();
+                undo_push(110); song_lock();
+                target->len = nl;
+                target->source_len = clip_source_end(target);
+                song_unlock();
             }
         }
         break;
