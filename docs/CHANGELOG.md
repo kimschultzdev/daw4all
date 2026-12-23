@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- GEN: every engine has its own picture, drawn from its live state: a step grid (STEP SEQUENCER), the physics box (PARTICLES), the chord on the circle of fifths (HARMONY), the phrase (MELODY), one die per step (ALEATORIC) and the break as a ring per drum (BREAKBEAT).
+- GEN: knobs, picture and tricks stand side by side. Left/right moves between them, A enters the picture and B leaves it.
+- GEN STEP SEQUENCER, inside the picture: d-pad moves over tracks and steps, A switches a step, hold A + d-pad changes its note and velocity, the sticks edit note, velocity, gate and probability, L2/R2 move 16 steps and X mutes the track.
+- GEN: settings that had no control are in the picture: PARTICLES physics, particle and range; HARMONY voicing, chord length and bass pattern; MELODY style and phrase length; ALEATORIC algorithm and step rate; BREAKBEAT loop length.
+- GEN: engines, knobs, tricks and settings use technical names (STEPS, BUBBLES, MOODS, TUNES, DICE and DRUMMER before). Saved songs are unaffected.
+- GEN: X and B no longer change engine pages.
+- Fixed: PARTICLES stood still on handhelds whose SDL clock counts from 1970 (R36 Ultra with ArkOS). The blink of a waiting clip in PERFORM had the same cause.
+- GEN: the SELECT pop-up lists only the buttons that do something at the cursor's place.
 - ROLL: a clip keeps its whole MIDI source and plays the part inside the PLAY WINDOW. Notes outside it stay visible and editable in gray, and never sound. ARRANGE shows exactly what the window plays; its clip length and the window length are the same thing.
 - ROLL SELECT layer: D-pad left/right slides all notes, left stick zooms time and pitch, right stick moves (X) and resizes (Y) the PLAY WINDOW. A flick is one 1/16; holding speeds up to whole bars.
 - ROLL: an overview strip under the header maps the whole source, with the PLAY WINDOW framed and retained notes in gray.

@@ -499,7 +499,16 @@ void layer_status(int layer, char *b, int n) {
         switch (g_ui.tab) {
         case TAB_ROLL: ADD("D-PAD slide / transpose  ·  L STICK zoom  ·  R STICK window  ·  R2 crop  ·  L2 quantise  ·  X / Y redo / undo"); break;
         case TAB_SYNTH: ADD("SYNTH  ·  A listen  ·  B reset  ·  X browser  ·  L/R preset  ·  D-PAD panel/value"); break;
-        case TAB_GEN: ADD("GEN  ·  UP/DOWN octave  ·  A toggle/trick  ·  X/B page  ·  Y PRINT  ·  L2/R2 knob"); break;
+        case TAB_GEN:
+            if (gen_inside() && g_ui.gen_in == GM_STEPS + 1) ADD("GEN  ·  UP/DOWN octave  ·  A step  ·  X mute  ·  B done  ·  Y PRINT  ·  L2/R2 16 steps");
+            else if (gen_inside()) ADD("GEN  ·  UP/DOWN octave  ·  LEFT/RIGHT setting  ·  B done  ·  Y PRINT");
+            else {
+                ADD("GEN  ·  UP/DOWN octave");
+                if (gen_shortcut(B_A)) ADD("  ·  A %s", gen_shortcut(B_A));
+                ADD("  ·  Y PRINT");
+                if (gen_shortcut(B_L2)) ADD("  ·  L2/R2 knob");
+            }
+            break;
         case TAB_MATRIX: ADD("MATRIX  ·  A add/choose  ·  B clear/back  ·  X source  ·  Y destination  ·  L2/R2 amount"); break;
         case TAB_MIX: ADD("MIX  ·  A arm  ·  B mute  ·  X solo  ·  Y listen  ·  L2/R2 turn value"); break;
         case TAB_PERFORM: ADD(track_kit(&g_song.tr[g_ui.track]) ?

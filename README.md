@@ -78,8 +78,10 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
 
 ## GEN, WAVE and WARP
 
-- **GEN tab**: the engines of **seq4all** (STEPS, BUBBLES, MOODS, TUNES, SONG,
-  DICE, DRUMMER) play any channel live, on the song's grid and in the song's key.
+- **GEN tab**: the engines of **seq4all** (STEP SEQUENCER, PARTICLES, HARMONY, MELODY,
+  ALEATORIC, BREAKBEAT) play any channel live, on the song's grid and in the song's key.
+  Each has its own picture, drawn from the running engine. **A** enters it: steps are
+  edited in the STEP SEQUENCER, and the other engines' extra settings are there too.
   **PRINT** turns what they played into a MIDI clip you can edit in ROLL.
 - **WAVE engine** (SETTINGS > SONG > SYNTH ENGINE): the full **wave4all** sound
   engine with its 51 sounds, as a channel instrument. LITE stays the default; WAVE

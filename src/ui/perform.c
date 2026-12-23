@@ -25,7 +25,7 @@ static void draw_perform(void) {
     int nt = g_song.track_count > 0 ? g_song.track_count : 1;
     int gh = b.h * 58 / 100, rh = gh / nt, cw = (gw - nw) / NSCENES;
     double pt = play_tick();
-    int blink = (int)(now_seconds() * 4) & 1;
+    int blink = (int)((int64_t)(now_seconds() * 4) & 1);
     for (int t = 0; t < nt; t++) {
         int y = b.y + t * rh, sl[NSCENES], n = perform_slots(t, sl);
         int mode = atomic_load(&g_play.ln_mode[t]), pend = atomic_load(&g_play.ln_pend[t]);

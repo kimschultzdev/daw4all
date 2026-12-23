@@ -1,7 +1,7 @@
 /* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
-/* gen.c -- GEN channels: seq4all's engines (STEPS, BUBBLES, MOODS, TUNES, SONG, DICE, DRUMMER)
- * play daw4all channels live, in time with the song, and PRINT turns what they played into
+/* gen.c -- GEN channels: seq4all's engines (STEP SEQUENCER, PARTICLES, HARMONY, MELODY, ALEATORIC,
+ * BREAKBEAT, and the older SONG) play daw4all channels live, in time with the song, and PRINT turns what they played into
  * a normal clip.
  *
  * A channel follows one engine (Track.gen) and, if wanted, only one of its parts (Track.gen_part:
@@ -55,6 +55,7 @@ typedef struct { float tick; double abs; uint8_t t, note, vel; } CapNote;
 static CapNote cap_q[CAPN];
 static _Atomic unsigned cap_head, cap_tail;
 
+static int g_ui_edit;                     /* under the lock: a UI edit is running, not the audio thread */
 static void on_note(int src, int part, int note, int vel) {
     for (int t = 0; t < r_count; t++) {
         if (r_mode[t] < 0 || !gc_mode_takes(r_mode[t], src)) continue;
@@ -63,7 +64,12 @@ static void on_note(int src, int part, int note, int vel) {
         out_note = out_note < 0 ? 0 : out_note > 127 ? 127 : out_note;
         if (vel) { synth_note_on(t, out_note, vel, g_delay, -1); a_held[t][out_note] = 1;
                    if (g_notelog) fprintf(stderr, "notelog gen %d %.2f %d\n", t, g_tick, note); }
-        else { if (!a_held[t][out_note]) continue; synth_note_off(t, out_note); a_held[t][out_note] = 0; }
+        else {
+            if (!a_held[t][out_note]) continue;
+            if (g_ui_edit) cmd_send((Cmd){ CMD_NOTE_OFF, t, out_note, 0, 0 });   /* the voices belong to the audio thread */
+            else synth_note_off(t, out_note);
+            a_held[t][out_note] = 0;
+        }
         unsigned h = atomic_load_explicit(&cap_head, memory_order_relaxed);
         if (h - atomic_load_explicit(&cap_tail, memory_order_acquire) < CAPN) {
             cap_q[h % CAPN] = (CapNote){ (float)g_tick, g_abs + (g_tick - g_seg_t0), (uint8_t)t, (uint8_t)out_note, (uint8_t)vel };
@@ -171,7 +177,7 @@ void gen_frame(void) {
     gen_drain();
     gen_lock();
     gc_set_key(g_song.key, g_song.scale == 0);
-    gc_bg((uint32_t)(now_seconds() * 1000));
+    gc_bg((uint32_t)(uint64_t)(now_seconds() * 1000));   /* wraps: a clock that counts from 1970 does not fit 32 bits */
     const char *a, *b;
     uint32_t seq = gc_toast(&a, &b);
     gen_unlock();
@@ -185,8 +191,18 @@ int gen_parts(void) { return gc_parts(); }
 const char *gen_part_name(int p) { return gc_part_name(p); }
 
 void gen_knobs(int m, char label[4][16], char value[4][16], int pct[4]) { gen_lock(); gc_knobs(m, label, value, pct); gen_unlock(); }
-void gen_turn(int m, int knob, int delta) { gen_lock(); gc_turn(m, knob, delta); gen_unlock(); }
-void gen_page(int m, int dir) { gen_lock(); gc_page(m, dir); gen_unlock(); }
+static void edit_begin(void) { gen_lock(); g_ui_edit = 1; }
+static void edit_end(void) { g_ui_edit = 0; gen_unlock(); }
+void gen_turn(int m, int knob, int delta) { edit_begin(); gc_turn(m, knob, delta); edit_end(); }
+void gen_view(int m, GenView *v) { gen_lock(); gc_view(m, v); gen_unlock(); }
+void gen_set_turn(int m, int i, int dir) { edit_begin(); gc_set_turn(m, i, dir); edit_end(); }
+void gen_seq_focus(int track, int step) {
+    if (gc_seq_focused() == (track < 0 || step < 0 ? -1 : track * S4AV_STEPS + step)) return;   /* every frame: no lock */
+    edit_begin(); gc_seq_focus(track, step); edit_end();
+}
+void gen_seq_toggle(int track, int step) { edit_begin(); gc_seq_toggle(track, step); edit_end(); }
+void gen_seq_mute(int track) { edit_begin(); gc_seq_mute(track); edit_end(); }
+int gen_seq_note(int track, int step, int *part) { gen_lock(); int n = gc_seq_note(track, step, part); gen_unlock(); return n; }
 const char *gen_trick_name(int m, int t) { return gc_trick_name(m, t); }
 int gen_trick_on(int m, int t) { return gc_trick_on(m, t); }
 int gen_trick(int m, int t) { gen_lock(); int r = gc_trick(m, t); gen_unlock(); return r; }
