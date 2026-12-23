@@ -440,7 +440,9 @@ const char *midi_net_name(void) {
     }
     if (ipt[0]) ip = ipt;
 #endif
+#ifndef __SWITCH__
     gethostname(host, sizeof host);
+#endif
     snprintf(b, sizeof b, "%s  %s", host, ip);
     return b;
 }

@@ -27,6 +27,8 @@ make test        # click timing, demo render, audio checks, save
 make shots       # layout screenshots at 720x720 / 640x480 -> shots/
 make aarch64     # build/daw4all.aarch64 (zig or aarch64-linux-gnu-gcc)
 make port        # dist/daw4all-<version>-PortMaster.zip
+make switch      # dist/daw4all-<version>-Switch.nro (Docker + devkitPro's image)
+make console-sim # build/daw4all.console: the Switch code paths on the desktop, for test/console.py
 make sd          # copy the handheld build to the SD card (SDCARD=...)
 ```
 
@@ -74,6 +76,7 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
 | `src/edit.c` + `src/edit/*.c` | every non-drawing action: `arrange`, `roll`, `cut`, `synth`, `mix`, `matrix`, `gen`, `perform`, `settings`, `browser`, `record`, `lanes` (automation + linked clips), `tour`, `actions` (do_action), `frame` (per-frame work, autosave) |
 | `src/ui.c` + `src/ui/*.c` | `base` (themes, primitives, fonts, layout), `bars` (top bar, hints, HUDs), one file per tab, `overlays`, `frame` (ui_draw) |
 | `src/input.c` | physical buttons -> actions, four mapping layers, repeat |
+| `src/console.c`, `src/console.h` | what the Switch build does differently: folders and bundled files, replacing a file (its `rename()` never overwrites), audio thread, FN on L3. `D4A_CONSOLE` is a constant 0 elsewhere |
 | `src/fn.c` | Linux FN discovery and key-state polling, with portable stubs |
 | `third_party/sample4all/` | Independent C11 sample bank, pad mapping and voice playback. See its [host contract](../third_party/sample4all/README.daw4all.md). |
 | `src/midi.c` | raw ALSA MIDI in/out (reader and writer threads, timestamped), USB/WiFi switches, MIDI learn/save |

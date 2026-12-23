@@ -932,7 +932,7 @@ static double g_load;
 static void callback(void *ud, Uint8 *stream, int len) {
     (void)ud;
     static int ftz;
-    if (!ftz) { ftz_on(); ftz = 1; }
+    if (!ftz) { ftz_on(); ftz = 1; if (D4A_CONSOLE) console_audio_thread(); }
     Uint64 t0 = SDL_GetPerformanceCounter();
     int frames = len / (int)(2 * sizeof(float));
     audio_render((float *)stream, frames);

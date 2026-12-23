@@ -77,6 +77,7 @@ static int find_action(const char *s) {
 int mapping_load(const char *dir) {
     mapping_defaults();
     char p[1100]; map_path(p, sizeof p, dir);
+    if (D4A_CONSOLE) console_recover(p);
     FILE *f = fopen(p, "r");
     if (!f) return -1;
     int old[NLAYERS][B_COUNT];
@@ -114,6 +115,7 @@ int mapping_save(const char *dir) {
             if (b != B_SELECT && b != B_START && b != B_FN)
                 fprintf(f, "%s.%s = %s\n", LAYER_NAME[l], BNAME[b], ACT_KEY[g_pad_map[l][b]]);
     int ok = fclose(f) == 0;
+    if (D4A_CONSOLE) return ok ? console_replace(tmp, p) : -1;
     return ok && rename(tmp, p) == 0 ? 0 : -1;
 }
 
