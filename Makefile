@@ -19,14 +19,14 @@ BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
+S4A_DIR  = third_party/seq4all
 SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
+HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
-S4A_DIR  = third_party/seq4all
 S4A_SRC  = src/gen_core.c $(wildcard $(S4A_DIR)/core/*.c) $(wildcard $(S4A_DIR)/ui/*.c)
-S4A_HDR  = $(wildcard $(S4A_DIR)/core/*.h) $(wildcard $(S4A_DIR)/ui/*.h) src/gen_core.h
-S4A_FLAGS = -std=gnu11 -O2 -fno-math-errno -Wno-unused-parameter -Dtheme_set=s4a_theme_set -I$(S4A_DIR)/core -I$(S4A_DIR)/ui -Isrc
+S4A_HDR  = $(wildcard $(S4A_DIR)/core/*.h) $(wildcard $(S4A_DIR)/ui/*.h) src/gen_core.h src/gen_view.h
+S4A_FLAGS = -std=gnu11 -O2 -fno-math-errno -Wno-unused-parameter -Dtheme_set=s4a_theme_set -DS4A_VIEW -I$(S4A_DIR)/core -I$(S4A_DIR)/ui -Isrc
 
 # wave4all's engine (Vital's synthesis as one unit) + pffft (NEON on the R36)
 W4_DIR    = third_party/wave4all
@@ -138,6 +138,7 @@ test: build/$(BIN).host
 	python3 test/midiclock.py ./build/$(BIN).host
 	python3 test/gen.py ./build/$(BIN).host
 	python3 test/gen-chooser.py ./build/$(BIN).host
+	python3 test/gen-stage.py ./build/$(BIN).host
 	python3 test/arrange-select-move.py ./build/$(BIN).host
 	python3 test/arrange-clip-preview-bounds.py ./build/$(BIN).host
 	python3 test/split.py ./build/$(BIN).host

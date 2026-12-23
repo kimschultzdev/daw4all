@@ -5,6 +5,7 @@
  * Test mode (no window, no audio device, virtual time at 60 frames/s):
  *   D4A_TEST=1 D4A_RES=720x720 D4A_SECONDS=4 D4A_WAV=out.wav \
  *   D4A_SCRIPT="0:tab=2,0.5:tap=START,3:shot=a.png" ./build/daw4all.host
+ * D4A_CLOCK0=<seconds> starts the test clock there: some handhelds' SDL clock counts from 1970.
  * Script commands (see run_cmd): tap=BTN, down=BTN, up=BTN, tab=n,
  * cursor=x.y, zoom=n, tempo=bpm, play, stop, click=0|1, shot=path, quit.
  * Everything the audio engine renders goes into the WAV, so a script can
@@ -205,7 +206,7 @@ static void run_cmd(char *c) {
     /* plug=engine/preset: put a plugin on the current track */
     else if (IS("plug")) { int e = 0, pr = 0; sscanf(v, "%d/%d", &e, &pr); song_lock(); track_set_engine(g_ui.track, clampi(e, 0, NENGINES - 1), pr); song_unlock(); }
     /* 1.15: engine=0|1 (LITE / WAVE), wpre=preset (WAVE, current track), gen=track/mode/part
-     * (mode 1.. = STEPS BUBBLES MOODS TUNES SONG DICE DRUMMER, 0 = off), genrow=row.col,
+     * (mode 1.. = GM_* + 1 in gen_view.h, 0 = off), genrow=row.col,
      * genturn=knob/delta, print=track, warp (the selected audio clip, as ARRANGE does) */
     else if (IS("engine")) { g_wave_mode = atoi(v) ? 1 : 0; wave_sync(); d4a_log("test: engine %s, %d WAVE channel(s)", g_wave_mode ? "WAVE" : "LITE", wave_count()); }
     else if (IS("wpre") && g_song.tr[g_ui.track].engine <= ENG_PLUCK) { Track *tr = &g_song.tr[g_ui.track]; song_lock(); preset_apply(tr, tr->engine, atoi(v)); tr->preset = (uint8_t)atoi(v); song_unlock(); wave_sync();
@@ -215,6 +216,23 @@ static void run_cmd(char *c) {
                             d4a_log("test: track %d GEN %s", t, m ? gen_mode_name(m - 1) : "off"); }
     else if (IS("genrow")) { sscanf(v, "%d.%d", &x, &y); g_ui.gen_row = x; g_ui.gen_col = y; }
     else if (IS("genturn")) { sscanf(v, "%d/%d", &x, &y); int t = g_ui.track; if (g_song.tr[t].gen) gen_turn(g_song.tr[t].gen - 1, x, y); }
+    else if (IS("genstate")) {               /* what the GEN tab shows: cursor, focused step, knobs, settings */
+        static GenView gv;
+        int m = g_song.tr[g_ui.track].gen - 1, st = 0;
+        char help[80] = "";
+        for (int b = 0; b < B_COUNT; b++) if (gen_shortcut(b)) snprintf(help + strlen(help), sizeof help - strlen(help), "%s ", BNAME[b]);
+        if (m < 0) d4a_log("genstate mode=OFF|in=0|help=%s|knobs=|sets=", help);
+        else {
+            char lb[4][16], vl[4][16], ks[160] = "", ss[160] = ""; int pc[4];
+            gen_view(m, &gv); gen_knobs(m, lb, vl, pc);
+            for (int i = 0; i < 4; i++) snprintf(ks + strlen(ks), sizeof ks - strlen(ks), "%s:%s;", lb[i], vl[i]);
+            for (int i = 0; i < gv.nset; i++) snprintf(ss + strlen(ss), sizeof ss - strlen(ss), "%s:%s;", gv.set_label[i], gv.set_value[i]);
+            const S4AStepView *sv = &gv.e.seq.st[g_ui.gen_trk][g_ui.gen_step]; st = m == GM_STEPS;
+            d4a_log("genstate mode=%s|in=%d|row=%d|col=%d|box=%d|track=%d|step=%d|on=%d|note=%d|vel=%d|mute=%d|hash=%08x|help=%s|knobs=%s|sets=%s",
+                    gen_mode_name(m), gen_inside(), g_ui.gen_row, g_ui.gen_col, g_ui.gen_box, g_ui.gen_trk, g_ui.gen_step,
+                    st && sv->on, st ? sv->note : 0, st ? sv->vel : 0, st && gv.e.seq.tr[g_ui.gen_trk].mute, gen_hash(), help, ks, ss);
+        }
+    }
     else if (IS("print")) { int t = clampi(atoi(v), 0, g_song.track_count - 1); int ci = gen_print(t, 4);
                             d4a_log("test: PRINT track %d -> clip %d, %d notes", t, ci, ci >= 0 ? g_song.clip[ci].nnotes : 0); }
     else if (IS("warp") && g_ui.clip >= 0) { char m[96] = ""; int w = edit_warp(g_ui.clip, m, sizeof m); audio_clip_render(g_ui.clip);
@@ -295,16 +313,18 @@ static int test_main(int lw, int lh) {
     if (ml && *ml && !(g_midilog = fopen(ml, "w"))) d4a_log("test: cannot write %s", ml);
     char *script = strdup(getenv("D4A_SCRIPT") ? getenv("D4A_SCRIPT") : "");
     double end = envi("D4A_SECONDS", 2);
+    if (getenv("D4A_CLOCK0")) g_t0 = atof(getenv("D4A_CLOCK0"));
     const int fps = 60, per = g_rate / fps;
     float *buf = malloc(sizeof(float) * 2 * per);
     char *next = script;
     for (int frame = 0; !g_ui.quit; frame++) {
-        g_vt = (double)frame / fps;
-        if (g_vt > end) break;
+        double at = (double)frame / fps;              /* script time; the clock may start elsewhere */
+        g_vt = g_t0 + at;
+        if (at > end) break;
         /* run every command whose time has come ("t:cmd,t:cmd") */
         while (next && *next) {
             char *colon = strchr(next, ':');
-            if (!colon || atof(next) > g_vt + 1e-9) break;
+            if (!colon || atof(next) > at + 1e-9) break;
             char *comma = strchr(colon + 1, ',');
             if (comma) *comma = 0;
             run_cmd(colon + 1);

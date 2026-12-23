@@ -91,6 +91,26 @@ static int hint_chip(int x, int y, int h, const char *btn, const char *what, Col
 
 /* d-pad chip with two drawn arrows (the font has no arrow glyphs): axis 0 = up/down, 1 = left/right */
 
+/* SELECT + button on GEN: its name at the cursor's place, NULL where it does nothing */
+const char *gen_shortcut(int b) {
+    int on = g_song.tr[g_ui.track].gen > 0, in = gen_inside(), steps = in && g_ui.gen_in == GM_STEPS + 1, row = on ? g_ui.gen_row : 0;
+    if (!pad_action_for(LAYER_EDIT, b)) return NULL;
+    switch (b) {
+    case B_A: return steps ? "step on / off" : in ? NULL : row == 0 ? "toggle GEN" : row == 2 ? "toggle trick" : row == 3 ? "edit picture" : NULL;
+    case B_B: return in ? "leave picture" : row == 0 && on ? "GEN off" : NULL;
+    case B_X: return steps ? "mute track" : NULL;
+    case B_Y: return "PRINT";
+    case B_L2: return steps ? "16 steps back" : in || !on ? NULL : "turn knob -";
+    case B_R2: return steps ? "16 steps on" : in || !on ? NULL : "turn knob +";
+    case B_LEFT: case B_RIGHT:
+        if (!in && ((row == 1 && b == B_LEFT) || (row == 2 && b == B_RIGHT))) return NULL;   /* the outer columns */
+        return steps ? "step" : in ? "setting" : row == 0 ? "engine" : "select";
+    case B_UP: return "octave up";
+    case B_DOWN: return "octave down";
+    }
+    return NULL;
+}
+
 /* Show actual assignments, including stick clicks which rarely fit in the footer. */
 static void draw_shortcuts(void) {
     int l = pad_layer(), u = g_lay.u, p = g_lay.pad;
@@ -100,10 +120,19 @@ static void draw_shortcuts(void) {
     int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;
     const Track *tr = &g_song.tr[g_ui.track];
     const char **bn = g_ui.kb_hints ? KEYNAME : BNAME;
-    const int order[] = { B_A,B_B, B_X,B_Y, B_L1,B_R1, B_L2,B_R2, B_L3,B_R3, B_LEFT,B_RIGHT, B_UP,B_DOWN };
+    int order[] = { B_A,B_B, B_X,B_Y, B_L1,B_R1, B_L2,B_R2, B_L3,B_R3, B_LEFT,B_RIGHT, B_UP,B_DOWN };
     int rows = 7;
     if (l == LAYER_FN && !(g_pad_map[l][B_UP] || g_pad_map[l][B_DOWN] ||
         g_pad_map[l][B_LEFT] || g_pad_map[l][B_RIGHT])) rows = 5;
+    if (l == LAYER_EDIT && g_ui.tab == TAB_GEN) {     /* only what works here; the face buttons close up, pairs stay pairs */
+        int n = 0;
+        for (int i = 0; i < 14; i++) {
+            if (i >= 4 && i % 2 == 0 && n % 2) order[n++] = -1;
+            if (gen_shortcut(order[i])) order[n++] = order[i];
+        }
+        if (n % 2) order[n++] = -1;
+        rows = n / 2;
+    }
     int rh = u * 3 / 2, w = g_lay.W - 6*p, x = 3*p;
     if (w > 32*u) { w = 32*u; x = (g_lay.W - w)/2; }
     int hist = l == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || g_ui.tab == TAB_ROLL) ? 3 : 0;
@@ -124,6 +153,7 @@ static void draw_shortcuts(void) {
     text_r(F_SEMI, S_SM, x+w-u/2, vcen(S_SM,y+p,rh), TEXT, info);
     hline(x+u/2,y+rh+2*p,w-u,LINE);
     for (int i = 0; i < rows*2; i++) {
+        if (order[i] < 0) continue;
         int b = order[i], a = pad_action_for(l, b), xx = x + w/2*(i%2) + u/2, yy = y+3*p+rh*(1+i/2);
         int on = (a == ACT_ARM && tr->armed) || (a == ACT_SOLO && tr->solo) || (a == ACT_MUTE && tr->mute) ||
                  (a == ACT_LOOP && g_song.loop_on) || (a == ACT_RECORD && g_ui.rec) ||
@@ -134,15 +164,7 @@ static void draw_shortcuts(void) {
         const char *name = ACT_NAME[a];
         if (l == LAYER_EDIT) {
             if (g_ui.tab == TAB_GEN) {
-                if (b == B_A) name = g_ui.gen_row == 2 ? "toggle trick" : "toggle GEN";
-                else if (b == B_B) name = g_ui.gen_row >= 1 ? "page -" : "GEN off";
-                else if (b == B_X) name = "page +";
-                else if (b == B_Y) name = "PRINT";
-                else if (b == B_L2) name = "turn knob -";
-                else if (b == B_R2) name = "turn knob +";
-                else if (b == B_UP) name = "octave up";
-                else if (b == B_DOWN) name = "octave down";
-                else if (b == B_LEFT || b == B_RIGHT) name = "select knob / row";
+                name = gen_shortcut(b);
             } else if (g_ui.tab == TAB_SYNTH) {
                 if (b == B_A) name = "audition";
                 else if (b == B_B) name = "reset value";
@@ -248,7 +270,19 @@ static void draw_hints(void) {
             break;
         }
         case TAB_MATRIX: a = "add / pick"; bb = "clear"; xx = "source"; yy = "dest"; ha = "amount/change"; break;
-        case TAB_GEN: a = g_ui.gen_row == 0 ? "on / off" : g_ui.gen_row == 3 ? "trick" : "--"; bb = g_ui.gen_row >= 2 ? "page -" : "off"; xx = "page +"; yy = "PRINT"; ha = "turn knob"; break;
+        case TAB_GEN:
+            yy = "PRINT";
+            if (gen_inside() && g_ui.gen_in == GM_STEPS + 1) {
+                a = "step"; bb = "done"; xx = "mute"; ha = "note / velocity";
+                x = hint_chip(x, cy, ch, "L2 R2", "16 steps", DIM);
+            } else if (gen_inside()) {
+                bb = "done";
+                x = hint_chip(x, cy, ch, "< >", "setting", DIM);
+                x = hint_chip(x, cy, ch, "UP DOWN", "change", DIM);
+            } else if (g_ui.gen_row == 0) { a = "on / off"; bb = g_song.tr[g_ui.track].gen ? "off" : ""; }
+            else if (g_ui.gen_row == 1) ha = "turn knob";
+            else a = g_ui.gen_row == 2 ? "trick" : "edit";
+            break;
         case TAB_MIX: {
             int r = g_ui.mix_row, ch = g_ui.mix_ch;
             int knob = r < 7 || r >= 11;

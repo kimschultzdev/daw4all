@@ -77,6 +77,12 @@ Opens the clip selected in ARRANGE.
   the note under the cursor (X length / Y velocity).** A new note repeats the last note's length.
   **hold A + L2 / R2** scales every velocity in the clip by 0.9 / 1.1;
   **hold A + L3** makes the clip LEGATO (each note lasts until the next one starts).
+  **PLAY WINDOW:** a MIDI clip keeps all its notes and plays the part inside the window. Notes
+  outside it are gray: they can be edited but never sound. The window's length is the clip's
+  length in ARRANGE. The strip under the header shows the whole clip with the window framed.
+  **Hold SELECT:** right stick X moves the window and Y resizes it (a flick is 1/16, holding
+  speeds up to bars) · left stick zooms time / pitch · d-pad slides or transposes all notes ·
+  **R2 CROP** deletes everything outside the window (one undo step) · L2 quantises · X / Y redo / undo.
 - Audio clip (CUT): pick a box with the d-pad, hold A + d-pad to change it.
   **Left stick makes fast/coarse changes, right stick makes small/precise changes** of the
   selected box. START / END trim, GAIN, FADE IN / OUT, PITCH (semitones, up/down = octave),
@@ -90,15 +96,24 @@ Opens the clip selected in ARRANGE.
 ## GEN
 The channel follows one of seq4all's engines; its own instrument (LITE, WAVE, SAMPLE4ALL, SAMPLER or
 MIDI OUT) plays the notes, in time with the song, the loop and Ableton Link.
-Rows: **ENGINE** (left/right: OFF, STEPS, BUBBLES, MOODS, TUNES, SONG, DICE, DRUMMER; A on/off) ·
-**KNOBS** (the engine's four live parameters) · **TRICKS** (eight switches, A toggles).
+**ENGINE** is on top (left/right: OFF, STEP SEQUENCER, PARTICLES, HARMONY, MELODY, ALEATORIC,
+BREAKBEAT; A on/off, B off). Under it, side by side: **KNOBS** (the engine's four live parameters),
+the engine's **PICTURE** and **TRICKS** (eight switches, A toggles). Left/right moves between the
+three, up from the top returns to ENGINE.
 - Turn a knob: **hold A + d-pad** or **L2 / R2**. The **two sticks turn all four knobs at once**:
   L↔ knob 1, L↕ knob 2, R↔ knob 3, R↕ knob 4.
-- **X / B** on KNOBS or TRICKS: the engine's next / previous page. **B** on ENGINE turns GEN off.
+- **A** on the picture enters it, **B** leaves it.
+- Inside **STEP SEQUENCER**: d-pad moves over tracks and steps · A step on / off · hold A + up/down
+  note · hold A + left/right velocity · sticks: the step's note, velocity, gate and probability
+  (on an empty step they create a note) · L2 / R2 16 steps back / on (tracks longer than 16) · X mutes the track.
+  Outside the picture the knobs are the track's: LENGTH, RATE, SWING, TRANSPOSE.
+- Inside the other engines: left/right picks a setting, up/down changes it, the sticks still turn
+  the knobs. PARTICLES: PHYSICS, PARTICLE, RANGE · HARMONY: VOICING, CHORD LENGTH, BASS PATTERN ·
+  MELODY: STYLE, PHRASE LENGTH · ALEATORIC: ALGORITHM, STEP RATE · BREAKBEAT: LOOP LENGTH.
 - **Y = PRINT** on the plain layer: what the channel played in the loop (loop on) or in the last 4 bars becomes a normal MIDI clip at the same place (after the channel's last clip if that place is taken).
-- **Hold SELECT in GEN**: A toggles GEN / the selected trick; B turns GEN off on ENGINE or goes to the previous page on KNOBS/TRICKS; X goes to the next page; Y prints a clip; L2/R2 turn the selected knob; up/down transpose by an octave; left/right navigate GEN rows and controls.
+- **Hold SELECT in GEN**: up/down transpose by an octave; the pop-up lists what the other buttons do at the cursor's place.
 - The song's KEY (SETTINGS > SONG) is the engines' key. Their patterns save with the song.
-- DRUMMER plays GM drum notes. Pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
+- BREAKBEAT plays GM drum notes. Pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
 
 ## SYNTH · sample4all
 
@@ -274,7 +289,7 @@ switch tabs or close.
 
 ## R36 bench / self-test
 `daw4all bench.sh` in Ports renders the demo through the engine without a window
-or audio device, including WAVE, GEN and sample4all with DRUMMER. It also checks the built-in presets. It writes `ports/daw4all-bench/bench.txt`
+or audio device, including WAVE, GEN and sample4all with BREAKBEAT. It also checks the built-in presets. It writes `ports/daw4all-bench/bench.txt`
 (realtime factor, voices, CPU governor) and `presets.txt` (peak of every preset).
 Send both files when reporting performance.
 

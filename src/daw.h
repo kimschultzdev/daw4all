@@ -257,7 +257,15 @@ int  gen_parts(void);
 const char *gen_part_name(int p);
 void gen_knobs(int m, char label[4][16], char value[4][16], int pct[4]);
 void gen_turn(int m, int knob, int delta);   /* 0..3 K1..K4, 4 SELECT, 5 ALGO, 6 PRESET */
-void gen_page(int m, int dir);
+#include "gen_view.h"
+void gen_view(int m, GenView *v);
+void gen_set_turn(int m, int i, int dir);    /* a setting without a knob (GenView.set_*) */
+void gen_seq_focus(int track, int step);     /* the STEP SEQUENCER step the knobs edit, -1 = the track */
+void gen_seq_toggle(int track, int step);
+void gen_seq_mute(int track);
+int  gen_seq_note(int track, int step, int *part);   /* MIDI note of a step, -1 = off */
+const char *gen_shortcut(int button);        /* what SELECT + button does on GEN now, NULL = nothing */
+int  gen_inside(void);                       /* the cursor is inside the engine's picture */
 const char *gen_trick_name(int m, int t);
 int  gen_trick_on(int m, int t);
 int  gen_trick(int m, int t);
@@ -307,7 +315,10 @@ typedef struct {
     int    sa_scope;         /* 1.25: SYNTH on a kit edits 0 = the channel (all pads), 1 = the selected pad */
     int    mix_bank;        /* first channel of the visible mixer bank */
     int    mat_row, mat_col;
-    int    gen_row, gen_col;  /* GEN tab cursor */
+    int    gen_row, gen_col;  /* GEN tab cursor: ENGINE, KNOBS, TRICKS, PICTURE */
+    int    gen_in;            /* inside the picture of engine gen_in - 1; 0 = outside */
+    int    gen_trk, gen_step; /* ... of the STEP SEQUENCER */
+    int    gen_box;           /* ... of the others: which setting */
     int    mat_pick;        /* 0 off, 1 picking SOURCE, 2 picking DESTINATION */
     int    mat_pick_cat, mat_pick_sel, mat_pick_row;
     int    rec;             /* record armed */

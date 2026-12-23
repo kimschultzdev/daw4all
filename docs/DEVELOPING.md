@@ -82,6 +82,7 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
 | `src/wave.cpp`, `src/wave.h` | WAVE engine: wave4all `SoundEngine` per channel (cap = WAVE CHANNELS), `.w4p` presets, PLAY knobs; instances made on the UI thread under `audio_lock`, played on the audio thread |
 | `src/gen.c` | GEN channels, daw4all side: routing snapshot, playhead -> seq4all pulses (1 tick = 4 pulses), notes -> `synth_note_on` with sample delay, capture ring, PRINT, save line `gen4all <hex>` |
 | `src/gen_core.c`, `src/gen_core.h` | the seq4all shell: `pf_*` stubs, engine API (`gc_*`); includes only seq4all headers (gen.c only daw4all headers) |
+| `src/gen_view.h` | `GenView`: the snapshot of one engine that the GEN tab draws (seq4all's `s4a_view.h` plus names and settings) |
 | `src/dsp.cpp` | offline DSP: `dsp_resample` (audio-resampler sinc) and `dsp_stretch` (Signalsmith Stretch); WSOLA / linear are fallbacks in song.c |
 | `third_party/` | wave4all (Vital engine src), seq4all core (clock.c patched, marked `daw4all:`), audio-resampler, signalsmith-stretch / -linear, Link, asio |
 | `src/link.cpp` | Ableton Link (the only C++ TU), guarded/lazy |
