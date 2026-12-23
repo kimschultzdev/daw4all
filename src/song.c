@@ -793,10 +793,12 @@ int song_save(const char *path) {
     fsync(fileno(f));                    /* the file must be on the card before it replaces the old one */
 #endif
     if (fclose(f) != 0) return -1;
+    if (D4A_CONSOLE) return console_replace(tmp, path);
     return rename(tmp, path) == 0 ? 0 : -1;
 }
 
 int song_load(const char *path) {
+    if (D4A_CONSOLE) console_recover(path);
     FILE *f = fopen(path, "r");
     if (!f) return -1;
     static char line[40000];   /* the gen4all line (seq4all patterns) is long */

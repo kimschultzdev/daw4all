@@ -95,8 +95,28 @@ static int guide_button(void) {
     return guide.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON && back.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON &&
            guide.value.button == back.value.button ? B_SELECT : B_FN;
 }
+/* A console pad has no FN: the left stick's click is FN while it is held, and L3 when only
+ * tapped. With A, SELECT or START already down it is L3 at once, for their own shortcuts. */
+static int console_fn(int b, int down, double t) {
+    static int held;                    /* 1 = held as FN, 2 = and another button was used with it */
+    static double since;
+    if (b != B_L3) { if (down && held) held = 2; return 0; }
+    if (down) {
+        if (g_pad.down[B_A] || g_pad.down[B_SELECT] || g_pad.down[B_START]) return 0;
+        held = 1; since = t;
+        fn_source(FN_CONTROLLER, 1, t);
+        return 1;
+    }
+    if (!held) return 0;
+    int tap = held == 1 && t - since < 0.35;
+    held = 0;
+    fn_source(FN_CONTROLLER, 0, t);
+    if (tap) { pad_press(B_L3, t); pad_release(B_L3, t); }
+    return 1;
+}
 static void controller_edge(int b, int down, double t) {
     g_ui.kb_hints = 0;
+    if (D4A_CONSOLE && console_fn(b, down, t)) return;
     if (b == B_FN) fn_source(FN_CONTROLLER, down, t);
     else if (down) pad_press(b, t);
     else pad_release(b, t);
@@ -185,6 +205,11 @@ static void run_cmd(char *c) {
 #define IS(k) (!strcmp(c, k))
     if (IS("tap"))        { int b = name_button(v); pad_press(b, g_vt); pad_release(b, g_vt); }
     else if (IS("down"))  pad_press(name_button(v), g_vt);
+    else if (D4A_CONSOLE && IS("cdown")) controller_edge(name_button(v), 1, g_vt);   /* as the pad driver sends it */
+    else if (D4A_CONSOLE && IS("cup"))   controller_edge(name_button(v), 0, g_vt);
+    else if (D4A_CONSOLE && IS("padstate"))
+        fprintf(stderr, "padstate layer=%d tab=%d track=%d armed=%d pads=%d page=%d\n", g_pad.down[B_FN] ? LAYER_FN : 0, g_ui.tab, g_ui.track,
+                g_song.tr[g_ui.track].armed, g_ui.pads, g_ui.set_page);
     else if (IS("up"))    pad_release(name_button(v), g_vt);
     else if (IS("act"))   { int a = name_action(v); if (a > 0) do_action(a); }
     else if (IS("tab"))   g_ui.tab = clampi(atoi(v), 0, NTABS - 1);
@@ -401,6 +426,7 @@ int main(int argc, char **argv) {
     g_notelog = getenv("D4A_NOTELOG") != NULL;
     { extern int synth_preset_stats(void); if (getenv("D4A_PRESETSTAT")) return synth_preset_stats() ? 0 : 1; }
     (void)argc; (void)argv;
+    if (D4A_CONSOLE) console_init();
     g_test = envi("D4A_TEST", 0);
     if (!g_test) g_t0 = now_seconds();
     d4a_log("daw4all %s -- %s", D4A_VERSION, D4A_CREDIT);
@@ -467,6 +493,7 @@ int main(int argc, char **argv) {
     int native = pad_native();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
+    if (D4A_CONSOLE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   /* a touch would also be a click = button A */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK | SDL_INIT_EVENTS
                  | (native ? 0 : SDL_INIT_GAMECONTROLLER)) != 0) {
         d4a_log("SDL_Init: %s", SDL_GetError()); return 1;
@@ -516,7 +543,7 @@ int main(int argc, char **argv) {
     SDL_RaiseWindow(win);
     SDL_ShowCursor(full ? SDL_DISABLE : SDL_ENABLE);
     if (ui_init(r) != 0) { d4a_log("ui init failed"); return 1; }
-    SDL_StartTextInput();
+    if (!D4A_CONSOLE) SDL_StartTextInput();   /* there it opens the on-screen keyboard */
 
     if (!native)
         for (int i = 0; i < SDL_NumJoysticks() && !g_gc; i++)
@@ -582,7 +609,9 @@ int main(int argc, char **argv) {
                     if (nlw != g_lay.W || nlh != g_lay.H) {
                         layout_compute(nlw, nlh);
                         SDL_RenderSetLogicalSize(r, nlw, nlh);
+                        int th = D4A_CONSOLE ? theme_current() : 0;
                         ui_init(r);          /* re-bake the font atlas at the new unit size */
+                        if (D4A_CONSOLE) theme_set(th);   /* docking resizes the screen; keep the user's theme */
                     }
                 }
                 g_ui.dirty = 1;
@@ -741,5 +770,6 @@ int main(int argc, char **argv) {
     SDL_DestroyRenderer(r);
     SDL_DestroyWindow(win);
     SDL_Quit();
+    if (D4A_CONSOLE) console_exit();
     return 0;
 }

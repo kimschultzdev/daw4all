@@ -252,6 +252,7 @@ static int font_init(void) {
     for (int s = 0; s < NSIZES; s++) sum += g_size_px[s];
     g_atlas_w = 1024; g_atlas_h = sum <= 90 ? 512 : sum <= 180 ? 1024 : 2048;
     if (sum > 180) g_atlas_w = 2048;
+    if (D4A_CONSOLE && sum > 110) g_atlas_w = g_atlas_h = 2048;   /* docked, 1920x1080: the largest size fell out of 1024x1024 */
     unsigned char *bmp = calloc((size_t)g_atlas_w * g_atlas_h, 1);
     if (!bmp) return -1;
     stbtt_pack_context pc;

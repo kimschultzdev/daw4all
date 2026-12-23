@@ -16,6 +16,7 @@ other size the handheld reports (landscape or portrait).
 
 - **HARMONY** shows each chord's function next to its name (IV7 D13), and the PROGRESSION knob
   shows the progression's everyday name under its technical one.
+- **Nintendo Switch** homebrew build (`.nro`), experimental. See the controls guide for its buttons.
 
 ## 1.2.0
 

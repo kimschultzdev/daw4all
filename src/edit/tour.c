@@ -13,7 +13,7 @@ int rec_summary(char *b, int n) {
         k++;
     }
     if (k > 3) snprintf(who + strlen(who), sizeof who - strlen(who), " +%d", k - 3);
-    if (!k) snprintf(who, sizeof who, "no armed channel (FN + A)");
+    if (!k) snprintf(who, sizeof who, "no armed channel (" FN_KEY " + A)");
     char extra[64] = "";
     if (g_countin) snprintf(extra, sizeof extra, "  \xC2\xB7  count-in %d bar%s", g_countin, g_countin > 1 ? "s" : "");
     if (g_song.rec_src == REC_NOTES)
@@ -32,9 +32,9 @@ static const char *TOUR[][2] = {
     { "This is ARRANGE: channels down, bars across.", "Move with the d-pad. A on an empty bar makes a clip; on a clip, selects it." },
     { "R1 opens ROLL/CUT, the clip's piano roll.", "A places a note, the d-pad moves, hold A + d-pad sets length / pitch. Place four." },
     { "Tap START to play. Tap START again to stop.", "Hold START to see the project shortcuts (tempo, loop, save...)." },
-    { "Hold FN to see the channel shortcuts.", "FN + A arms this channel for recording (R lights up)." },
+    { "Hold " FN_KEY " to see the channel shortcuts.", FN_KEY " + A arms this channel for recording (R lights up)." },
     { "START + A turns REC on. The strip at the bottom says what it records.", "SETTINGS > RECORD sets count-in, OVERDUB / REPLACE and quantise." },
-    { "Tap START and play: pads (FN + R3), the keyboard or MIDI.", "Tap START to stop. SELECT + Y undoes, SELECT + X redoes." },
+    { "Tap START and play: pads (" FN_KEY " + R3), the keyboard or MIDI.", "Tap START to stop. SELECT + Y undoes, SELECT + X redoes." },
     { "That is the loop: clip, notes, play, arm, record.", "START + X: SETTINGS (save, tempo, swing, this walkthrough). Have fun." },
 };
 #define TOUR_N ((int)(sizeof TOUR / sizeof TOUR[0]))

@@ -85,7 +85,7 @@ static void mix_action(int a) {
                     ui_toast("DUCK now follows %s  \xC2\xB7  hold A + d-pad on other channels sets how deep", g_song.tr[ch].name);
                 }
                 else if (row >= 11) ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets%s", row == 12 ? "  \xC2\xB7  A: this channel is the source" : "");
-                else if (row < 7) ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets  \xC2\xB7  FN + A arms the channel");
+                else if (row < 7) ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets  \xC2\xB7  " FN_KEY " + A arms the channel");
                 else if (row == 8) { undo_push(0); song_lock(); g_song.tr[ch].mute ^= 1; song_unlock(); }
                 else if (row == 9) { undo_push(0); song_lock(); g_song.tr[ch].solo ^= 1; song_unlock(); }
                 else if (row == 10) automation_add(ch);

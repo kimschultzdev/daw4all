@@ -42,8 +42,8 @@ static void draw_settings(void) {
     if (g_ui.set_page >= 0 && g_ui.set_page < SET_COUNT)
         text_r(F_SEMI, S_SM, x + w - u / 2, y + u / 2, DIM, SET_SUB[g_ui.set_page]);
     int ty = y + u * 3 / 2, th = u * 3 / 2;
-    int tw = (w - u) / SET_COUNT;
-    for (int i = 0; i < SET_COUNT; i++) {
+    int tw = (w - u) / SET_SHOWN;
+    for (int i = 0; i < SET_SHOWN; i++) {
         int tx = x + u / 2 + i * tw;
         int on = i == g_ui.set_page;
         rbox(tx, ty, tw - 2, th, u / 5, on ? PANEL2 : PANEL);

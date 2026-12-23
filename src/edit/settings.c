@@ -23,7 +23,7 @@ const char *settings_row(int i, int *hdr) {
     static char b[160];
     *hdr = 0;
     if (g_ui.set_page == SET_PAD) {
-        if (i == 0) { snprintf(b, sizeof b, "LAYER   < %s >", g_ui.map_layer == 0 ? "PLAIN" : g_ui.map_layer == 1 ? "HOLD SELECT" : g_ui.map_layer == LAYER_FN ? "HOLD FN" : "HOLD START"); *hdr = 1; return b; }
+        if (i == 0) { snprintf(b, sizeof b, "LAYER   < %s >", g_ui.map_layer == 0 ? "PLAIN" : g_ui.map_layer == 1 ? "HOLD SELECT" : g_ui.map_layer == LAYER_FN ? "HOLD " FN_KEY : "HOLD START"); *hdr = 1; return b; }
         int bt = pad_row_button(i);
         snprintf(b, sizeof b, "%-7s %s", BNAME[bt], ACT_NAME[g_pad_map[g_ui.map_layer][bt]]);
         return b;
@@ -127,10 +127,10 @@ static void settings_action(int a) {
     static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
     if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) {
         int k = 0;
-        for (int i = 0; i < SET_COUNT; i++) if (ORDER[i] == g_ui.set_page) k = i;
+        for (int i = 0; i < SET_SHOWN; i++) if (ORDER[i] == g_ui.set_page) k = i;
         if (g_ui.set_page == SET_PAD) mapping_save(g_data);
         if (g_ui.set_page == SET_MIDI) { g_midi_learn = 0; midi_save(g_data); }
-        k = (k + (a == ACT_TAB_NEXT ? 1 : SET_COUNT - 1)) % SET_COUNT;
+        k = (k + (a == ACT_TAB_NEXT ? 1 : SET_SHOWN - 1)) % SET_SHOWN;
         g_ui.set_page = ORDER[k]; g_ui.ov_sel = 0; g_ui.ov_scroll = 0;
         return;
     }

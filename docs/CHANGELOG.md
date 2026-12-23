@@ -6,6 +6,7 @@
 - GEN HARMONY: the PROGRESSION knob shows the technical name in white and the everyday name in gray under it. Every other control keeps technical names only.
 - GEN HARMONY: the chord boxes follow EXTENSIONS, so a box and the sounding chord always read the same. Before, a box could say A while A13 played.
 - Fixed: long progressions were cut short on the PROGRESSION knob.
+- New: a Nintendo Switch homebrew build (`.nro`), experimental. Hold the left stick's click (L3) for the FN layer. MIDI ports, Ableton Link and audio input are not available there.
 
 ## 1.2.0 · PLAY WINDOW, editable GEN pictures
 

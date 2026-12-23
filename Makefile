@@ -6,6 +6,7 @@
 #   make shots     layout previews of every tab at 720x720 and 640x480 -> shots/
 #   make aarch64   handheld binary build/daw4all.aarch64 (aarch64-linux-gnu-gcc, else zig cc)
 #   make port      PortMaster zip in dist/
+#   make switch    Nintendo Switch homebrew .nro in dist/ (Docker + devkitPro)
 #   make sd        copy the handheld build to the SD card (only when Kim says so)
 #   make clean
 #
@@ -21,7 +22,7 @@ ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
 S4A_DIR  = third_party/seq4all
 SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
+HDR = src/console.h third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_SRC  = src/gen_core.c $(wildcard $(S4A_DIR)/core/*.c) $(wildcard $(S4A_DIR)/ui/*.c)
@@ -80,7 +81,7 @@ RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
-.PHONY: host test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
+.PHONY: host console-sim switch test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
 
 host: build/$(BIN).host
 build/host/%.o: src/%.c $(HDR)
@@ -116,9 +117,22 @@ build/host/dsp.o: src/dsp.cpp
 build/$(BIN).host: $(HOST_OBJ) $(EXTRA_HOST) build/link.host.o
 	$(CXX) $(CXXFLAGS) -o $@ $(HOST_OBJ) $(EXTRA_HOST) build/link.host.o $(HOST_LIBS) -lm -lpthread
 
+# The Nintendo Switch code paths (src/console.h) as a desktop program, for test/console.py
+CSIM_SRC = $(filter src/%,$(SRC)) src/console.c
+CSIM_OBJ = $(CSIM_SRC:src/%.c=build/console/%.o)
+console-sim: build/$(BIN).console
+build/console/%.o: src/%.c $(HDR)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(HOST_FLAGS) -DD4A_CONSOLE_SIM -c $< -o $@
+build/console/link.o: src/link.cpp src/link.h
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+build/$(BIN).console: $(CSIM_OBJ) build/console/link.o build/host/sa/sample4all.o $(EXTRA_HOST)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(HOST_LIBS) -lm -lpthread
+
 # Smoke test 1: an empty song, click on at 120 BPM, 2 s of play -> exactly 4 clicks.
 # Smoke test 2: the demo through every tab, a WAV render, and a song save + reload.
-test: build/$(BIN).host
+test: build/$(BIN).host build/$(BIN).console
 	$(MAKE) ui-input-test
 	$(MAKE) sample-index-test
 	$(MAKE) ui-config-test
@@ -154,6 +168,7 @@ test: build/$(BIN).host
 	python3 test/chop.py ./build/$(BIN).host
 	python3 test/genprint.py ./build/$(BIN).host
 	python3 test/regressions.py ./build/$(BIN).host
+	python3 test/console.py ./build/$(BIN).console
 	@# the default button map is fixed for 1.x: a change here must be deliberate
 	mkdir -p build/test/map && rm -f build/test/map/mapping.conf && D4A_TEST=1 D4A_DEMO=0 D4A_SECONDS=1 D4A_DATA=build/test/mapdata D4A_SCRIPT="0.1:mapsave=build/test/map" ./build/$(BIN).host >/dev/null 2>&1
 	diff -u test/mapping-1.x.conf build/test/map/mapping.conf && echo "mapping: OK, the 1.x defaults"
@@ -303,6 +318,10 @@ port: build/$(BIN).aarch64
 	chmod 755 build/port/$(BIN).sh "build/port/$(BIN) bench.sh" build/port/$(BIN)/$(BIN).aarch64
 	cd build/port && rm -f ../../dist/$(NAME)-PortMaster.zip && zip -qrX ../../dist/$(NAME)-PortMaster.zip $(BIN).sh "$(BIN) bench.sh" $(BIN)
 	@echo "dist/$(NAME)-PortMaster.zip"
+
+# ---- Nintendo Switch homebrew --------------------------------------------------------
+switch:
+	bash platform/switch/build_switch.sh
 
 SDCARD ?= /Volumes/STORAGE/games-internal/roms/ports
 sd: build/$(BIN).aarch64

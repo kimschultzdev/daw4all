@@ -124,6 +124,7 @@ static void draw_shortcuts(void) {
     int rows = 7;
     if (l == LAYER_FN && !(g_pad_map[l][B_UP] || g_pad_map[l][B_DOWN] ||
         g_pad_map[l][B_LEFT] || g_pad_map[l][B_RIGHT])) rows = 5;
+    if (D4A_CONSOLE && l == LAYER_FN) order[8] = -1;   /* L3 is the key being held */
     if (l == LAYER_EDIT && g_ui.tab == TAB_GEN) {     /* only what works here; the face buttons close up, pairs stay pairs */
         int n = 0;
         for (int i = 0; i < 14; i++) {
@@ -306,14 +307,14 @@ static void draw_hints(void) {
         if (g_ui.tab == TAB_PERFORM && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "pads", DIM);
         else if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "hold FX", DIM);
         else if (g_ui.tab == TAB_MIX && !g_ui.overlay && x + u * 8 < W) x = hint_chip(x, cy, ch, "STICKS", "edit strip", DIM);
-        if (!g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_FN], "channel", DIM);
+        if (!g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, D4A_CONSOLE ? "hold " FN_KEY : BN[B_FN], "channel", DIM);
         if (x + text_w(F_BOLD, S_SM, "hold SELECT") + u * 3 < W)
             x = hint_chip(x, cy, ch, g_ui.kb_hints ? "SHIFT" : "SELECT", g_ui.tab == TAB_GEN ? "octave + / -" : "edit", DIM);
         if (x + text_w(F_BOLD, S_SM, "ENTER") + text_w(F_SEMI, S_SM, "play / project") + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "ENTER" : "START", "play / project", DIM);
     } else {
         if (layer == LAYER_FN) {
-            text(F_BOLD,S_SM,x,vcen(S_SM,cy,ch),TRACKC[3], g_ui.kb_hints ? "TAB   /   CHANNEL" : "FN   /   CHANNEL");
-            if (!g_ui.overlay && !g_ui.mat_pick && !g_pad_map[layer][B_UP] && !g_pad_map[layer][B_DOWN] &&
+            text(F_BOLD,S_SM,x,vcen(S_SM,cy,ch),TRACKC[3], g_ui.kb_hints ? "TAB   /   CHANNEL" : FN_KEY "   /   CHANNEL");
+            if (!D4A_CONSOLE && !g_ui.overlay && !g_ui.mat_pick && !g_pad_map[layer][B_UP] && !g_pad_map[layer][B_DOWN] &&
                 !g_pad_map[layer][B_LEFT] && !g_pad_map[layer][B_RIGHT])
                 text_r(F_SEMI,S_SM,W-u/2,vcen(S_SM,cy,ch),DIM,"D-PAD   /   SYSTEM VOLUME + BRIGHTNESS");
             return;

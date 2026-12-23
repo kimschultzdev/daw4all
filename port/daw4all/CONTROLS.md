@@ -27,6 +27,13 @@ Live pads sound on press. Hold **SELECT + START** for one second to quit.
 The FN directions stay unassigned in the DAW for ArkOS4Clone. Silence voices
 leaves the transport running. Custom maps keep their bindings and gain the FN defaults.
 
+**Nintendo Switch (homebrew, experimental):** A, B, X and Y are where the console prints them.
+SELECT is **−**, START is **+**, L1 / R1 are **L / R**, L2 / R2 are **ZL / ZR**, L3 / R3 are the
+stick clicks. There is no FN button: **hold the left stick's click for the FN layer**; a quick
+click is still L3. Its shortcuts that need L3 together with FN are reached with the tabs instead.
+Songs, samples and exports are in `switch/daw4all` on the SD card, music in `music`.
+MIDI ports, Ableton Link and audio input are not available there.
+
 **Keyboard** uses arrows, Z/X/S/A for A/B/X/Y, Q/W for L1/R1, 1/2 for L2/R2,
 3/4 for L3/R3, Shift for SELECT, Enter or Space for START and Tab for FN.
 Escape quits on desktop. **Mouse** acts on the current selection. Left, right
