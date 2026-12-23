@@ -223,14 +223,23 @@ static void run_cmd(char *c) {
         for (int b = 0; b < B_COUNT; b++) if (gen_shortcut(b)) snprintf(help + strlen(help), sizeof help - strlen(help), "%s ", BNAME[b]);
         if (m < 0) d4a_log("genstate mode=OFF|in=0|help=%s|knobs=|sets=", help);
         else {
-            char lb[4][16], vl[4][16], ks[160] = "", ss[160] = ""; int pc[4];
+            char lb[4][16], vl[4][16], ks[160] = "", ss[160] = "", extra[420] = ""; int pc[4];
             gen_view(m, &gv); gen_knobs(m, lb, vl, pc);
             for (int i = 0; i < 4; i++) snprintf(ks + strlen(ks), sizeof ks - strlen(ks), "%s:%s;", lb[i], vl[i]);
             for (int i = 0; i < gv.nset; i++) snprintf(ss + strlen(ss), sizeof ss - strlen(ss), "%s:%s;", gv.set_label[i], gv.set_value[i]);
+            if (m == GM_HARMONY) {
+                const S4AMoodsView *h = &gv.e.moods;
+                char dg[160] = "", ch[160] = "";
+                for (int i = 0; i < h->nprog; i++) {
+                    snprintf(dg + strlen(dg), sizeof dg - strlen(dg), "%s%s", i ? " " : "", gv.degree[i]);
+                    snprintf(ch + strlen(ch), sizeof ch - strlen(ch), "%s%s", i ? " " : "", gv.name[i]);
+                }
+                snprintf(extra, sizeof extra, "|now=%d|roman=%s|symbol=%s|degrees=%s|chords=%s", h->ci, h->roman, h->symbol, dg, ch);
+            }
             const S4AStepView *sv = &gv.e.seq.st[g_ui.gen_trk][g_ui.gen_step]; st = m == GM_STEPS;
-            d4a_log("genstate mode=%s|in=%d|row=%d|col=%d|box=%d|track=%d|step=%d|on=%d|note=%d|vel=%d|mute=%d|hash=%08x|help=%s|knobs=%s|sets=%s",
+            d4a_log("genstate mode=%s|in=%d|row=%d|col=%d|box=%d|track=%d|step=%d|on=%d|note=%d|vel=%d|mute=%d|hash=%08x|help=%s|nick=%s%s|knobs=%s|sets=%s",
                     gen_mode_name(m), gen_inside(), g_ui.gen_row, g_ui.gen_col, g_ui.gen_box, g_ui.gen_trk, g_ui.gen_step,
-                    st && sv->on, st ? sv->note : 0, st ? sv->vel : 0, st && gv.e.seq.tr[g_ui.gen_trk].mute, gen_hash(), help, ks, ss);
+                    st && sv->on, st ? sv->note : 0, st ? sv->vel : 0, st && gv.e.seq.tr[g_ui.gen_trk].mute, gen_hash(), help, gv.nickname, extra, ks, ss);
         }
     }
     else if (IS("print")) { int t = clampi(atoi(v), 0, g_song.track_count - 1); int ci = gen_print(t, 4);

@@ -220,6 +220,34 @@ for (m, i), n in WANT.items():
     got = {x["sets"][box] for x in s}
     check(f"{NAMES[m]} {box}: {n} values, each named", len(got) == n and all(re.fullmatch(r"[A-Z0-9 /.+-]{2,16}", g) for g in got), got)
 
+# HARMONY's PROGRESSION is the one knob with two names: the degrees as its value, the nickname under it
+walk = states(seq(HARMONY, *["genstate", "genturn=0/1"] * 37))
+pairs = [(x["knobs"]["PROGRESSION"], x["nick"]) for x in walk]
+check("every progression has its own nickname", len(set(n for _, n in pairs)) == 36 and pairs[0] == pairs[36] and all(n for _, n in pairs), pairs)
+check("the technical name stays the value", ("I-V-vi-IV", "SING-ALONG") in pairs and ("vi-IV-I-V", "ANTHEM") in pairs
+      and not {v for v, _ in pairs} & {n for _, n in pairs}, pairs)
+# the chord functions under the circle: as plain triads and sevenths they spell the progression's own name
+plain = {x["nick"]: x for x in states(seq(HARMONY, "genturn=1/-4", *["genstate", "genturn=0/1"] * 36))}
+for nick, want in {"SING-ALONG": "I V vi IV", "ANTHEM": "vi IV I V", "JAZZ HOME": "ii7 V7 I7M", "EPIC": "i bVI bIII bVII",
+                   "DARK DNB": "i bVI iv v", "LIQUID": "IV7M iii7 ii7 I7M", "VICTORY": "bVI bVII I", "BITTERSWEET": "I III IV iv"}.items():
+    check(f"chord functions of {nick}: {want}", plain[nick]["degrees"] == want, plain[nick]["degrees"])
+check("every chord of every progression has a function and a name", all(
+    len(x["degrees"].split()) == len(x["chords"].split()) > 1 for x in plain.values()), [(n, x["degrees"], x["chords"]) for n, x in plain.items()])
+# ... and the one that sounds reads the same there and in the circle, at every EXTENSIONS value
+bad = []
+for ext in range(5):
+    for p in range(0, 36, 5):
+        s = states(seq(HARMONY, "genturn=1/-4", f"genturn=1/{ext}", f"genturn=0/{p}") + ",0.1:play,0.9:genstate,2.9:genstate", 4)
+        for x in s:
+            i = int(x["now"])
+            if (x["degrees"].split()[i], x["chords"].split()[i]) != (x["roman"], x["symbol"]):
+                bad.append((ext, x["nick"], i, x["degrees"], x["chords"], x["roman"], x["symbol"]))
+check("the sounding chord reads the same under the circle and inside it", not bad, bad[:4])
+for m in NAMES:
+    if m != HARMONY:
+        s = states(seq(m, "genstate"))
+        check(f"{NAMES[m]} shows technical names only", s and s[0]["nick"] == "", s)
+
 # settings travel with the song
 f = OUT / "settings.d4a"
 s = states(seq(PARTICLES, "tap=UP", "genstate", f"save={f}", "tap=UP", "tap=UP", "genstate", f"load={f}", "genstate"))

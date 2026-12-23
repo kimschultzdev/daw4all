@@ -12,6 +12,11 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
+## 1.2.1
+
+- **HARMONY** shows each chord's function next to its name (IV7 D13), and the PROGRESSION knob
+  shows the progression's everyday name under its technical one.
+
 ## 1.2.0
 
 - **PLAY WINDOW:** a MIDI clip keeps all its notes and plays the part inside a window. ROLL shows
@@ -151,7 +156,7 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.2.0-PortMaster.zip
+make port      # dist/daw4all-1.2.1-PortMaster.zip
 ```
 
 Only the PortMaster target is maintained. Other platforms build from the same

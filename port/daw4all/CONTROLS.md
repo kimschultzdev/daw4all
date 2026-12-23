@@ -112,6 +112,7 @@ three, up from the top returns to ENGINE.
   MELODY: STYLE, PHRASE LENGTH · ALEATORIC: ALGORITHM, STEP RATE · BREAKBEAT: LOOP LENGTH.
 - **Y = PRINT** on the plain layer: what the channel played in the loop (loop on) or in the last 4 bars becomes a normal MIDI clip at the same place (after the channel's last clip if that place is taken).
 - **Hold SELECT in GEN**: up/down transpose by an octave; the pop-up lists what the other buttons do at the cursor's place.
+- **HARMONY** lists the progression's chords under the circle of fifths, each as its function in the key and its name (IV7 D13). The lit one is playing.
 - The song's KEY (SETTINGS > SONG) is the engines' key. Their patterns save with the song.
 - BREAKBEAT plays GM drum notes. Pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
 
