@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 · Arrangement editing and project safety
+
+- L1/R1 switch tabs immediately. Hold L2 for FX; hold R2 for the two-stick editing grid: fixed or adaptive divisions, triplets and snap off/on. Copy releases the selection and previews valid or blocked destinations. B cancels the preview.
+- Add bar, beat, eighth and sixteenth snap, optional playhead following, adaptive loop meter, contextual hints and named undo/redo confirmations.
+- Mark and edit groups, consolidate MIDI, trim either edge and adjust audio fades. Warn when recording fills a clip.
+
+- ARRANGE: tap L2/R2 to copy/paste instead of changing channel height. SELECT + L1 splits the selected clip at the playhead; SELECT + R1 crops it to the loop range. Both are undoable. Hold A + L3 remains available for splitting.
+- ARRANGE: SELECT + R2 is unassigned; the redundant LOOP EDIT panel is removed. The normal SELECT LAYER remains. Quantise feedback now appears above the SELECT panel.
+- SYNTH: the preset menu has three columns, PLUGIN | CATEGORY | PRESET. Plugins are WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER and MIDI. WAVE4ALL's sequence, drum, FX and experimental sounds have their own categories. L2/R2 jump 8 rows.
+- SYNTH: each channel chooses WAVE4ALL or WAVE4ALL LITE, and the song saves it. SYNTH ENGINE in Settings is now NEW SYNTH CHANNELS and no longer changes the open song. When every WAVE4ALL channel is in use, the menu shows who has them and changes nothing.
+- SYNTH: the MIDI plugin lists channels 1-16.
+- Fixed: adding a sound to the `wave` folder changed which sound existing songs played. Songs now store the sound's name; songs from older versions are matched to the 51 bundled sounds they were made with. A missing sound keeps its name in the song.
+- Fixed: with WAVE on, the preset menu opened on the wrong sound, and L2/R2 and B on the SYNTH page used the LITE preset. Cancelling the menu no longer uses up an undo step.
+- Fixed: a held MIDI OUT note stayed on when the channel, transpose or plugin changed before it was released.
+- Quantise stores original note timing across saves. Cycle through 50% sixteenth strength or OFF without restoring another project's notes.
+- Validate projects before replacing the active song. Keep offline sample references and offer relinking, named projects and backup recovery in Settings → Song.
+- Audio crop accounts for reverse playback, CUT offsets, pitch and stretch.
+
 ## 1.2.1 · chord functions in HARMONY
 
 - GEN HARMONY: every chord of the progression shows its function (roman numeral) next to its name, in two colours.

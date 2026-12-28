@@ -77,7 +77,7 @@ run('0:new,0:down=START,0:tap=R2,0:up=START,0:save=@/stock')
 assert 'loop 0 1536 1' in song('stock')   # 4 bars at 96 ticks per beat
 # SYNTH -> GEN -> DRUMMER, PRINT, then render the printed clip on its own.
 pcm = run(kit + '0:tap=R1,0:tap=LEFT,0.5:tap=START,3.9:tap=Y,4:tap=B,4.1:save=@/print', 5)
-assert 'gen 0 0 0 0 0' in song('print')
+assert 'gen 0 0 0 0 0 0' in song('print')     # GEN off, and not a WAVE4ALL channel
 assert len([l for l in song('print') if l.startswith('n ')]) > 10
 loud(pcm[44100:132300])
 loud(run('0:load=@/print,0:tap=START')[100:44100])
@@ -123,8 +123,8 @@ gen_octaves = ('0:new,0:tab=3,0:gen=0/1/0,0:down=SELECT,0:tap=UP,0:up=SELECT,'
 run(gen_octaves, seconds=1, name='gen-octaves')
 up_line = next(l for l in song('gen-octave-up') if l.startswith('gen 0 '))
 down_line = next(l for l in song('gen-octave-down') if l.startswith('gen 0 '))
-assert up_line.split()[-1] == '1', up_line
-assert down_line.split()[-1] == '0', down_line
+assert up_line.split()[5] == '1', up_line
+assert down_line.split()[5] == '0', down_line
 assert next(l for l in song('gen-octave-roundtrip') if l.startswith('gen 0 ')) == up_line
 # Printed GEN notes themselves move by one octave, not just the displayed setting.
 base_print = '0:new,0:tab=3,0:gen=0/1/0,0:play,3.9:tap=Y,4.2:save=@/gen-print-base,4.4:quit'

@@ -22,7 +22,7 @@
  *
  * No effects here by design. Delay and reverb are the mixer's two sends.
  *
- * The preset menu keeps its category / preset layout. SYNTH, BASS, KEYS, PAD,
+ * The preset menu is plugin / category / preset. SYNTH, BASS, KEYS, PAD,
  * LEAD and PLUCK are the same engine with their own preset bank; SAMPLER and
  * MIDI OUT are the other two track types. Parameter names are the standard ones
  * (WAVE, POS, CUTOFF, RESONANCE, ENV AMT, UNISON, ATTACK, ...). */
@@ -36,18 +36,14 @@
 /* ---- shared with audio.c --------------------------------------------------------- */
 float g_tp[MAX_TRACKS][NPARAMS];     /* effective parameters, 0..1, set by audio.c */
 int   g_teng[MAX_TRACKS];
-int   g_wave_mode;                    /* 0 LITE (default), 1 WAVE: see daw.h */
+int   g_wave_mode, g_wave_legacy;     /* see daw.h */
 double g_engine_bpm = 120;
 
 /* a synth channel (SYNTH..PLUCK) that has a wave4all instance plays WAVE */
 static inline int wave_on(int t) { return g_teng[t] <= ENG_PLUCK && wave_live(t); }
 static int ui_wave(void) { int t = g_ui.track; return t >= 0 && t < MAX_TRACKS && is_wave_track(t); }
-/* the preset lists follow what the current channel can play: WAVE if it has (or can get) an instance */
-static int wave_lists(int e) {
-    return g_wave_mode && e >= 0 && e <= ENG_PLUCK && wave_preset_count(e) && (ui_wave() || wave_count() < wave_max());
-}
 int is_wave_track(int t) {
-    return g_wave_mode && t >= 0 && t < g_song.track_count && g_song.tr[t].engine <= ENG_PLUCK && wave_has(t);
+    return t >= 0 && t < g_song.track_count && g_song.tr[t].wave && g_song.tr[t].engine <= ENG_PLUCK && wave_has(t);
 }
 
 #define MAXV 20                       /* voice pool: the CPU ceiling */
@@ -322,17 +318,18 @@ int plugin_stick(int e, int a) {
 }
 int preset_count(int e) {
     if (e == ENG_SA) return SA_PRESETS;
-    if (wave_lists(e)) return wave_preset_count(e);
     if (e >= 0 && e <= ENG_PLUCK) return NPRESETS;
     if (e == ENG_SAMPLER) return NSAMPLER_PRESETS;
+    if (e == ENG_MIDI) return 16;
     return 1;
 }
 const char *preset_name(int e, int i) {
+    static const char *CH[16] = { "CHANNEL 1", "CHANNEL 2", "CHANNEL 3", "CHANNEL 4", "CHANNEL 5", "CHANNEL 6", "CHANNEL 7", "CHANNEL 8",
+        "CHANNEL 9", "CHANNEL 10", "CHANNEL 11", "CHANNEL 12", "CHANNEL 13", "CHANNEL 14", "CHANNEL 15", "CHANNEL 16" };
     if (e == ENG_SA) return sa_presets[(unsigned)i < SA_PRESETS ? i : 0].name;
-    if (wave_lists(e)) return wave_preset_name(e, i);
     if (e >= 0 && e <= ENG_PLUCK) return (i >= 0 && i < NPRESETS) ? PRE[e][i].name : "INIT";
     if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_PRE[i].name : "ONE SHOT";
-    if (e == ENG_MIDI) return MIDI_PRE.name;
+    if (e == ENG_MIDI) return CH[(unsigned)i < 16 ? i : 0];
     return "INIT";
 }
 static const Preset *preset_of(int e, int i) {
@@ -350,17 +347,6 @@ void preset_apply(Track *t, int e, int i) {
         memcpy(t->p + P_ATK, p->adsr, sizeof p->adsr);
         return;
     }
-    int ti = -1;  /* reset and self-test may pass a stack copy */
-    if (g_wave_mode) for (int j = 0; j < MAX_TRACKS; j++) if (t == &g_song.tr[j]) { ti = j; break; }
-    if (g_wave_mode && e >= 0 && e <= ENG_PLUCK && wave_preset_count(e) && ti >= 0 && ti < MAX_TRACKS) {
-        unsigned char k[WAVE_KNOBS];
-        t->wpre = (uint8_t)(i < 0 ? 0 : i > 255 ? 255 : i);
-        if (wave_attach(ti, e, i, k)) {             /* the knobs start where the preset has them */
-            for (int m = 0; m < 8; m++) t->p[P_M1 + m] = k[m];
-            return;
-        }
-        i = 0;                                      /* no WAVE instance free: LITE plays this one */
-    }
     const Preset *p = preset_of(e, i);
     for (int k = 0; k < 8; k++) t->p[P_M1 + k] = p->m[k];
     t->p[P_LEVEL1] = p->x[0]; t->p[P_LEVEL2] = p->x[1];
@@ -375,12 +361,107 @@ void preset_apply(Track *t, int e, int i) {
     t->p[P_LFO2_RATE] = 0; t->p[P_LFO2_AMT] = 0;
     t->p[P_LFO2_DEST] = 0; t->p[P_LFO2_SHAPE] = 0; t->p[P_LFO_SHAPE] = 0;
     t->p[P_FKEY] = 64; t->p[P_ADEPTH] = 127; t->p[P_FCURVE] = 64;
+    if (e == ENG_MIDI) t->p[P_M1] = (uint8_t)((((unsigned)i < 16 ? i : 0) * 127 + 14) / 15);   /* CHANNEL */
 }
-int plugins_in_cat(int cat, int out[NENGINES]) {
-    if (cat < 0 || cat >= NENGINES) return 0;
-    out[0] = cat;
+
+/* ---- WAVE4ALL on a channel (UI thread) ---- */
+static int wants_wave(const Track *tr) { return tr->wave && tr->engine <= ENG_PLUCK; }
+int wave_wanted(void) {
+    int n = 0;
+    for (int t = 0; t < g_song.track_count; t++) n += wants_wave(&g_song.tr[t]);
+    return n;
+}
+int wave_free_for(int t) { return wave_has(t) || wave_count() < wave_max(); }
+int wave_sound(const Track *tr) {
+    if (tr->wmiss[0]) { int i = wave_preset_find("INIT"); return i < 0 ? 0 : i; }
+    return tr->wsound ? tr->wsound - 1 : wave_preset_first(tr->engine <= ENG_PLUCK ? tr->engine : 0);
+}
+int wave_apply(Track *tr, int t, int i) {
+    unsigned char k[WAVE_KNOBS];
+    if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, k)) return 0;
+    int e = wave_preset_cat(i);
+    if (tr->engine != e) { tr->engine = (uint8_t)e; tr->preset = 0; }
+    tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
+    for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
     return 1;
 }
+void wave_new_channel(int t) {
+    Track *tr = &g_song.tr[t];
+    if (!g_wave_mode || tr->wave || tr->engine > ENG_PLUCK || wave_wanted() >= wave_max()) return;
+    int i = wave_preset_find(tr->engine ? wave_factory_name(tr->engine, tr->preset) : "INIT");
+    Track n = *tr;
+    if (!wave_apply(&n, t, i < 0 ? wave_preset_first(tr->engine) : i)) return;
+    song_lock(); *tr = n; song_unlock();
+}
+void wave_first_channels(int on) {
+    song_lock();
+    for (int t = 0, n = 0; t < g_song.track_count; t++) {
+        Track *tr = &g_song.tr[t];
+        tr->wave = on && tr->engine <= ENG_PLUCK && n < wave_max();
+        n += tr->wave;
+    }
+    song_unlock();
+}
+
+/* ---- the preset menu's lists ---- */
+const char *PLG_NAME[NPLG] = { "WAVE4ALL", "WAVE4ALL LITE", "SAMPLE4ALL", "SAMPLER", "MIDI" };
+static const struct { const char *name, *style; int engine; } WCAT[] = {   /* preset_style -> category */
+    { "ALL", NULL, ENG_SYNTH }, { "BASS", "Bass", ENG_BASS }, { "KEYS", "Keys", ENG_KEYS }, { "PAD", "Pad", ENG_PAD },
+    { "LEAD", "Lead", ENG_LEAD }, { "PLUCK", "Pluck", ENG_PLUCK }, { "SEQUENCE", "Sequence", ENG_SYNTH },
+    { "DRUMS", "Percussion", ENG_SAMPLER }, { "FX", "SFX", ENG_MIDI }, { "EXPERIMENTAL", "Experiment", ENG_SA } };
+int plg_of(const Track *tr) {
+    if (tr->engine <= ENG_PLUCK) return tr->wave ? PLG_WAVE : PLG_LITE;
+    return tr->engine == ENG_SA ? PLG_SA : tr->engine == ENG_SAMPLER ? PLG_SAMPLER : PLG_MIDI;
+}
+int plg_cats(int plg) {
+    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? 3 : 1;
+}
+const char *plg_cat_name(int plg, int c) {
+    if (c < 0 || c >= plg_cats(plg)) return "";
+    if (plg == PLG_WAVE) return WCAT[c].name;
+    if (plg == PLG_MIDI) return "CHANNELS";
+    if (!c) return "ALL";
+    return plg == PLG_LITE ? CAT_NAME[c - 1] : c == 1 ? "DRUM KITS" : "PITCHED";
+}
+int plg_cat_engine(int plg, int c) {
+    if (plg == PLG_WAVE) return c >= 0 && c < plg_cats(plg) ? WCAT[c].engine : ENG_SYNTH;
+    if (plg == PLG_LITE) return c > 0 ? c - 1 : ENG_SYNTH;
+    return plg == PLG_SA ? ENG_SA : plg == PLG_SAMPLER ? ENG_SAMPLER : ENG_MIDI;
+}
+/* walks one category: its nth sound (want < 0), or the row of sound `want`; *n gets the count */
+static int plg_walk(int plg, int cat, int nth, int want, int *n) {
+    int seen = 0, hit = -1;
+    int e0 = plg == PLG_LITE ? (cat > 0 ? cat - 1 : 0) : plg_cat_engine(plg, cat), e1 = plg == PLG_LITE && !cat ? ENG_PLUCK : e0;
+    if (plg == PLG_WAVE) e0 = e1 = 0;
+    for (int e = e0; e <= e1; e++) {
+        int count = plg == PLG_WAVE ? wave_preset_count() : preset_count(e);
+        for (int i = 0; i < count; i++) {
+            if (plg == PLG_WAVE && WCAT[cat].style && strcmp(WCAT[cat].style, wave_preset_style(i))) continue;
+            if (plg == PLG_SA && cat && (cat == 1) != sa_kit(i)) continue;
+            int id = plg == PLG_WAVE ? i : e * 256 + i;
+            if (want >= 0 ? id == want : seen == nth) hit = want >= 0 ? seen : id;
+            seen++;
+        }
+    }
+    if (n) *n = seen;
+    return hit;
+}
+static int plg_ok(int plg, int cat) { return plg >= 0 && plg < NPLG && cat >= 0 && cat < plg_cats(plg); }
+int plg_count(int plg, int cat) { int n = 0; if (plg_ok(plg, cat)) plg_walk(plg, cat, -1, -1, &n); return n; }
+int plg_id(int plg, int cat, int n) { return plg_ok(plg, cat) && n >= 0 ? plg_walk(plg, cat, n, -1, NULL) : -1; }
+int plg_row(int plg, int cat, int id) { return plg_ok(plg, cat) && id >= 0 ? plg_walk(plg, cat, -1, id, NULL) : -1; }
+const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_WAVE ? wave_preset_name(id) : preset_name(id / 256, id % 256); }
+int midi_channel(const Track *tr) { return tr->p[P_M1] * 15 / 127; }
+int plg_track_id(const Track *tr) {
+    if (plg_of(tr) == PLG_WAVE) return tr->wmiss[0] ? -1 : wave_sound(tr);
+    return tr->engine * 256 + (tr->engine == ENG_MIDI ? midi_channel(tr) : tr->preset);
+}
+int plg_track_cat(const Track *tr) {
+    int plg = plg_of(tr), id = plg_track_id(tr);
+    for (int c = 1; c < plg_cats(plg); c++) if (plg_row(plg, c, id) >= 0) return c;
+    return 0;
+}
+const char *plg_track_name(const Track *tr) { return plg_of(tr) == PLG_WAVE && tr->wmiss[0] ? tr->wmiss : plg_name(plg_of(tr), plg_track_id(tr)); }
 const char *plugin_knob_text(int e, int k, int v, char *b, int n) {
     if (v < 0) v = 0; if (v > 127) v = 127;
     if (e <= ENG_PLUCK && ui_wave()) { wave_knob_text(g_ui.track, k, v, b, n); return b; }
@@ -519,6 +600,15 @@ static void midi_held_off(int t, int ch, int note, int at) {   /* t < 0: every t
             g_mheld[i].used = 0;
         }
 }
+/* A live note (keys, pads, preview) is released on the channel and pitch it was played on, even if
+ * CHANNEL, TRANSPOSE or the plugin changed while it was held. */
+static struct { uint8_t ch, note; } g_mlive[MAX_TRACKS][128];     /* ch 0 = not held */
+static int midi_live_off(int t, int note) {                       /* note < 0: all of them */
+    int n = 0;
+    for (int k = note < 0 ? 0 : note; k < 128 && (note < 0 || k == note); k++)
+        if (g_mlive[t][k].ch) { midi_out_note(g_mlive[t][k].ch, g_mlive[t][k].note, 0, 0); g_mlive[t][k].ch = 0; n++; }
+    return n;
+}
 /* once per engine segment of n samples, after its notes were scheduled */
 void synth_midi_tick(int n) {
     for (int i = 0; i < MIDI_HELD; i++) {
@@ -542,7 +632,9 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         int v = midi_vel_for(vel, p), mn = midi_note_for(t, note, p);
         if (mn < 0 || mn > 127) return;
         midi_held_off(t, ch, mn, delay);         /* the same note still held: release it first */
+        if (gate < 0) midi_live_off(t, note);
         midi_out_note_at(ch, mn, v, 1, delay);
+        if (gate < 0) { g_mlive[t][note].ch = (uint8_t)ch; g_mlive[t][note].note = (uint8_t)mn; }
         if (gate >= 0) {
             int i = 0;
             while (i < MIDI_HELD && g_mheld[i].used) i++;
@@ -651,6 +743,7 @@ void synth_note_off(int t, int note) {
         if (note >= 0 && v->eng == ENG_SA && v->sa.mode == SA_SHOT) continue;
         if (note < 0 || (v->note == note && v->gate < 0)) v->gate = 0;
     }
+    if (midi_live_off(t, note > 127 ? 127 : note) && note >= 0) return;
     if (g_teng[t] == ENG_MIDI) {
         const float *p = g_tp[t];
         int ch = 1 + (int)(p[P_M1] * 15);
@@ -667,6 +760,7 @@ void synth_all_off(int hard) {
     }
     if (hard) for (int i = 0; i < NGHOST; i++) G[i].st = ST_OFF;
     midi_held_off(-1, -1, 0, 0);
+    for (int t = 0; t < MAX_TRACKS; t++) midi_live_off(t, -1);
     for (int t = 0; t < MAX_TRACKS; t++) if (g_teng[t] == ENG_MIDI) {
         int ch = 1 + (int)(g_tp[t][P_M1] * 15);
         midi_out_cc(ch, 123, 0);                    /* all notes off on external gear */
@@ -677,6 +771,7 @@ void synth_track_off(int t) {
     wave_all_off(t, 1);
     for (int i = 0; i < MAXV; i++) if (V[i].track == t) V[i].st = ST_OFF;
     for (int i = 0; i < NGHOST; i++) if (G[i].track == t) G[i].st = ST_OFF;
+    midi_live_off(t, -1);
     if (g_teng[t] == ENG_MIDI) { midi_held_off(t, -1, 0, 0); midi_out_cc(1 + (int)(g_tp[t][P_M1] * 15), 123, 0); }
 }
 /* test: LITE voices still held (gate < 0, not releasing) */

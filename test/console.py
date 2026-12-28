@@ -84,6 +84,8 @@ try:
     check("SELECT + L3 keeps its own shortcut", s[0]["layer"] == "0" and s[1]["track"] == "1", s)
 
     # settings: no page for MIDI ports and Link, which a console does not have
+    s = pads(run("0:new,0.1:down=R1,0.12:padstate,0.5:up=R1,0.52:padstate,0.55:tap=L1,0.6:down=L1,0.62:padstate,0.7:up=L1,0.8:padstate"))
+    check("tabs switch once on press, before release", [p['tab'] for p in s] == ['1','1','6','6'], str(s))
     s = pads(run("0:new,0:overlay=settings," + ",".join(f"{0.1 + i / 10:.1f}:tap=R1,{0.15 + i / 10:.2f}:padstate" for i in range(5))))
     check("SETTINGS goes round four pages, without MIDI", [x["page"] for x in s] == ["1", "2", "3", "0", "1"], s)
     exe = BIN.read_bytes()

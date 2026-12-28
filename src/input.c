@@ -131,6 +131,10 @@ int pad_layer(void) {
 int pad_action_for(int layer, int b) {
     if (layer < 0 || layer >= NLAYERS || b < 0 || b >= B_COUNT) return ACT_NONE;
     int base = g_pad_map[layer][b];
+    if (layer == LAYER_PLAIN && !g_ui.overlay && g_ui.tab == TAB_ARRANGE && !g_ui.arr_env && !g_ui.arr_chan && !g_ui.arr_loop) {
+        if (b == B_L2 && base == ACT_ZOOM_OUT) return ACT_COPY;
+        if (b == B_R2 && base == ACT_ZOOM_IN) return ACT_PASTE;
+    }
     if (layer != LAYER_EDIT || g_ui.overlay) return base;
     static const int select_factory[B_COUNT] = {
         [B_A]=ACT_DUPLICATE, [B_B]=ACT_DELETE, [B_X]=ACT_REDO, [B_Y]=ACT_UNDO,
@@ -139,6 +143,11 @@ int pad_action_for(int layer, int b) {
         [B_UP]=ACT_NUDGE_UP, [B_DOWN]=ACT_NUDGE_DOWN, [B_LEFT]=ACT_NUDGE_LEFT, [B_RIGHT]=ACT_NUDGE_RIGHT
     };
     if (base != select_factory[b]) return base;   /* explicit SETTINGS > PAD override wins */
+    if (g_ui.tab == TAB_ARRANGE) {
+        if (b == B_L1) return ACT_SPLIT;
+        if (b == B_R1) return ACT_CROP_LOOP;
+        if (b == B_R2) return ACT_NONE;
+    }
     static const int context[NTABS][B_COUNT] = {
         [TAB_SYNTH] = {
             [B_A]=ACT_MENU, [B_B]=ACT_BACK, [B_X]=ACT_ALT, [B_Y]=ACT_UNDO,
@@ -169,6 +178,7 @@ int pad_action_for(int layer, int b) {
             [B_UP]=ACT_NUDGE_UP, [B_DOWN]=ACT_NUDGE_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
         }
     };
+
     if (g_ui.tab >= TAB_SYNTH && g_ui.tab < NTABS) return context[g_ui.tab][b];
     return base;
 }
@@ -187,9 +197,15 @@ void pad_cancel(void) {
     g_ui.dirty = 1;
 }
 
+int pad_grid(void) {
+    return g_pad.grid_active && g_pad.down[B_R2] && g_ui.tab == TAB_ARRANGE &&
+           !g_ui.overlay && pad_layer() == LAYER_PLAIN && !g_ui.arr_edge;
+}
+
 int pad_fx(void) {
     return g_ui.tab == TAB_ARRANGE && !g_ui.overlay && pad_layer() == LAYER_PLAIN &&
-           g_pad.down[B_L2] && g_pad.action[B_L2] == ACT_ZOOM_OUT && g_pad.rep_next[B_L2] == 0 && !ok_held();
+           g_pad.down[B_L2] && g_pad.rep_next[B_L2] == 0 && !ok_held() &&
+           (g_pad.action[B_L2] == ACT_ZOOM_OUT || g_pad.action[B_L2] == ACT_COPY);
 }
 
 void pad_press(int b, double t) {
@@ -200,6 +216,8 @@ void pad_press(int b, double t) {
     g_ui.dirty = 1;
     /* An edit chord must not also run the tap action on release. */
     memset(g_pad.pending_ok, 0, sizeof g_pad.pending_ok);
+    memset(g_pad.trigger_tap, 0, sizeof g_pad.trigger_tap);
+    g_pad.grid_active = 0;
     if (b == B_FN) {
         if (g_pad.down[B_START]) g_pad.start_used = 1;
         return;
@@ -231,6 +249,26 @@ void pad_press(int b, double t) {
             [B_A]=ACT_OK, [B_B]=ACT_BACK, [B_L1]=ACT_TAB_PREV, [B_R1]=ACT_TAB_NEXT };
         if (nav[b]) a = nav[b];
     }
+    if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && !g_ui.arr_env && !g_ui.arr_chan && !g_ui.arr_loop) {
+        if (l == LAYER_PLAIN && ok_held()) {
+            if (b == B_L1 && a == ACT_TAB_PREV) a = ACT_JOIN;
+            if (b == B_R1 && a == ACT_TAB_NEXT) a = ACT_GROUP;
+            if (b == B_L2 && a == ACT_COPY) a = ACT_TRIM_LEFT;
+            if (b == B_R2 && a == ACT_PASTE) a = ACT_TRIM_RIGHT;
+        } else if (l == LAYER_PLAIN && ((b == B_L2 && a == ACT_COPY) || (b == B_R2 && a == ACT_PASTE))) {
+            /* Clipboard taps commit on release only. Holds never edit the song. */
+            g_pad.trigger_tap[b] = 1;
+            g_pad.action[b] = a;
+            g_pad.rep_next[b] = 0;
+            return;
+        }
+        if (g_pad.down[B_A] && g_pad.action[B_A] == ACT_OK && l == LAYER_EDIT) {
+            if (b == B_L2 && a == ACT_QUANTIZE) a = ACT_FADE_IN;
+            if (b == B_R2 && g_pad_map[l][b] == ACT_SELECT_MODE) a = ACT_FADE_OUT;
+            if (b == B_X && a == ACT_REDO) a = ACT_SNAP;
+            if (b == B_Y && a == ACT_UNDO) a = ACT_FOLLOW;
+        }
+    }
     g_pad.action[b] = a;
     g_pad.rep_next[b] = t + REP_DELAY;
     if (a == ACT_OK && l == LAYER_PLAIN && !g_ui.overlay && !g_ui.mat_pick &&
@@ -251,11 +289,17 @@ void pad_press(int b, double t) {
 
 void pad_release(int b, double t) {
     if (b < 0 || b >= B_COUNT || !g_pad.down[b]) return;
+    if (b == B_R2) g_pad.grid_active = 0;
     int tap = g_pad.pending_ok[b];
     g_pad.pending_ok[b] = g_pad.down[b] = 0;
     g_ui.dirty = 1;
     if (b == B_SELECT || b == B_START) g_pad.quit_t = 0;
     else perform_pad(b, 0);
+    if (g_pad.trigger_tap[b]) {
+        g_pad.trigger_tap[b] = 0;
+        if (t - g_pad.t_down[b] < .20 && !g_ui.overlay && g_ui.tab == TAB_ARRANGE &&
+            !g_ui.arr_env && !g_ui.arr_chan && !g_ui.arr_loop) do_action(g_pad.action[b]);
+    }
     if (tap) do_action(ACT_OK);
     if (b == B_START && !g_pad.start_used && !g_pad.down[B_SELECT]) do_action(ACT_PLAY_STOP);
     if (b == B_L2 && g_pad.action[b] == ACT_ZOOM_OUT && g_pad.layer_at_press[b] == LAYER_PLAIN &&
@@ -264,6 +308,13 @@ void pad_release(int b, double t) {
 }
 
 void pad_tick(double t) {
+    if (g_pad.trigger_tap[B_R2] && t - g_pad.t_down[B_R2] >= .20) {
+        g_pad.trigger_tap[B_R2] = 0;
+        if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && !g_ui.arr_edge && pad_layer() == LAYER_PLAIN) {
+            g_pad.grid_active = 1;
+            g_ui.dirty = 1;
+        }
+    }
     if (g_pad.quit_t > 0 && t - g_pad.quit_t >= QUIT_HOLD) { g_pad.quit_t = 0; g_ui.quit = 1; }
     for (int b = 0; b < B_COUNT; b++) {
         if (!g_pad.down[b] || g_pad.layer_at_press[b] < 0) continue;

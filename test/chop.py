@@ -13,8 +13,8 @@ for f in os.listdir(D):
     if f.endswith(".wav") or f.endswith(".d4a"): os.remove(os.path.join(D, f))
 
 env = dict(os.environ, D4A_TEST="1", D4A_DEMO="1", D4A_SECONDS="3", D4A_DATA=D,
-           D4A_SCRIPT="0:demo,0:track=7,0:bar=0,0:clip=0,0.1:tab=1,0.3:tap=X,0.6:save=" + D + "/a.d4a,0.7:load=" + D + "/a.d4a,0.9:save=" + D
-           + "/b.d4a,1.0:down=SELECT,1.01:tap=Y,1.02:up=SELECT,1.2:save=" + D + "/c.d4a")
+           D4A_SCRIPT="0:demo,0:track=7,0:bar=0,0:clip=0,0.1:tab=1,0.3:tap=X,0.6:save=" + D + "/a.d4a,0.62:down=SELECT,0.63:tap=Y,0.64:up=SELECT,0.66:save=" + D + "/c.d4a,0.7:load=" + D + "/a.d4a,0.9:save=" + D
+           + "/b.d4a,1.0:down=SELECT,1.01:tap=Y,1.02:up=SELECT,1.2:save=" + D + "/isolated.d4a")
 subprocess.run([BIN], env=env, capture_output=True, check=True)
 
 def song(name):
@@ -33,6 +33,7 @@ for l in a:
     elif w and w[0] == "n" and clip and clip[2] == "8": notes.append(int(w[1]))
 assert len(notes) == len(pads) and notes == sorted(notes) and notes[0] == 0, notes
 b = song("b.d4a")
+assert song('isolated.d4a') == b, 'undo crossed the sample bank boundary'
 assert [l for l in b if l.startswith("sample4all 8 ")] == [l for l in a if l.startswith("sample4all 8 ")]
 assert int([l for l in song("c.d4a") if l.startswith("tracks ")][0].split()[1]) == 8
 print("chop: OK, %d slices on pads, a clip plays them in place, save / load / undo" % len(pads))

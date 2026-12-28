@@ -12,6 +12,14 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
+## 1.3.0
+
+- **ARRANGE:** L1/R1 switch tabs immediately. Tap L2 to copy and R2 to paste. Hold R2 for the editing grid: left stick sets division and fixed/adaptive mode, right stick sets triplets and snapping. SELECT + L1 splits at the playhead; SELECT + R1 crops to the loop. SELECT + R2 is free.
+- Preview paste destinations, choose a snap grid, follow playback, mark several clips and consolidate MIDI. Trim either edge or adjust audio fades. See [controls](port/daw4all/CONTROLS.md).
+- **SYNTH:** the preset menu is PLUGIN | CATEGORY | PRESET. Every channel chooses WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER or MIDI (channels 1-16), and the song saves it.
+- **Fixed:** adding a sound to the `wave` folder changed which sound existing songs played. Songs now find sounds by name.
+- **Projects:** named projects, backup recovery and relinking of missing samples in SETTINGS > SONG.
+
 ## 1.2.1
 
 - **HARMONY** shows each chord's function next to its name (IV7 D13), and the PROGRESSION knob
@@ -76,7 +84,7 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
   noise, detune;
 - 20 voices in one shared pool, stolen oldest-first, so the CPU has a ceiling;
 - 48 presets in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. The preset menu
-  keeps its category / preset layout and loads as you browse;
+  is PLUGIN | CATEGORY | PRESET and loads as you browse;
 - 8 SAMPLER presets (ONE SHOT, LOOP, REVERSE, ...) play the loaded sample pool; a
   small PLUCK.wav ships in `samples/` so the bank works on a fresh install;
 - both analog sticks turn the selected knob, and the SYNTH tab draws the
@@ -94,9 +102,9 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
   Each has its own picture, drawn from the running engine. **A** enters it: steps are
   edited in the STEP SEQUENCER, and the other engines' extra settings are there too.
   **PRINT** turns what they played into a MIDI clip you can edit in ROLL.
-- **WAVE engine** (SETTINGS > SONG > SYNTH ENGINE): the full **wave4all** sound
-  engine with its 51 sounds, as a channel instrument. LITE stays the default; WAVE
-  is for stronger devices and runs on at most WAVE CHANNELS channels (default 3).
+- **WAVE4ALL**: the full **wave4all** sound engine with its 51 sounds, chosen per
+  channel in the preset menu. WAVE4ALL LITE stays the default; WAVE4ALL is heavier
+  and runs on at most WAVE4ALL CHANNELS channels (SETTINGS > SONG, default 3).
 - **WARP**: a loop dropped in ARRANGE that reads as 1/2/4/8/16 bars near the song
   tempo is fitted to the song with key lock. Key lock and pitching now use
   Signalsmith Stretch and a sinc resampler (offline, never on the audio thread).
@@ -107,15 +115,12 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
   view has a selection square for the timeline and for the channel headers:
   d-pad left from bar 1 enters the channel column, then A arm · B delete ·
   X add · Y copy · hold SELECT + up/down moves the channel up/down.
-- **L2 / R2** change the channel height (fit, 2–5 units); hold A + L2/R2 changes
-  the horizontal bar zoom. With more channels than fit, the view scrolls with
-  the selection.
+- **L2 / R2** tap to copy / paste. Hold A + L2/R2 to trim the left / right edge.
 - **SELECT layer**: hold SELECT and use the **left stick** to zoom horizontally (X)
   and vertically (Y), the **right stick** to set loop start (X) and loop length (Y).
   **SELECT + L3** resets zoom (fit and default horizontal zoom); **SELECT + R3** turns the
   loop on/off. The loop band and its handles are always visible.
-- **Loop edit** is also available on **SELECT + R2**: left/right move, up/down
-  shorten/lengthen, A on/off, B finishes.
+- **SELECT + R2** stays unassigned.
 - **Channel arm + automation**: every mixer strip has R (arm), M, S and A
   buttons. R arms the channel for recording; A adds a stick-to-parameter
   automation slot to the MATRIX and enables auto-write (X does the same). Arm a
@@ -157,7 +162,7 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.2.1-PortMaster.zip
+make port      # dist/daw4all-1.3.0-PortMaster.zip
 ```
 
 Only the PortMaster target is maintained. Other platforms build from the same
@@ -168,7 +173,7 @@ sources but are not part of this release.
 The bottom bar always shows what the buttons do now. Hold SELECT, START or FN to
 see that layer. Full reference: [`port/daw4all/CONTROLS.md`](port/daw4all/CONTROLS.md).
 
-- **L1 / R1**: previous / next tab (ARRANGE, ROLL/CUT, SYNTH, GEN, MATRIX, MIX, PERFORM).
+- **L1 / R1**: previous / next tab (on press: ARRANGE, ROLL/CUT, SYNTH, GEN, MATRIX, MIX, PERFORM).
 - **tap START**: play / stop.
 - **A**: open / place / launch. **B**: back / erase / reset.
 - **hold A + d-pad**: change the selected value.

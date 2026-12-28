@@ -59,7 +59,13 @@ envelope is silent.
 The preset menu is a table of `Preset` rows (name, eight macro values, eight
 voicing values, ADSR). SYNTH/BASS/KEYS/PAD/LEAD/PLUCK are the same engine with
 different banks; SAMPLER plays the sample pool; MIDI OUT sends the track's
-notes to the MIDI ring.
+notes to the MIDI ring. The menu's PLUGIN | CATEGORY | PRESET lists come from
+the `plg_*` functions in `synth.c`, used by both the drawing and the buttons.
+
+A WAVE4ALL sound is identified by its file name. Its number (`Track.wsound`) is
+only valid while the app runs; `song.c` writes the name at the end of the
+channel's `gen` line, after the fields older versions read. Never store the
+number: it moves when a file is added to the `wave` folder.
 
 ## Performance notes
 

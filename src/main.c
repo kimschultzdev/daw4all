@@ -214,7 +214,7 @@ static void run_cmd(char *c) {
     else if (IS("act"))   { int a = name_action(v); if (a > 0) do_action(a); }
     else if (IS("tab"))   g_ui.tab = clampi(atoi(v), 0, NTABS - 1);
     else if (IS("track")) g_ui.track = clampi(atoi(v), 0, g_song.track_count - 1);
-    else if (IS("bar"))   g_ui.bar = atoi(v);
+    else if (IS("bar"))   { g_ui.bar = atoi(v); g_ui.arr_sub = 0; }
     else if (IS("clip"))  g_ui.clip = clip_at(g_ui.track, atoi(v) * BAR_TICKS);
     else if (IS("cell"))  { sscanf(v, "%d.%d", &x, &y); g_ui.step = x; g_ui.pitch = y; }
     else if (IS("lane"))  g_ui.lane = atoi(v);
@@ -233,9 +233,15 @@ static void run_cmd(char *c) {
     /* 1.15: engine=0|1 (LITE / WAVE), wpre=preset (WAVE, current track), gen=track/mode/part
      * (mode 1.. = GM_* + 1 in gen_view.h, 0 = off), genrow=row.col,
      * genturn=knob/delta, print=track, warp (the selected audio clip, as ARRANGE does) */
-    else if (IS("engine")) { g_wave_mode = atoi(v) ? 1 : 0; wave_sync(); d4a_log("test: engine %s, %d WAVE channel(s)", g_wave_mode ? "WAVE" : "LITE", wave_count()); }
-    else if (IS("wpre") && g_song.tr[g_ui.track].engine <= ENG_PLUCK) { Track *tr = &g_song.tr[g_ui.track]; song_lock(); preset_apply(tr, tr->engine, atoi(v)); tr->preset = (uint8_t)atoi(v); song_unlock(); wave_sync();
-                            d4a_log("test: track %d WAVE preset %s", g_ui.track, preset_name(tr->engine, tr->wpre)); }
+    else if (IS("engine")) { g_wave_mode = atoi(v) ? 1 : 0; g_wave_legacy = 0; wave_first_channels(g_wave_mode); wave_sync(); d4a_log("test: engine %s, %d WAVE channel(s)", g_wave_mode ? "WAVE" : "LITE", wave_count()); }
+    else if (IS("wpre") && g_song.tr[g_ui.track].engine <= ENG_PLUCK) {      /* the nth WAVE4ALL sound of the channel's category */
+        Track *tr = &g_song.tr[g_ui.track], n = *tr;
+        if (wave_apply(&n, g_ui.track, plg_id(PLG_WAVE, tr->engine, atoi(v)))) { song_lock(); *tr = n; song_unlock(); }
+        d4a_log("test: track %d WAVE preset %s", g_ui.track, plg_track_name(tr)); }
+    else if (IS("waves")) {     /* what each channel is set to and what it plays */
+        for (int t = 0; t < g_song.track_count; t++)
+            d4a_log("test: ch %d | %s | %s | plays %s", t, PLG_NAME[plg_of(&g_song.tr[t])], plg_track_name(&g_song.tr[t]),
+                    wave_has(t) ? wave_preset_name(wave_loaded(t)) : "-"); }
     else if (IS("gen"))   { int t = 0, m = 0, pp = 0; sscanf(v, "%d/%d/%d", &t, &m, &pp); t = clampi(t, 0, g_song.track_count - 1);
                             song_lock(); g_song.tr[t].gen = (uint8_t)clampi(m, 0, 7); g_song.tr[t].gen_part = (uint8_t)clampi(pp, 0, 8); song_unlock();
                             d4a_log("test: track %d GEN %s", t, m ? gen_mode_name(m - 1) : "off"); }
@@ -452,8 +458,8 @@ int main(int argc, char **argv) {
         if (getenv("D4A_ENGINE")) {                /* 1.15 bench: D4A_ENGINE=1 = WAVE, D4A_WAVEMAX = channels */
             g_wave_mode = envi("D4A_ENGINE", 0) ? 1 : 0;
             wave_set_max(envi("D4A_WAVEMAX", wave_max()));
-            for (int t = 0; t < g_song.track_count; t++) if (g_song.tr[t].engine <= ENG_PLUCK)
-                preset_apply(&g_song.tr[t], g_song.tr[t].engine, g_wave_mode ? g_song.tr[t].wpre : g_song.tr[t].preset);
+            wave_first_channels(g_wave_mode);
+            for (int t = 0; t < g_song.track_count; t++) if (g_song.tr[t].wave) wave_apply(&g_song.tr[t], t, wave_sound(&g_song.tr[t]));
             wave_sync();
             d4a_log("bench: engine %s, %d WAVE channel(s)", g_wave_mode ? "WAVE" : "LITE", wave_count());
         }
@@ -581,7 +587,7 @@ int main(int argc, char **argv) {
             wait_ms = animated ? clampi((int)ceil(1000 * (last_draw + 1./30 - t)), 0, 34) : 250;
             for (int b = 0; b < B_COUNT; b++)
                 if (g_pad.down[b] && g_pad.rep_next[b] > 0 && ACT_REPEAT[g_pad.action[b]]) { double w = (g_pad.rep_next[b] - t) * 1000; if (w < wait_ms) wait_ms = w < 1 ? 1 : (int)w; }
-            if (have_fn && wait_ms > 12) wait_ms = 12;
+            if ((have_fn || g_pad.trigger_tap[B_R2]) && wait_ms > 12) wait_ms = 12;
             for (int k = 0; k < 4; k++) if (atomic_load(&g_play.stick[k]) && wait_ms > 12) wait_ms = 12;
             if (g_pad.quit_t > 0 && wait_ms > 20) wait_ms = 20;
             if (midi_count() && wait_ms > 4) wait_ms = 4;        /* MIDI in is polled: keep latency low */

@@ -53,7 +53,7 @@ static int arrange_rh(const SDL_Rect *b, int u, int n) {
     return rh;
 }
 
-/* transient layer panel: a proper bottom control deck for SELECT zoom/loop, L2 FX and LOOP EDIT */
+/* transient layer panel: SELECT controls and L2 FX */
 static void step_bar(int x, int y, int w, int h, int n, int on, Col c) {
     int gap = 3, bw = (w - gap * (n - 1)) / n;
     for (int i = 0; i < n; i++) {
@@ -65,16 +65,16 @@ static void draw_layer_hud(SDL_Rect b) {
     int u = g_lay.u, p = g_lay.pad;
     int roll = g_ui.tab == TAB_ROLL && g_ui.clip >= 0 && g_ui.clip < MAX_CLIPS &&
                g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_MIDI;
-    int kind = 0;   /* 1 SELECT, 2 L2 FX, 3 LOOP EDIT */
+    int kind = 0;   /* 1 SELECT, 2 L2 FX, 3 R2 GRID */
     if (pad_layer() == LAYER_EDIT && !g_ui.overlay) kind = 1;
-    else if (g_ui.arr_loop) kind = 3;
+    else if (pad_grid()) kind = 3;
     else if (pad_fx()) kind = 2;
     if (!kind) return;
 
     int w = b.w - p * 6;
     if (w > u * 34) w = u * 34;
     if (w < u * 24) w = u * 24;
-    int h = kind == 1 ? u * 8 : u * 6;
+    int h = kind == 2 ? u * 6 : u * 8;
     int x = b.x + (b.w - w) / 2, y = b.y + b.h - h - p;
     fill(b.x, b.y, b.w, b.h, alpha(BG, 45));
     fill(x + u / 3, y + u / 3, w, h, alpha(BG, 150));
@@ -83,8 +83,8 @@ static void draw_layer_hud(SDL_Rect b) {
     fill(x, y, w, 3, ACCENT);
 
     int lh = text_h(S_SM), mh = text_h(S_MD), pad = u / 2;
-    const char *title = kind == 1 ? "SELECT LAYER" : kind == 2 ? "L2 FX LAYER" : "LOOP EDIT";
-    const char *right = kind == 1 ? "HOLD SELECT" : kind == 2 ? "HOLD L2" : "D-PAD";
+    const char *title = kind == 1 ? "SELECT LAYER" : kind == 3 ? "GRID LAYER" : "L2 FX LAYER";
+    const char *right = kind == 1 ? "HOLD SELECT" : kind == 3 ? "HOLD R2" : "HOLD L2";
     text(F_BOLD, S_MD, x + pad, y + u / 2, ACCENT, title);
     text_r(F_SEMI, S_SM, x + w - pad, y + u / 2 + (mh - lh) / 2, DIM, right);
     int hy = y + u / 2 + mh + u / 3;
@@ -124,10 +124,16 @@ static void draw_layer_hud(SDL_Rect b) {
             snprintf(ls, sizeof ls, "%d-%d", region_start / STEP_TICKS + 1, (region_start + region_len + STEP_TICKS - 1) / STEP_TICKS);
             snprintf(bs, sizeof bs, "%d STEPS", (region_len + STEP_TICKS - 1) / STEP_TICKS);
         } else {
-            a = g_song.loop_start / BAR_TICKS; l = g_song.loop_len / BAR_TICKS; on = g_song.loop_on;
-            if (a < 0) a = 0; if (a > 15) a = 15; if (l < 1) l = 1; if (a + l > 16) l = 16 - a;
-            snprintf(ls, sizeof ls, "%d-%d", g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
-            snprintf(bs, sizeof bs, "%d BARS", g_song.loop_len / BAR_TICKS);
+            int start = g_song.loop_start / BAR_TICKS;
+            int end = (g_song.loop_start + g_song.loop_len + BAR_TICKS - 1) / BAR_TICKS;
+            int span = end > start ? end - start : 1;
+            int scale = (span + 15) / 16;
+            l = (span + scale - 1) / scale;
+            a = (start / scale) % 16;
+            if (a + l > 16) a = 16 - l;
+            on = g_song.loop_on;
+            snprintf(ls, sizeof ls, "%d-%d", start + 1, end);
+            snprintf(bs, sizeof bs, "%d BARS", (g_song.loop_len + BAR_TICKS - 1) / BAR_TICKS);
         }
         text(F_BOLD, S_MD, rx, ry, TEXT, ls);
         text_r(F_SEMI, S_SM, rx + colw, ry, DIM, bs);
@@ -144,6 +150,42 @@ static void draw_layer_hud(SDL_Rect b) {
         hline(x + pad, y + h - u * 3 / 2, w - 2 * pad, LINE);
         text(F_SEMI, S_SM, x + pad, y + h - u * 5 / 4, DIM, "L3 reset zoom");
         text_r(F_SEMI, S_SM, x + w - pad, y + h - u * 5 / 4, DIM, roll ? "R3 song loop" : "R3 loop on/off");
+    } else if (kind == 3) {
+        int colw = (w - 3 * pad) / 2, left = x + pad, right_x = left + colw + pad;
+        int row = cy + lh + u / 2, next = row + lh + u / 3;
+        vline(right_x - pad / 2, cy, next + lh - cy, LINE);
+        text_fit(F_BOLD, S_SM, left, cy, colw, TEXT, "LEFT STICK  ·  GRID");
+        text_fit(F_BOLD, S_SM, right_x, cy, colw, TEXT, "RIGHT STICK  ·  SNAP");
+        text(F_SEMI, S_SM, left, row, DIM, "X   DIVISION");
+        text_r(F_BOLD, S_SM, left + colw, row, ACCENT, arrange_grid_name());
+        text(F_SEMI, S_SM, left, next, DIM, "Y   MODE");
+        text_r(F_BOLD, S_SM, left + colw, next, TEXT, g_ui.grid_auto ? "ADAPTIVE" : "FIXED");
+        text(F_SEMI, S_SM, right_x, row, DIM, "X   TRIPLETS");
+        text_r(F_BOLD, S_SM, right_x + colw, row, g_ui.grid_triplet ? ACCENT : DIM, g_ui.grid_triplet ? "ON" : "OFF");
+        text(F_SEMI, S_SM, right_x, next, DIM, "Y   SNAP");
+        text_r(F_BOLD, S_SM, right_x + colw, next, g_ui.grid_free ? DIM : ACCENT, g_ui.grid_free ? "OFF" : "ON");
+        /* Two bars fit even the coarsest triplet exactly. */
+        int foot = y + h - u * 5 / 4;
+        int strip = next + lh + u / 3, width = w - 2 * pad;
+        int height = foot - strip - u / 3;
+        if (height > 2) {
+            fill(left, strip, width, height, BG);
+            if (!g_ui.grid_free) {
+                int count = 2 * BAR_TICKS / arrange_snap_ticks();
+                for (int i = 0; i < count; ++i) {
+                    int a = width * i / count, b = width * (i+1) / count;
+                    fill(left + a, strip, b-a-1, height, i % 2 ? LINE2 : ACCENT);
+                }
+            }
+            vline(left + width / 2, strip - 1, height + 2, TEXT);
+        }
+        char info[64];
+        snprintf(info, sizeof info, "STEP   %d %s", arrange_snap_ticks(), g_ui.grid_free ? "TICK" : "TICKS");
+        text(F_BOLD, S_SM, left, foot, ACCENT, info);
+        if (g_ui.grid_auto) {
+            const char *density[] = {"WIDEST", "WIDE", "MEDIUM", "NARROW", "NARROWEST"};
+            text_r(F_SEMI, S_SM, right_x + colw, foot, DIM, density[g_ui.grid_bias + 2]);
+        } else text_r(F_SEMI, S_SM, right_x + colw, foot, DIM, "RELEASE R2 TO CLOSE");
     } else if (kind == 2) {
         int colw = (w - 3 * pad) / 2;
         text_fit(F_BOLD, S_SM, x + pad, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  DELAY / REVERB");
@@ -153,19 +195,6 @@ static void draw_layer_hud(SDL_Rect b) {
         text(F_SEMI, S_SM, x + pad, yy + lh, DIM, "send B  =  reverb");
         text(F_SEMI, S_SM, x + pad + colw + pad, yy, DIM, "vertical  =  HPF / LPF");
         text(F_SEMI, S_SM, x + pad + colw + pad, yy + lh, DIM, "left / right  =  roll / echo");
-        hline(x + pad, y + h - u * 3 / 2, w - 2 * pad, LINE);
-        text(F_SEMI, S_SM, x + pad, y + h - u * 5 / 4, DIM, "L2 FX layer");
-    } else {
-        text(F_SEMI, S_SM, x + pad, cy, DIM, "move loop start");
-        text(F_SEMI, S_SM, x + pad, cy + lh + u / 3, DIM, "change loop length");
-        text_r(F_SEMI, S_SM, x + w - pad, cy, DIM, "left / right");
-        text_r(F_SEMI, S_SM, x + w - pad, cy + lh + u / 3, DIM, "up / down");
-        char ls[64]; snprintf(ls, sizeof ls, "LOOP  %d-%d  \xC2\xB7  %d bars", g_song.loop_start / BAR_TICKS + 1,
-                 (g_song.loop_start + g_song.loop_len) / BAR_TICKS, g_song.loop_len / BAR_TICKS);
-        text(F_BOLD, S_SM, x + pad, y + h - u * 3 / 2 - lh - u / 4, ACCENT, ls);
-        hline(x + pad, y + h - u * 3 / 2, w - 2 * pad, LINE);
-        text(F_SEMI, S_SM, x + pad, y + h - u * 5 / 4, DIM, "A loop on/off");
-        text_r(F_SEMI, S_SM, x + w - pad, y + h - u * 5 / 4, DIM, "B done");
     }
 }
 
@@ -221,12 +250,19 @@ static void draw_arrange(void) {
     if (g_ui.track_scroll < 0) g_ui.track_scroll = 0;
     int first = g_ui.track_scroll;
     int visible = lw / bar_w;
-    if (g_ui.bar < g_ui.scroll_bar) g_ui.scroll_bar = g_ui.bar;
-    if (g_ui.bar >= g_ui.scroll_bar + visible) g_ui.scroll_bar = g_ui.bar - visible + 1;
+    if (visible < 1) visible = 1;
+    int focus = g_ui.arr_follow_play && atomic_load(&g_play.playing) ? (int)(play_tick() / BAR_TICKS) : g_ui.bar;
+    if (focus < 0) focus = 0;
+    if (focus < g_ui.scroll_bar) g_ui.scroll_bar = focus;
+    if (focus >= g_ui.scroll_bar + visible) g_ui.scroll_bar = focus - visible + 1;
     int sb = g_ui.scroll_bar;
     fill(b.x, b.y, hw, rul, PANEL);
-    char ts[32]; snprintf(ts, sizeof ts, "TRACKS %d", n);
-    text(F_BOLD, S_SM, b.x + g_lay.pad * 2, vcen(S_SM, b.y, rul), DIM, ts);
+    char ts[32];
+    if (g_ui.arr_snap || g_ui.arr_follow_play || g_ui.grid_auto || g_ui.grid_triplet || g_ui.grid_free || pad_grid()) {
+        snprintf(ts, sizeof ts, "%s%s%s", g_ui.arr_follow_play ? "F " : "", g_ui.grid_auto ? "A " : "",
+                 g_ui.grid_free ? "FREE" : arrange_grid_name());
+    } else snprintf(ts, sizeof ts, "TRACKS %d", n);
+    text_fit(F_BOLD, S_SM, b.x + g_lay.pad * 2, vcen(S_SM, b.y, rul), hw - 2*u - 3*g_lay.pad, DIM, ts);
     { char zs[16]; if (g_ui.track_zoom < 0) snprintf(zs, sizeof zs, "FIT"); else snprintf(zs, sizeof zs, "%du", 2 + g_ui.track_zoom);
       text_r(F_SEMI, S_SM, b.x + hw - g_lay.pad * 2, vcen(S_SM, b.y, rul), FAINT, zs); }
     ruler(lx, b.y, lw, rul, bar_w, sb);
@@ -244,9 +280,14 @@ static void draw_arrange(void) {
             fill(x1 - 2, b.y, 2, b.h, alpha(lc, 55));
             if (x1 - x0 > u * 3) {
                 char lb[32];
-                snprintf(lb, sizeof lb, "LOOP %d-%d", g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
-                if (x1 - x0 > text_w(F_BOLD, S_SM, lb) + 8) text(F_BOLD, S_SM, x0 + 4, b.y + 2, BG, lb);
-                else text(F_BOLD, S_SM, x0 + 4, b.y + 2, BG, "LOOP");
+                snprintf(lb, sizeof lb, "LOOP %d-%d", g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len + BAR_TICKS - 1) / BAR_TICKS);
+                const char *tag = x1 - x0 > text_w(F_BOLD, S_SM, lb) + 8 ? lb : "LOOP";
+                int width = (int)text_w(F_BOLD, S_SM, tag) + 8;
+                if (width <= x1 - x0) {
+                    geo_flush(); text_flush(); /* cover ruler numbers beneath the label */
+                    fill(x0, b.y + 1, width, rul - 2, lc);
+                    text(F_BOLD, S_SM, x0 + 4, vcen(S_SM, b.y, rul), g_song.loop_on ? BG : TEXT, tag);
+                }
             }
             if (g_ui.arr_loop) frame(x0, b.y, x1 - x0, b.h, 2, ACCENT);
         }
@@ -263,6 +304,18 @@ static void draw_arrange(void) {
     }
     int ty0 = b.y + rul;
     fill(lx, ty0, lw, b.h - rul, BG);
+    /* Anchor to absolute ticks: whole-note triplets cross bar boundaries. */
+    int step = arrange_snap_ticks();
+    if (!g_ui.grid_free && step < BAR_TICKS) {
+        int stride = step;
+        while (stride * bar_w < 3 * BAR_TICKS) stride *= 2;
+        int start = sb * BAR_TICKS;
+        for (int tick = (start / stride + 1) * stride; tick < start + (visible + 1) * BAR_TICKS; tick += stride) {
+            int x = lx + (tick - start) * bar_w / BAR_TICKS;
+            if (x >= b.x + b.w) break;
+            if (tick % BAR_TICKS) vline(x, ty0, b.h - rul, alpha(LINE, 145));
+        }
+    }
     for (int k = 0; lx + k * bar_w < b.x + b.w; k++)
         vline(lx + k * bar_w, ty0, b.h - rul, (sb + k) % 4 == 0 ? LINE2 : LINE);
     for (int t = first; t < n && t < first + vis; t++) {
@@ -274,7 +327,7 @@ static void draw_arrange(void) {
         fill(b.x, y, u / 4, rh, tc);
         int big = rh >= u * 2;
         text_fit(F_BOLD, big ? S_MD : S_SM, b.x + u / 2, y + (big ? rh * 0.1f : 1), hw - u * 3, sel ? TEXT : mixc(TEXT, DIM, 0.3f), tr->name);
-        if (big) text_fit(F_SEMI, S_SM, b.x + u / 2, y + rh * 0.5f, hw - u * 3, DIM, ENGINE_NAME[tr->engine]);
+        if (big) text_fit(F_SEMI, S_SM, b.x + u / 2, y + rh * 0.5f, hw - u * 3, DIM, PLG_NAME[plg_of(tr)]);
         int dx = b.x + hw - u * 2, bh = big ? u * 4 / 5 : rh / 2 - 1;
         int rx = dx - u - 2;
         rbox(rx, y + 2, u, bh, 3, tr->armed ? RECC : LINE);
@@ -320,7 +373,10 @@ static void draw_arrange(void) {
             clip_body(c, ci, body.x, body.y, body.w, body.h, tc);
             geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
         }
-        if (ci == g_ui.arr_sel_clip) frame(vx, y - 1, vw, h + 2, 2, ACCENT);
+        if (g_ui.arr_group[ci]) {
+            frame(vx, y - 1, vw, h + 2, 2, ACCENT);
+            fill(vx, y, vw < 8 ? vw : 8, h < 6 ? h : 6, ACCENT);
+        } else if (ci == g_ui.arr_sel_clip) frame(vx, y - 1, vw, h + 2, 2, ACCENT);
         else if (ci == g_ui.clip) frame(vx, y - 1, vw, h + 2, 1, TEXT);
     }
     for (int t = first; t < n && t < first + vis; t++) {   /* channel automation lanes, over the clips */
@@ -352,8 +408,21 @@ static void draw_arrange(void) {
     } else if (g_ui.arr_chan) {
         if (g_ui.track >= first && g_ui.track < first + vis) frame(b.x + 1, sel_y + 1, hw - 2, rh - 2, 2, ACCENT);
     } else {
-        if (g_ui.track >= first && g_ui.track < first + vis && g_ui.bar >= sb)
-            cursor_box(lx + (g_ui.bar - sb) * bar_w, sel_y, bar_w, rh - 1);
+        int x = lx + (g_ui.bar - sb) * bar_w + g_ui.arr_sub * bar_w / BAR_TICKS;
+        if (g_ui.track >= first && g_ui.track < first + vis && x >= lx && x < b.x + b.w) {
+            int ticks = 0, preview = arrange_preview(&ticks);
+            int w = (int)((double)(preview ? ticks : arrange_snap_ticks()) * bar_w / BAR_TICKS);
+            if (w < 4) w = 4;
+            if (w > b.x + b.w - x) w = b.x + b.w - x;
+            if (preview) {
+                Col tint = preview > 0 ? ACCENT : WARN;
+                fill(x, sel_y, w, rh - 1, alpha(tint, 80));
+                frame(x, sel_y, w, rh - 1, 2, tint);
+                const char *label = preview > 0 ? "PASTE" : "BLOCKED";
+                if (w > text_w(F_BOLD, S_SM, label) + 8 && rh > text_h(S_SM) + 2)
+                    text(F_BOLD, S_SM, x + 4, vcen(S_SM, sel_y, rh), TEXT, label);
+            } else cursor_box(x, sel_y, w, rh - 1);
+        }
     }
     int px = lx + (int)((play_tick() - sb * BAR_TICKS) * bar_w / BAR_TICKS);
     if (px >= lx && px < b.x + b.w) { fill(px, b.y, 2, b.h, alpha(TEXT, 220)); tri(px - u / 3, b.y, px + u / 3 + 2, b.y, px + 1, b.y + u / 2, TEXT); }

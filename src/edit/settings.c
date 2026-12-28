@@ -2,12 +2,90 @@
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
 /* Part of edit.c (included there, in order: not compiled on its own). */
 /* ---- settings ------------------------------------------------------------------------- */
-enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, NSONG };
+enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, SR_NAMED_SAVE, SR_NAMED_LOAD, SR_RECOVER, SR_RELINK, NSONG };
 enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
 enum { TH_THEME, TH_DESKTOP, TH_SCALE, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG%d.d4a", g_proj_dir, slot + 1); }
 static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
+/* Select files without a fixed list limit. Scan only on entry or navigation,
+ * never in the frame loop. The PROJECT- prefix protects reserved slot names. */
+static char named_file[128], recovery_file[128];
+static char draft[32];
+static int name_cursor = -1, confirm_replace;
+static const char alphabet[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+
+static void project_step(int recovery, int d) {
+    char *current = recovery ? recovery_file : named_file;
+    char first[128] = "", next[128] = "";
+    DIR *dir = opendir(g_proj_dir);
+    if (!dir) { current[0] = 0; return; }
+    struct dirent *e;
+    while ((e = readdir(dir))) {
+        const char *n = e->d_name;
+        size_t len = strlen(n);
+        if (len >= sizeof first || n[0] == '.') continue;
+        if (recovery ? (len <= 8 || strcmp(n + len - 8, ".d4a.bak")) :
+            (len <= 12 || strncmp(n, "PROJECT-", 8) || strcmp(n + len - 4, ".d4a"))) continue;
+        if (!first[0] || (d < 0 ? strcmp(n, first) > 0 : strcmp(n, first) < 0)) strcpy(first, n);
+        int cmp = strcmp(n, current);
+        if ((d < 0 ? cmp < 0 : d > 0 ? cmp > 0 : cmp == 0) &&
+            (!next[0] || (d < 0 ? strcmp(n, next) > 0 : strcmp(n, next) < 0))) strcpy(next, n);
+    }
+    closedir(dir);
+    strcpy(current, next[0] ? next : first);
+}
+
+static int offline_count(void) {
+    int n = 0;
+    for (int i = 0; i < MAX_SAMPLES; i++) n += g_samples[i].path[0] && !g_samples[i].data;
+    return n;
+}
+static void offline_step(int d) {
+    for (int i = 0; i < MAX_SAMPLES; i++) {
+        relink_slot = (relink_slot + d + MAX_SAMPLES) % MAX_SAMPLES;
+        if (g_samples[relink_slot].path[0] && !g_samples[relink_slot].data) return;
+        if (!d) d = 1;
+    }
+}
+static void project_open(const char *path) {
+    if (g_ui.rec) { ui_toast("Stop recording first"); return; }
+    if (song_load(path)) { ui_toast(file_exists(path) ? "Invalid project - song unchanged" : "Project not found"); return; }
+    cmd_send((Cmd){ CMD_REC_SRC, g_song.rec_src });
+    track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.overlay = OV_NONE;
+    int n = offline_count();
+    if (n) ui_toast("%d offline - Settings > Song > Relink", n);
+    else ui_toast("Loaded %s", g_song.name);
+}
+
+static void project_edit_name(int a) {
+    if (a != ACT_OK) confirm_replace = 0;
+    if (a == ACT_BACK || a == ACT_MENU || a == ACT_ALT) { name_cursor = -1; return; }
+    if (a == ACT_LEFT || a == ACT_RIGHT) {
+        name_cursor = clampi(name_cursor + (a == ACT_LEFT ? -1 : 1), 0, (int)sizeof draft - 2);
+        if (!draft[name_cursor]) draft[name_cursor] = ' ';
+    } else if (a == ACT_UP || a == ACT_DOWN) {
+        int n = (int)strlen(alphabet), at = (int)(strchr(alphabet, draft[name_cursor]) - alphabet);
+        draft[name_cursor] = alphabet[(at + (a == ACT_UP ? 1 : n - 1)) % n];
+    } else if (a == ACT_OK) {
+        char name[32], path[1300], old[32];
+        snprintf(name, sizeof name, "%s", draft + strspn(draft, " "));
+        size_t len = strlen(name);
+        while (len && name[len - 1] == ' ') name[--len] = 0;
+        if (!len) { ui_toast("Choose a name"); return; }
+        snprintf(path, sizeof path, "%s/PROJECT-%s.d4a", g_proj_dir, name);
+        if (file_exists(path) && !confirm_replace) { confirm_replace = 1; ui_toast("Press A again to replace %s", name); return; }
+        song_lock(); strcpy(old, g_song.name); strcpy(g_song.name, name); song_unlock();
+        if (song_save(path)) {
+            song_lock(); strcpy(g_song.name, old); song_unlock();
+            ui_toast("Save failed"); return;
+        }
+        snprintf(named_file, sizeof named_file, "PROJECT-%s.d4a", name);
+        name_cursor = -1;
+        ui_toast("Saved %s", name);
+    }
+}
+
 enum { MR_USB, MR_WIFI, MR_LINK, MR_CLOCK, MR_IN, MR_LEARN_SET, MR_LEARN_ACT, MR_MAP0 };
 int settings_rows(void) {
     if (g_ui.set_page == SET_PAD) return 1 + B_COUNT - 3;
@@ -91,6 +169,20 @@ const char *settings_row(int i, int *hdr) {
         return b;
     }
     switch (i) {
+    case SR_NAMED_SAVE:
+        if (name_cursor >= 0) snprintf(b, sizeof b, "%.*s[%c]%s   UP/DOWN letter   <> move   A save   B cancel",
+            name_cursor, draft, draft[name_cursor], draft + name_cursor + 1);
+        else snprintf(b, sizeof b, "SAVE AS    %s   (A edit name)", g_song.name);
+        break;
+    case SR_NAMED_LOAD: snprintf(b, sizeof b, "OPEN PROJECT    < %s >", named_file[0] ? named_file + 8 : "choose"); break;
+    case SR_RECOVER: snprintf(b, sizeof b, "RECOVER    < %s >", recovery_file[0] ? recovery_file : "choose backup"); break;
+    case SR_RELINK: {
+        offline_step(0);
+        const char *path = g_samples[relink_slot].path, *slash = strrchr(path, '/');
+        int n = offline_count();
+        snprintf(b, sizeof b, "RELINK    %d offline   < %s >", n, n ? (slash ? slash + 1 : path) : "none");
+        break;
+    }
     case SR_SAVE: slot_path(p, sizeof p, g_ui.slot); snprintf(b, sizeof b, "SAVE SONG    < slot %d >%s", g_ui.slot + 1, file_exists(p) ? "  (overwrites)" : ""); break;
     case SR_LOAD: slot_path(p, sizeof p, g_ui.slot); snprintf(b, sizeof b, "LOAD SONG    < slot %d >%s", g_ui.slot + 1, file_exists(p) ? "" : "  (empty)"); break;
     case SR_NEW: snprintf(b, sizeof b, "NEW SONG"); break;
@@ -107,8 +199,8 @@ const char *settings_row(int i, int *hdr) {
         if (v) snprintf(b, sizeof b, "CHANNEL SWING  %s  < %d %% >", g_song.tr[t].name, v);
         else snprintf(b, sizeof b, "CHANNEL SWING  %s  < SONG (%d %%) >", g_song.tr[t].name, swing_pct(&g_song, t));
         break; }
-    case SR_ENGINE: snprintf(b, sizeof b, "SYNTH ENGINE  < %s >", g_wave_mode ? "WAVE  (wave4all, heavier)" : "LITE  (light, every channel)"); break;
-    case SR_WAVEMAX: snprintf(b, sizeof b, "WAVE CHANNELS < %d >   %d in use%s", wave_max(), wave_count(), g_wave_mode ? "" : "  (WAVE is off)"); break;
+    case SR_ENGINE: snprintf(b, sizeof b, "NEW SYNTH CHANNELS  < %s >", PLG_NAME[g_wave_mode ? PLG_WAVE : PLG_LITE]); break;
+    case SR_WAVEMAX: snprintf(b, sizeof b, "WAVE4ALL CHANNELS  < %d >   %d in use", wave_max(), wave_count()); break;
     case SR_BUFFER: {
         int now = audio_block();
         char want[24]; if (g_audio_block_pref) snprintf(want, sizeof want, "%d", g_audio_block_pref); else snprintf(want, sizeof want, "AUTO");
@@ -125,6 +217,10 @@ const char *settings_row(int i, int *hdr) {
 }
 static void settings_action(int a) {
     static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
+    if (name_cursor >= 0 && g_ui.set_page == SET_SONG && g_ui.ov_sel == SR_NAMED_SAVE) {
+        project_edit_name(a); return;
+    }
+    name_cursor = -1;
     if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) {
         int k = 0;
         for (int i = 0; i < SET_SHOWN; i++) if (ORDER[i] == g_ui.set_page) k = i;
@@ -136,8 +232,12 @@ static void settings_action(int a) {
     }
     int n = settings_rows(), r = g_ui.ov_sel;
     int d = a == ACT_RIGHT ? 1 : a == ACT_LEFT ? -1 : 0;
-    if (a == ACT_UP) { g_ui.ov_sel = clampi(r - 1, 0, n - 1); return; }
-    if (a == ACT_DOWN) { g_ui.ov_sel = clampi(r + 1, 0, n - 1); return; }
+    if (a == ACT_UP || a == ACT_DOWN) {
+        g_ui.ov_sel = clampi(r + (a == ACT_UP ? -1 : 1), 0, n - 1);
+        if (g_ui.set_page == SET_SONG && (g_ui.ov_sel == SR_NAMED_LOAD || g_ui.ov_sel == SR_RECOVER))
+            project_step(g_ui.ov_sel == SR_RECOVER, 0);
+        return;
+    }
     if (g_ui.set_page == SET_PAD) {
         if (a == ACT_BACK) { mapping_save(g_data); g_ui.overlay = OV_NONE; ui_toast("Gamepad mapping saved"); return; }
         if (r == 0 && d) { g_ui.map_layer = (g_ui.map_layer + d + NLAYERS) % NLAYERS; return; }
@@ -244,10 +344,36 @@ static void settings_action(int a) {
         if (a != ACT_OK) break;
         slot_path(p, sizeof p, g_ui.slot);
         if (r == SR_SAVE) ui_toast(song_save(p) == 0 ? "Saved to slot %d" : "Could not save slot %d", g_ui.slot + 1);
-        else {
-            cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 });
-            if (song_load(p) == 0) { undo_push(0); track_clamp_ui(); ui_toast("Loaded slot %d", g_ui.slot + 1); g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.overlay = OV_NONE; }
-            else ui_toast("Slot %d is empty", g_ui.slot + 1);
+        else project_open(p);
+        break;
+    case SR_NAMED_SAVE:
+        if (a == ACT_OK) {
+            memset(draft, 0, sizeof draft);
+            for (int i = 0; g_song.name[i] && i < (int)sizeof draft - 1; i++) {
+                int ch = toupper((unsigned char)g_song.name[i]);
+                draft[i] = strchr(alphabet, ch) ? (char)ch : '_';
+            }
+            if (!draft[0]) draft[0] = ' ';
+            name_cursor = confirm_replace = 0;
+        }
+        break;
+    case SR_NAMED_LOAD: case SR_RECOVER: {
+        project_step(r == SR_RECOVER, d);
+        const char *file = r == SR_RECOVER ? recovery_file : named_file;
+        if (!*file) { ui_toast(r == SR_RECOVER ? "No backups" : "No named projects"); break; }
+        if (a == ACT_OK) {
+            char path[1300]; snprintf(path, sizeof path, "%s/%s", g_proj_dir, file);
+            project_open(path);
+        }
+        break;
+    }
+    case SR_RELINK:
+        if (!offline_count()) { ui_toast("No offline samples"); break; }
+        offline_step(d);
+        if (a == ACT_OK) {
+            g_ui.overlay = OV_BROWSER; g_ui.browse_for = 4;
+            g_br_dir[0] = g_br_query[0] = 0; g_ui.ov_sel = g_ui.ov_scroll = 0;
+            br_scan();
         }
         break;
     case SR_NEW: if (a == ACT_OK) { cmd_send((Cmd){ CMD_STOP, 0, 0, 0, 0 }); undo_push(0); song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.overlay = OV_NONE; ui_toast("New song"); } break;
@@ -310,17 +436,8 @@ static void settings_action(int a) {
     } break;
     case SR_ENGINE: if (d || a == ACT_OK) {
         g_wave_mode = !g_wave_mode;
-        cmd_send((Cmd){ CMD_PANIC, 0, 0, 0, 0 });
-        undo_push(0);
-        song_lock();   /* the knobs mean different things in each engine: reload every synth channel's preset */
-        for (int t = 0; t < g_song.track_count; t++) {
-            Track *tr = &g_song.tr[t];
-            if (tr->engine <= ENG_PLUCK) preset_apply(tr, tr->engine, g_wave_mode ? tr->wpre : tr->preset);
-        }
-        song_unlock();
-        wave_sync();
         app_settings_save();
-        ui_toast(g_wave_mode ? "WAVE: synth channels use wave4all (up to %d). Heavier on the CPU." : "LITE: the light engine on every channel%s", wave_max(), "");
+        ui_toast("New synth channels start as %s. Each channel: SYNTH > presets.", PLG_NAME[g_wave_mode ? PLG_WAVE : PLG_LITE]);
     } break;
     case SR_BUFFER: if (d || a == ACT_OK) {
         static const int B[4] = { 0, 256, 512, 1024 };
@@ -338,8 +455,8 @@ static void settings_action(int a) {
     } break;
     case SR_WAVEMAX: if (d) {
         wave_set_max(clampi(wave_max() + d, 1, 8));
-        if (wave_count() > wave_max())   /* fewer allowed: the last channels go back to LITE */
-            for (int t = MAX_TRACKS - 1; t >= 0 && wave_count() > wave_max(); t--) if (wave_has(t)) { wave_detach(t); g_wkey[t] = 0; }
+        if (wave_count() > wave_max())   /* fewer allowed: the last channels play LITE */
+            for (int t = MAX_TRACKS - 1; t >= 0 && wave_count() > wave_max(); t--) wave_detach(t);
         app_settings_save();
     } break;
     }

@@ -66,7 +66,7 @@ static const char *SHORT[NACT] = {
     [ACT_TAB_PREV] = "tab", [ACT_TAB_NEXT] = "tab", [ACT_ZOOM_OUT] = "zoom-", [ACT_ZOOM_IN] = "zoom+",
     [ACT_PLAY_STOP] = "play", [ACT_UNDO] = "undo", [ACT_REDO] = "redo", [ACT_COPY] = "copy",
     [ACT_PASTE] = "paste", [ACT_DUPLICATE] = "duplicate", [ACT_DELETE] = "delete", [ACT_QUANTIZE] = "quantise",
-    [ACT_SELECT_MODE] = "loop edit", [ACT_NUDGE_UP] = "nudge", [ACT_NUDGE_DOWN] = "nudge",
+    [ACT_SELECT_MODE] = "loop edit", [ACT_SPLIT] = "split", [ACT_CROP_LOOP] = "crop", [ACT_NUDGE_UP] = "nudge", [ACT_NUDGE_DOWN] = "nudge",
     [ACT_NUDGE_LEFT] = "nudge", [ACT_NUDGE_RIGHT] = "nudge", [ACT_RECORD] = "rec arm", [ACT_LOOP] = "loop",
     [ACT_METRONOME] = "click", [ACT_SAVE] = "save", [ACT_TEMPO_UP] = "tempo", [ACT_TEMPO_DOWN] = "tempo",
     [ACT_REWIND] = "bar", [ACT_FORWARD] = "bar", [ACT_TO_START] = "to start", [ACT_TRACK_PREV] = "track",
@@ -150,7 +150,7 @@ static void draw_shortcuts(void) {
          g_ui.tab == TAB_GEN ? "GEN EDIT" : g_ui.tab == TAB_MATRIX ? "MATRIX EDIT" :
          g_ui.tab == TAB_MIX ? "MIX EDIT" : "PERFORM EDIT") : "TRANSPORT");
     char info[96];
-    snprintf(info, sizeof info, "%02d   %s   /   %s",g_ui.track+1,tr->name,preset_name(tr->engine,tr->preset));
+    snprintf(info, sizeof info, "%02d   %s   /   %s",g_ui.track+1,tr->name,plg_track_name(tr));
     text_r(F_SEMI, S_SM, x+w-u/2, vcen(S_SM,y+p,rh), TEXT, info);
     hline(x+u/2,y+rh+2*p,w-u,LINE);
     for (int i = 0; i < rows*2; i++) {
@@ -243,13 +243,26 @@ static void draw_hints(void) {
     int ch = h - g_lay.pad * 2 - 2, cy = y0 + (h - ch) / 2;
     int x = g_lay.pad * 2;
     const char **BN = g_ui.kb_hints ? KEYNAME : BNAME;
+    if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && !g_ui.arr_env && !g_ui.arr_chan && !g_ui.arr_loop && !g_ui.kb_hints) {
+        int held = g_pad.down[B_A] && g_pad.action[B_A] == ACT_OK;
+        const char *tip = NULL;
+        if (pad_grid()) tip = "LX wider / finer   LY up adaptive · down fixed   RX straight / triplet   RY up on · down off";
+        else if (g_ui.arr_edge && layer == LAYER_PLAIN)
+            tip = "LEFT / RIGHT adjust   A or B finish";
+        else if (held && layer == LAYER_EDIT) tip = "X snap   Y follow   L2 fade in   R2 fade out";
+        else if (held && layer == LAYER_PLAIN) tip = "L1 join   R1 mark   L2/R2 trim   L3 split   SELECT tools";
+        else if (layer == LAYER_PLAIN && g_pad_map[layer][B_L1] == ACT_TAB_PREV && g_pad_map[layer][B_R1] == ACT_TAB_NEXT &&
+                 pad_action_for(layer, B_L2) == ACT_COPY && pad_action_for(layer, B_R2) == ACT_PASTE)
+            tip = g_ui.arr_preview ? "D-pad destination   R2 paste   B cancel" : "A clip   B delete   X import   Y dup   L2 copy   R2 paste   hold R2 grid";
+        if (tip) { text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - 2*x, TEXT, tip); return; }
+    }
     if (layer == LAYER_PLAIN) {
         /* what A B X Y mean on this tab; "hold A" = change values with the d-pad */
         const char *a = "", *bb = "", *xx = "", *yy = "", *ha = NULL;
         int audio = g_ui.clip >= 0 && g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_AUDIO;
         if (g_ui.overlay == OV_BROWSER) { a = "open"; bb = "back"; xx = "close"; }
         else if (g_ui.overlay == OV_SETTINGS) { a = g_ui.set_page == SET_PAD ? "reset button" : "choose"; bb = "back"; ha = NULL; }
-        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; }
+        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "1 / 2" : "L2 / R2", "jump 8", DIM); }
         else switch (g_ui.tab) {
         case TAB_ARRANGE:
             if (g_ui.arr_env) { a = "point"; bb = "delete point"; xx = "parameter"; yy = "done"; ha = "value/move"; }
@@ -303,6 +316,8 @@ static void draw_hints(void) {
         if (*bb) x = hint_chip(x, cy, ch, BN[B_B], bb, DIM);
         if (*xx) x = hint_chip(x, cy, ch, BN[B_X], xx, DIM);
         if (*yy) x = hint_chip(x, cy, ch, BN[B_Y], yy, DIM);
+        if (pad_action_for(layer, B_L2) == ACT_COPY && pad_action_for(layer, B_R2) == ACT_PASTE && x + u * 9 < W)
+            x = hint_chip(x, cy, ch, g_ui.kb_hints ? "1 / 2" : "L2 / R2", "copy / paste", DIM);
         if (ha && x + text_w(F_BOLD, S_SM, "hold A") + text_w(F_SEMI, S_SM, ha) + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "hold Z" : "hold A", ha, DIM);
         if (g_ui.tab == TAB_PERFORM && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "pads", DIM);
         else if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "hold FX", DIM);
@@ -320,8 +335,17 @@ static void draw_hints(void) {
             return;
         }
         if (layer == LAYER_EDIT && g_ui.tab == TAB_ARRANGE) {
-            text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - x - u / 2, TEXT,
-                     "A duplicate  ·  B delete  ·  X redo  ·  Y undo  ·  L1 / R1 copy / paste  ·  L2 quantise  ·  R2 loop edit  ·  LEFT / RIGHT resize  ·  UP / DOWN move clip / track");
+            const int keys[] = {B_L1,B_R1,B_L2,B_R2,B_Y,B_X,B_A,B_B};
+            char s[512] = "";
+            for (unsigned i = 0; i < sizeof keys / sizeof keys[0]; ++i) {
+                int key = keys[i], act = pad_action_for(layer,key);
+                if (!act) continue;
+                const char *name = act == ACT_DUPLICATE ? "dup" : SHORT[act] ? SHORT[act] : ACT_NAME[act];
+                if (name) snprintf(s + strlen(s), sizeof s - strlen(s), "%s %s  ", BN[key], name);
+            }
+            if (pad_action_for(layer,B_LEFT) == ACT_NUDGE_LEFT && pad_action_for(layer,B_RIGHT) == ACT_NUDGE_RIGHT)
+                snprintf(s + strlen(s), sizeof s - strlen(s), "L/R resize");
+            text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - x - u / 2, TEXT, s);
             return;
         }
         Col lc = layer == LAYER_EDIT ? g_theme.edit_fg : g_theme.proj_fg;

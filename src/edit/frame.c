@@ -58,6 +58,34 @@ static void roll_window(int ci, int pos, int len, int bars) {
     if (pos) { g_ui.step = w0 / STEP_TICKS; g_ui.roll_scroll = g_ui.step > 4 ? g_ui.step - 4 : 0; }   /* the view goes along, one beat of lead-in */
     g_ui.dirty = 1;
 }
+/* Each stick latches its dominant axis until recentered. Only width repeats. */
+static void stick_grid(double t) {
+    static int latch[2];
+    static double repeat;
+    if (!pad_grid()) { latch[0] = latch[1] = 0; return; }
+    for (int j = 0; j < 2; ++j) {
+        int x = atomic_load(&g_play.stick[2*j]), y = -atomic_load(&g_play.stick[2*j+1]);
+        if (abs(x) < 300 && abs(y) < 300) { latch[j] = 0; continue; }
+        if (abs(x) < 550 && abs(y) < 550) continue;
+        int horizontal = abs(x) > abs(y);
+        int dir = (horizontal ? x : y) > 0 ? 1 : -1;
+        if (latch[j]) {
+            if (j || !horizontal || latch[j] != dir || t < repeat) continue;
+            repeat = t + .18;
+        } else {
+            latch[j] = horizontal ? dir : 2 * dir;
+            if (!j) repeat = t + .40;
+        }
+        if (j == 0 && horizontal) {
+            if (g_ui.grid_auto) g_ui.grid_bias = clampi(g_ui.grid_bias + dir, -2, 2);
+            else g_ui.arr_snap = clampi(g_ui.arr_snap + dir, 0, 6);
+        } else if (!j) g_ui.grid_auto = dir > 0;
+        else if (horizontal) g_ui.grid_triplet = dir > 0;
+        else g_ui.grid_free = dir < 0;
+        g_ui.dirty = 1;
+    }
+}
+
 static void stick_zoom_loop(double t) {
     static double last;
     static float zx, zy, lx, ly;
@@ -69,7 +97,7 @@ static void stick_zoom_loop(double t) {
     int roll = g_ui.tab == TAB_ROLL && !g_ui.overlay && g_ui.clip >= 0 && g_ui.clip < MAX_CLIPS &&
                g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_MIDI && g_song.clip[g_ui.clip].len > 0;
     int active = !g_ui.overlay && pad_layer() == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || roll);
-    atomic_store(&g_play.zoom_layer, active);
+    atomic_store(&g_play.zoom_layer, (pad_grid() || g_pad.trigger_tap[B_R2]) ? 2 : active);
     if (!active) { zx = zy = lx = ly = 0; hx = hy = (StickHold){ 0 }; return; }
     float x = atomic_load(&g_play.stick[0]) / 1000.f;
     float y = -atomic_load(&g_play.stick[1]) / 1000.f;
@@ -329,6 +357,9 @@ static uint64_t song_hash(void) {
         uint32_t w; memcpy(&w, b + i, 4);
         h = (h ^ w) * 1099511628211ull;
     }
+    for (int i = 0; i < MAX_SAMPLES; i++)
+        for (const unsigned char *p = (const unsigned char *)g_samples[i].path; *p; p++)
+            h = (h ^ *p) * 1099511628211ull;
     return (h ^ gen_hash()) * 1099511628211ull;   /* GEN patterns live outside g_song */
 }
 static void autosave_tick(double t) {
@@ -353,6 +384,7 @@ void edit_tick(double t) {
     if (g_render_at > 0 && t >= g_render_at) { g_render_at = 0; if (g_ui.clip >= 0) audio_clip_render(g_ui.clip); g_ui.dirty = 1; }
     atomic_store(&g_play.cur_track, g_ui.track);
     atomic_store(&g_play.fx_layer, pad_fx() ? 1 : g_ui.tab == TAB_PERFORM && !g_ui.overlay ? 2 : 0);
+    stick_grid(t);
     stick_zoom_loop(t);
     int bits = 0;
     for (int b = B_A; b <= B_R2; b++)
@@ -470,7 +502,17 @@ void edit_init(const char *data_dir) {
     g_ui.sa_pad = sa_pad(36);
     undo_init();
     char p[1200]; snprintf(p, sizeof p, "%s/autosave.d4a", g_proj_dir);
-    if (song_load(p) != 0) { song_demo(); demo_load_audio(); }
+    if (song_load(p) != 0) {
+        char recovery[1210];
+        snprintf(recovery, sizeof recovery, "%s.tmp", p);
+        int recovered = song_load(recovery) == 0;
+        if (!recovered) {
+            snprintf(recovery, sizeof recovery, "%s.bak", p);
+            recovered = song_load(recovery) == 0;
+        }
+        if (recovered) { d4a_log("autosave recovered: %s", recovery); ui_toast("Recovered autosave: %s", g_song.name); }
+        else { song_demo(); demo_load_audio(); }
+    }
     track_clamp_ui();
     cmd_send((Cmd){ CMD_REC_SRC, g_song.rec_src, 0, 0, 0 });
     midi_load(g_data);
@@ -479,7 +521,9 @@ void edit_init(const char *data_dir) {
      * Load the small bundled PLUCK.wav (the port installs it in samples/);
      * any song that already has samples is left alone. */
     int have_sample = 0;
-    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) have_sample = 1;
+    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].path[0]) have_sample = 1;
+    int missing = offline_count();
+    if (missing) ui_toast("%d offline - Settings > Song > Relink", missing);
     if (!have_sample) {
         char sp[1200];
         snprintf(sp, sizeof sp, "%s/PLUCK.wav", g_samples_dir);

@@ -18,8 +18,8 @@ Live pads sound on press. Hold **SELECT + START** for one second to quit.
 | B | Back / erase / reset | Delete | Click | Mute |
 | X | Extra action | Redo | Settings | Solo |
 | Y | Listen / tab action | Undo | Save to current slot | Audition |
-| L1 / R1 | Tab − / + | Copy / paste | Channel − / + | Channel − / + |
-| L2 / R2 | Tab-specific pair | Quantise / loop edit | Home / loop | Preset − / + |
+| L1 / R1 | Previous / next tab immediately | Split / crop on timeline; copy / paste elsewhere | Channel − / + | Channel − / + |
+| L2 / R2 | Copy / paste on timeline; tab-specific elsewhere | Quantise / unassigned on timeline | Home / loop | Preset − / + |
 | L3 / R3 | Channel − / + | Reset zoom / loop | Tap tempo / silence voices | SYNTH / live pads |
 | Left / right | Navigate | Resize clip / move selected clip | Previous / next bar | System volume |
 | Up / down | Navigate | Move selected clip / track | Tempo + / − | System brightness |
@@ -42,7 +42,23 @@ horizontal wheel to move sideways.
 
 ## ARRANGE
 Timeline: A new clip / open; on an existing clip, A selects it (accent outline) or toggles it off · B delete · X import audio (browser) · Y duplicate · hold A size/move.
-With a clip selected, the plain D-pad moves it: left/right by a bar, up/down to an adjacent channel. While holding SELECT, left/right resizes the clip by a bar. The bottom cheat sheet lists the full SELECT mapping; L1 copies and R1 pastes.
+**Clipboard:** tap L2 to copy and release selection. Move the preview with the D-pad. R2 pastes in free space; B cancels the preview without deleting anything. L1/R1 switch tabs on press. Hold L2 for FX. Hold R2 for GRID LAYER; releasing either after 200 ms does not copy or paste.
+
+**GRID LAYER:** hold R2 on the ARRANGE timeline. Release to close and keep the settings.
+
+| Stick | Left / right | Down / up |
+|---|---|---|
+| Left | Wider / finer | Fixed / adaptive |
+| Right | Straight / triplets | Snap off / on |
+
+Fixed divisions run from one bar to 1/64. Adaptive follows horizontal zoom with five densities; switching back restores the last fixed division. The strip shows two bars. Snap off moves one tick per D-pad step. Changing the grid never quantises existing notes. The cursor lands on grid lines; selected clips and groups move by the step, preserving their relative timing.
+
+**Snap:** hold A first, then SELECT. X cycles bar, beat, eighth and sixteenth. Y toggles playhead following without moving the edit cursor. Release both to navigate. A selects a clip for D-pad movement. SELECT + left/right still resizes.
+
+**Multiple clips:** hold A and tap R1 on each clip to mark or unmark it. Tap A on a mark to move the set with the D-pad; A again releases it. Y duplicates, B deletes, SELECT + up/down transposes. A + L1 consolidates compatible MIDI clips.
+
+**Trim:** A + L2/R2 chooses the left/right edge. For audio fades, hold A first, then SELECT and tap L2/R2 for fade in/out. Adjust with left/right; A or B finishes. Trim preserves hidden material, unlike crop.
+
 **Linked clips:** hold A + Y makes a linked copy after the clip (edit one, all change); hold A + B unlinks it.
 **AUTOMATION:** hold A + X opens the channel's lane over the whole song. Left/right move a beat,
 A sets a point, hold A + up/down its value, hold A + left/right moves it a 1/16, B deletes it,
@@ -51,31 +67,27 @@ X picks the parameter, SELECT + B clears the lane, Y closes. Up from the first c
 are written into its lane.
 Channel column: d-pad **left from bar 1** puts the selection square on the channel headers.
 Then **A arm · B delete · X add · Y copy · hold SELECT + up/down move the channel up/down**.
-Tap L2/R2 to change the channel height (fit, 2-5 units); hold A + L2/R2 changes the bar zoom.
+Hold SELECT and use the left stick for channel height and bar zoom.
 A new song starts with 4 channels; there can be up to 16. Mute/Solo, ARM and meters are on every header.
 
-**Split at the playhead:** hold A + L3 cuts the selected channel's clip under the
-playhead on the nearest 1/16 (MIDI notes across the cut are shortened; audio gets 3 ms fades;
-a linked clip is cut in every copy). One undo step.
+**Split at the playhead:** SELECT + L1 splits the selected clip at the nearest 1/16; hold A + L3 remains available for the existing split shortcut. MIDI notes across the cut are shortened; audio gets 3 ms fades; a linked clip is cut in every copy. One undo step.
+**Crop to loop:** SELECT + R1 keeps only the selected clip's overlap with the current song loop range. Notes and automation outside the range are removed; the action is undoable.
 **Song markers:** hold A + R3 puts a marker on the playhead's bar (INTRO, then the name
 after the one before it: VERSE, PRE, CHORUS, BREAK, DROP, BRIDGE, OUTRO, END). On a marker,
 hold A + R3 again gives it the next name; after END it is removed. With markers in the song,
 **START + LEFT / RIGHT** jump to the previous / next marker instead of one bar.
 **Quantise / humanise:** SELECT + L2 on a MIDI clip (ARRANGE or ROLL) quantises to 1/16.
-Tap it again within 2 s to try the next setting on the original notes: 1/16 at 50 %, 1/8, 1/32,
-1/16 TRIPLET, HUMANISE (timing ±10 ms, velocity ±12). One undo step.
-**Undo history:** the hold-SELECT sheet lists what Y undoes next, the two steps before it,
-and what X redoes.
+Tap again to cycle through 1/16 at 50 %, 1/8, 1/32, 1/16 TRIPLET, HUMANISE (timing ±10 ms, velocity ±12), then OFF. The original timing survives saving and reopening. Consecutive taps within two seconds share one undo step.
+
+**Projects:** SETTINGS → SONG → SAVE AS edits a name. OPEN PROJECT loads a named save, RECOVER opens a backup, and RELINK lets you choose a replacement for an offline sample.
+**Undo history:** SELECT + Y undoes and SELECT + X redoes. The confirmation names the edit.
 
 **Hold L2** in ARRANGE for live FX. The left stick adds delay and reverb sends. The right stick controls filter, roll and echo.
 
 **SELECT layer** in ARRANGE: hold SELECT. Left stick X/Y zooms horizontally/vertically;
 right stick X moves the loop start and Y changes its length. **L3** resets the zoom
 (fit and default horizontal zoom). **R3** toggles the loop. The loop band, handles and bar range
-are always visible. **SELECT + R2** also opens a d-pad LOOP EDIT mode: left/right move,
-up/down shorten/lengthen, A on/off, **Y duplicates the bars in the band** (every
-channel's clips, automation and markers inside the band are copied right after it; what came
-later moves right; the band moves onto the copy), B finishes.
+are always visible. **SELECT + R2** is unassigned.
 
 ## ROLL/CUT
 Opens the clip selected in ARRANGE.
@@ -156,15 +168,24 @@ three minutes and share the 48-file project pool. Playback through sample4all
 mixes stereo sources to mono before channel pan and FX.
 
 ## SYNTH · wave4all, LITE and other instruments
-**SYNTH ENGINE** (SETTINGS > SONG): **LITE** (default, light enough for every channel) or
-**WAVE** (wave4all's full engine: richer, much heavier). With WAVE, the first **WAVE CHANNELS**
-synth channels (default 3, up to 8) play wave4all and its 51 sounds; the 8 knobs are the
-preset's PLAY knobs. The other channels stay LITE. On the R36, keep WAVE CHANNELS at 3 or less.
+Each channel has its own plugin: **WAVE4ALL** (the full wave4all engine with its 51 sounds: richer,
+much heavier), **WAVE4ALL LITE** (light, works on every channel), **SAMPLE4ALL**, **SAMPLER** or
+**MIDI**. The song remembers it. On WAVE4ALL the 8 knobs are the preset's PLAY knobs.
+
+**SETTINGS > SONG:** **WAVE4ALL CHANNELS** is how many channels can use WAVE4ALL at once (default 3,
+up to 8; on the R36 keep it at 3 or less). **NEW SYNTH CHANNELS** is what new songs and channels start with.
 
 Rows: instrument · preset · eight macro knobs · envelope · left-stick assignment.
 **Hold SELECT:** A listens, B resets the selected value, X opens the preset browser, L1/R1 and L2/R2 step presets, the d-pad moves between panels/values, L3 resets zoom and R3 opens live pads.
-- **A** on the instrument or preset row opens the preset menu (CATEGORY | PRESET).
-  Move with the d-pad; the sound loads and plays as you move. **A** keeps it, **B** cancels.
+- **A** on the instrument or preset row opens the preset menu: **PLUGIN | CATEGORY | PRESET**.
+  Left/right changes column, up/down moves, **L2/R2** jump 8. The sound loads and plays as you
+  move. **A** keeps it (one undo step), **B** puts the channel back exactly as it was.
+  - The number beside WAVE4ALL is how many of its channels are in use. When it is full the menu
+    shows which channels have it, and yours keeps its sound.
+  - **MIDI** lists channels 1-16. Changing channel keeps transpose and velocity.
+- **Your own WAVE4ALL sounds** (handheld and desktop, not Switch): copy `.w4p` files into the `wave` folder and restart. Songs find sounds
+  by file name, so adding files is safe; renaming one is not. If a song's sound is missing, the
+  channel plays INIT, says so, and gets its sound back when the file returns.
 - **left/right** on the instrument row changes the bank: SYNTH, BASS, KEYS, PAD, LEAD,
   PLUCK, SAMPLER, MIDI OUT, SAMPLE4ALL. **left/right** on the preset row changes the preset.
 - **The two sticks turn a whole row at once**: on a row of four knobs, L↔ is the first

@@ -576,13 +576,14 @@ static void draw_synth(void) {
     rbox(fx, fy, fw, fh, u / 3, PANEL);
     fill(fx, fy, u / 4, fh, cc);
     for (int i = 0; i < 8; i++) fill(fx + fw * (60 + i * 5) / 100, fy, fw * 5 / 100, fh, alpha(cc, 6 + i * 3));
-    snprintf(s, sizeof s, "%s", e == ENG_SA ? (track_kit(tr) ? "DRUMS" : "KEYS") : CAT_NAME[cat]);
+    int plug = plg_of(tr), pcat = plg_track_cat(tr);
+    snprintf(s, sizeof s, "%s", e == ENG_SA ? (track_kit(tr) ? "DRUMS" : "KEYS") : plug == PLG_WAVE && pcat ? plg_cat_name(plug, pcat) : CAT_NAME[cat]);
     int cw = (int)text_w(F_BOLD, S_SM, s) + u / 2;
     rbox(fx + u / 2, fy + p + 2, cw, text_h(S_SM) + 2, 3, cc);
     text(F_BOLD, S_SM, fx + u / 2 + u / 4, fy + p + 2, BG, s);
     float nx = fx + u / 2 + cw + u / 2;
     int wv = is_wave_track(t);
-    float nw = text(F_BOLD, S_LG, nx, fy + p - 2, g_ui.syn_row == 0 ? ACCENT : TEXT, wv ? "WAVE" : ENGINE_NAME[e]);
+    float nw = text(F_BOLD, S_LG, nx, fy + p - 2, g_ui.syn_row == 0 ? ACCENT : TEXT, PLG_NAME[plug]);
     snprintf(s, sizeof s, "%s", tr->name);
     float tw = text(F_SEMI, S_SM, nx + nw + u / 2, fy + p + 3, tc, s);
     if (track_kit(tr)) {                                    /* what the knobs edit: the channel or one pad */
@@ -591,11 +592,13 @@ static void draw_synth(void) {
         rbox(bx2, fy + p + 2, bw2, text_h(S_SM) + 2, 3, padm ? ACCENT : PANEL2);
         text(F_BOLD, S_SM, bx2 + u / 4, fy + p + 2, padm ? BG : DIM, s);
     }
-    { int pi = wv ? tr->wpre : tr->preset; if (!wv && g_wave_mode && e <= ENG_PLUCK) pi = tr->preset; snprintf(s, sizeof s, "<  %s  %d/%d  >", preset_name(e, pi), pi + 1, preset_count(e)); }
+    { int id = plg_track_id(tr); snprintf(s, sizeof s, "<  %s  %d/%d  >", plg_track_name(tr), plg_row(plug, pcat, id) + 1, plg_count(plug, pcat)); }
     text_r(F_BOLD, S_MD, fx + fw - u / 2, fy + p, g_ui.syn_row == 1 ? ACCENT : DIM, s);
+    char full[160]; snprintf(full, sizeof full, "%d of %d in use: this channel plays LITE. Free one, or raise WAVE4ALL CHANNELS in SETTINGS > SONG.", wave_count(), wave_max());
+    if (wv && tr->wmiss[0]) snprintf(full, sizeof full, "Sound not found: %s. Playing INIT until its file is back in the wave folder or you pick another.", tr->wmiss);
     text_wrap2(F_SEMI, S_SM, fx + u / 2, fy + p * 2 + text_h(S_LG), fw - u, mixc(TEXT, DIM, 0.4f),
-               wv ? "Wavetable voice: shape the oscillator, filter and modulation here. The PLAY controls are the preset's quick sound controls."
-                  : (g_wave_mode && e <= ENG_PLUCK) ? "LITE on this channel: every WAVE CHANNEL is in use (SETTINGS > SONG)." : plugin_blurb(e));
+               wv && tr->wmiss[0] ? full : wv ? "Wavetable voice: shape the oscillator, filter and modulation here. The PLAY controls are the preset's quick sound controls."
+                  : plug == PLG_WAVE ? full : plugin_blurb(e));
     if (g_ui.syn_row == 0) frame(fx, fy, fw, fh, 2, ACCENT);
     if (g_ui.syn_row == 1) hline(fx + fw - u / 2 - (int)text_w(F_BOLD, S_MD, s), fy + p + text_h(S_MD) + 1, (int)text_w(F_BOLD, S_MD, s), ACCENT);
     /* wavetable + filter display */
@@ -635,7 +638,7 @@ static void draw_synth(void) {
     if (!wv) draw_adsr(b.x + p, ey, b.w - 2 * p, env_h, tr, g_ui.syn_col, g_ui.syn_row == 4, cc);
     else {
         rbox(b.x + p, ey, b.w - 2 * p, env_h, u / 4, PANEL);
-        text_c(F_SEMI, S_SM, b.x + b.w / 2.f, ey + env_h / 2.f - text_h(S_SM) / 2.f, FAINT, "The envelopes live inside the WAVE preset: pick another preset to change them");
+        text_c(F_SEMI, S_SM, b.x + b.w / 2.f, ey + env_h / 2.f - text_h(S_SM) / 2.f, FAINT, "The envelopes live inside the WAVE4ALL preset: pick another preset to change them");
     }
     int sy = ey + env_h + p;
     for (int a = 0; a < 2; a++) {
@@ -657,38 +660,78 @@ static void draw_synth(void) {
         text_c(F_SEMI, S_SM, b.x + b.w / 2.f, hy, FAINT, "THE STICKS TURN THE WHOLE ROW (SEE THE L / R TAGS)  \xC2\xB7  hold A + d-pad: one knob");
 }
 
-/* the preset browser: CATEGORY | PRESET, loaded on the track as you move */
+/* the preset menu: PLUGIN | CATEGORY | PRESET, loaded on the channel as you move. The lists come
+ * from plg_* in synth.c, the same functions the buttons use. */
 static void draw_plugins(void) {
-    int u = g_lay.u, W = g_lay.W, p = g_lay.pad;
+    int u = g_lay.u, W = g_lay.W, p = g_lay.pad, t = g_ui.track;
+    const Track *tr = &g_song.tr[t];
+    int plug = g_ui.pb_plug, cat = g_ui.pb_cat, full = plug == PLG_WAVE && !wave_free_for(t);
     SDL_Rect b = g_lay.body;
     int x = u / 2, y = b.y + u / 3, w = W - u, h = b.h - u * 2 / 3;
     fill(0, b.y, W, b.h, alpha(BG, 215));
     rbox(x, y, w, h, u / 3, PANEL);
     frame(x, y, w, h, 1, LINE2);
-    text(F_BOLD, S_MD, x + u / 2, y + p, ACCENT, "PRESETS");
-    char s[96]; snprintf(s, sizeof s, "track %s  \xC2\xB7  %s", g_song.tr[g_ui.track].name, ENGINE_NAME[g_song.tr[g_ui.track].engine]);
-    text_r(F_SEMI, S_SM, x + w - u / 2, y + p + 2, TRACKC[g_ui.track], s);
-    int e = g_ui.pb_cat;
-    int blurb_h = text_h(S_SM) * 2 + p * 3;
+    float tw = text(F_BOLD, S_MD, x + u / 2, y + p, ACCENT, "PRESETS");
+    char s[160]; snprintf(s, sizeof s, "%s  \xC2\xB7  %s", tr->name, plg_track_name(tr));
+    float sw = text_w(F_SEMI, S_SM, s), room = w - u * 2 - tw;
+    text_fit(F_SEMI, S_SM, x + w - u / 2 - (sw < room ? sw : room), y + p + 2, room, TRACKC[t], s);
+    int blurb_h = text_h(S_SM) + p * 3, gap = u / 4;
     int cy = y + text_h(S_MD) + p * 3, ch = y + h - cy - blurb_h - p;
-    int c0 = w * 30 / 100, c1 = w - c0 - u;
-    int cx[2] = { x + u / 4, x + u / 4 + c0 + u / 4 }, cw[2] = { c0, c1 };
-    int rh = text_h(S_MD) + p * 2, rows = ch / rh;
-    static const char *HEAD[2] = { "CATEGORY", "PRESET" };
-    for (int c = 0; c < 2; c++) {
-        int foc = g_ui.pb_col == c;
+    int cw[3] = { w * 25 / 100, w * 28 / 100, 0 }, cx[3];
+    cw[2] = w - cw[0] - cw[1] - 4 * gap;
+    cx[0] = x + gap; cx[1] = cx[0] + cw[0] + gap; cx[2] = cx[1] + cw[1] + gap;
+    int rh = text_h(S_MD) + p * 2, head = text_h(S_SM) + p * 2, rows = (ch - head) / rh;
+    static const char *HEAD[3] = { "PLUGIN", "CATEGORY", "PRESET" };
+    for (int c = 0; c < (full ? 1 : 3); c++) {
+        int foc = g_ui.pb_col == c, sel = c == 0 ? plug : c == 1 ? cat : g_ui.pb_pre;
+        int cnt = c == 0 ? NPLG : c == 1 ? plg_cats(plug) : plg_count(plug, cat), right = cx[c] + cw[c] - u / 3;
         rbox(cx[c], cy, cw[c], ch, u / 5, foc ? PANEL2 : alpha(PANEL2, 120));
         text(F_BOLD, S_SM, cx[c] + u / 3, cy + p, foc ? ACCENT : FAINT, HEAD[c]);
-        int cnt = c == 0 ? NCATS : preset_count(e);
-        int sel = c == 0 ? g_ui.pb_cat : g_ui.pb_pre;
-        int top = sel - (rows - 2) + 1; if (top < 0) top = 0;
-        for (int i = top; i < cnt && i - top < rows - 1; i++) {
-            int yy = cy + text_h(S_SM) + p * 2 + (i - top) * rh, on = i == sel;
-            const char *nm = c == 0 ? CAT_NAME[i] : preset_name(e, i);
-            if (on) rbox(cx[c] + 2, yy, cw[c] - 4, rh - 2, 4, foc ? mixc(CATC[c == 0 ? i : e], PANEL2, 0.55f) : LINE);
-            if (c == 0) fill(cx[c] + u / 4, yy + rh / 4, 4, rh / 2, CATC[i]);
-            text_fit(on ? F_BOLD : F_SEMI, S_MD, cx[c] + u / 2 + (c == 0 ? u / 4 : 0), vcen(S_MD, yy, rh - 2), cw[c] - u, on ? TEXT : DIM, nm);
+        if (c == 2) { snprintf(s, sizeof s, "%d / %d", sel + 1, cnt); text_r(F_SEMI, S_SM, right, cy + p, FAINT, s); }
+        int top = sel - rows / 2;
+        if (top > cnt - rows) top = cnt - rows;
+        if (top < 0) top = 0;
+        for (int i = top; i < cnt && i - top < rows; i++) {
+            int yy = cy + head + (i - top) * rh, on = i == sel, tx = cx[c] + u / 3;
+            Col cc = CATC[c == 0 ? plg_cat_engine(i, 0) : plg_cat_engine(plug, c == 1 ? i : cat)];
+            if (on) rbox(cx[c] + 2, yy, cw[c] - 4, rh - 2, 4, foc ? mixc(cc, PANEL2, 0.55f) : LINE);
+            if (c < 2) { fill(tx - p / 2, yy + rh / 4, 4, rh / 2, cc); tx += u / 3; }
+            int width = right - tx;
+            s[0] = 0;
+            if (c == 0 && i == PLG_WAVE) snprintf(s, sizeof s, "%d/%d", wave_count(), wave_max());
+            if (c == 1) snprintf(s, sizeof s, "%d", plg_count(plug, i));
+            if (s[0]) {
+                text_r(F_SEMI, S_SM, right, vcen(S_SM, yy, rh - 2), on ? TEXT : FAINT, s);
+                width -= (int)text_w(F_SEMI, S_SM, s) + p;
+            }
+            text_fit(on ? F_BOLD : F_SEMI, S_MD, tx, vcen(S_MD, yy, rh - 2), width, on ? TEXT : DIM,
+                     c == 0 ? PLG_NAME[i] : c == 1 ? plg_cat_name(plug, i) : plg_name(plug, plg_id(plug, cat, i)));
+        }
+        if (cnt > rows) {
+            int bh = ch - head - p, th = bh * rows / cnt;
+            fill(cx[c] + cw[c] - 4, cy + head, 2, bh, LINE);
+            fill(cx[c] + cw[c] - 4, cy + head + (bh - th) * top / (cnt - rows), 2, th, foc ? ACCENT : DIM);
         }
     }
-    text_wrap2(F_SEMI, S_SM, x + u / 2, y + h - blurb_h + p, w - u, mixc(TEXT, DIM, 0.3f), plugin_blurb(e));
+    if (full) {                               /* who has the instances, and what to do about it */
+        int fx = cx[1], fw = x + w - gap - fx, ty = cy + p, lh = text_h(S_MD) + p * 2, tx = fx + u / 2;
+        rbox(fx, cy, fw, ch, u / 5, alpha(PANEL2, 120));
+        snprintf(s, sizeof s, "%d OF %d IN USE", wave_count(), wave_max());
+        text(F_BOLD, S_LG, tx, ty, ACCENT, s); ty += text_h(S_LG) + p * 2;
+        for (int k = 0; k < g_song.track_count; k++) if (wave_has(k)) {
+            fill(tx, ty + p / 2, 4, text_h(S_MD) - p, TRACKC[k]);
+            float nw = text(F_BOLD, S_MD, tx + u / 2, ty, TEXT, g_song.tr[k].name);
+            text_fit(F_SEMI, S_MD, tx + u + nw, ty, fw - u * 2 - nw, DIM, plg_track_name(&g_song.tr[k]));
+            ty += lh;
+        }
+        ty += p;
+        snprintf(s, sizeof s, "%s keeps its sound.", tr->name);
+        text_fit(F_SEMI, S_SM, tx, ty, fw - u, TEXT, s); ty += text_h(S_SM) + p * 2;
+        text_wrap2(F_SEMI, S_SM, tx, ty, fw - u, DIM, "Change one of these to another plugin, or raise WAVE4ALL CHANNELS in SETTINGS > SONG.");
+    }
+    static const char *ABOUT[NPLG] = { "wave4all wavetable engine. Heavier on the CPU.", "Light wavetable engine. Works on every channel.",
+        "Drum kits and pitched samples.", "Plays one audio file.", "Sends this channel's notes to MIDI OUT." };
+    if (plug == PLG_WAVE && tr->wave && tr->wmiss[0]) snprintf(s, sizeof s, "Sound not found: %s. Playing INIT until you pick another.", tr->wmiss);
+    else snprintf(s, sizeof s, "%s", ABOUT[plug]);
+    text_fit(F_SEMI, S_SM, x + u / 2, y + h - blurb_h + p, w - u, mixc(TEXT, DIM, 0.3f), s);
 }
