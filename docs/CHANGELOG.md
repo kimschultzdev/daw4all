@@ -17,6 +17,7 @@
 - Quantise stores original note timing across saves. Cycle through 50% sixteenth strength or OFF without restoring another project's notes.
 - Validate projects before replacing the active song. Keep offline sample references and offer relinking, named projects and backup recovery in Settings → Song.
 - Audio crop accounts for reverse playback, CUT offsets, pitch and stretch.
+- New downloads: Windows x64, macOS for Apple Silicon and Intel, Linux x86_64 and Android (arm64 and x86_64). The macOS apps bring their own SDL2 and replace the bare `daw4all.host` file. The Android app needs a gamepad.
 
 ## 1.2.1 · chord functions in HARMONY
 

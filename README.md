@@ -1,7 +1,8 @@
 # daw4all
 
 A DAW for Linux handhelds, made first for the **R36 Ultra** (720x720 panel,
-PortMaster / ArkOS4Clone, ROCKNIX and AURKNIX). Arrangement, piano roll / audio editor,
+PortMaster / ArkOS4Clone, ROCKNIX and AURKNIX). It also runs on Windows, macOS,
+Linux and Android, and on Nintendo Switch homebrew. Arrangement, piano roll / audio editor,
 wavetable synthesizer, mixer with two effect sends, clip launcher and live
 performance controls.
 
@@ -19,6 +20,23 @@ other size the handheld reports (landscape or portrait).
 - **SYNTH:** the preset menu is PLUGIN | CATEGORY | PRESET. Every channel chooses WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER or MIDI (channels 1-16), and the song saves it.
 - **Fixed:** adding a sound to the `wave` folder changed which sound existing songs played. Songs now find sounds by name.
 - **Projects:** named projects, backup recovery and relinking of missing samples in SETTINGS > SONG.
+- **New downloads:** Windows, macOS (Apple Silicon and Intel), Linux x86_64 and Android. See [Downloads](#downloads).
+
+## Downloads
+
+From the [releases page](https://github.com/kimschultzdev/daw4all/releases). Everything is the same program; it is
+designed for a gamepad on every system.
+
+| File | For | Notes |
+|---|---|---|
+| `-PortMaster.zip` | R36 Ultra and other aarch64 handhelds | The main target, tested by hand on the device |
+| `-Windows-x64.zip` | Windows 10 (1903) or newer | Not signed: "More info", then "Run anyway" |
+| `-macOS-AppleSilicon.zip`, `-macOS-Intel.zip` | macOS 11 or newer | Not notarized: open once, then System Settings > Privacy & Security > Open Anyway |
+| `-Linux-x86_64.tar.gz` | Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3 or newer | Needs SDL2 2.0.18 from the system |
+| `-Android.apk` | Android 8 or newer, arm64 or x86_64 | **Needs a gamepad**: touch reaches tabs, knobs and lists, not note editing |
+| `-Switch.nro` | Nintendo Switch homebrew | Experimental: not run on a console yet |
+
+MIDI ports work on Linux only (handhelds and desktop). Ableton Link is not available on Android and Switch.
 
 ## 1.2.1
 
@@ -165,8 +183,15 @@ make aarch64   # build/daw4all.aarch64
 make port      # dist/daw4all-1.3.0-PortMaster.zip
 ```
 
-Only the PortMaster target is maintained. Other platforms build from the same
-sources but are not part of this release.
+Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
+
+```sh
+make windows   # dist/daw4all-1.3.0-Windows-x64.zip
+make macos     # dist/daw4all-1.3.0-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.3.0-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.3.0-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.3.0-Switch.nro (Docker)
+```
 
 ## Controls
 

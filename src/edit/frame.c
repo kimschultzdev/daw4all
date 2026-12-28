@@ -492,7 +492,7 @@ void edit_init(const char *data_dir) {
     snprintf(g_music_dir, sizeof g_music_dir, "%s", md && *md ? md : g_samples_dir);
     snprintf(g_renders_dir, sizeof g_renders_dir, "%s/../renders", data_dir);
     snprintf(g_midi_dir, sizeof g_midi_dir, "%s/../midi", data_dir);
-    if (D4A_CONSOLE) {                    /* no ".." in the paths the card gets */
+    if (D4A_APP) {                        /* folders people can find, without ".." */
         snprintf(g_renders_dir, sizeof g_renders_dir, "%s/renders", console_home());
         snprintf(g_midi_dir, sizeof g_midi_dir, "%s/midi", console_home());
     }

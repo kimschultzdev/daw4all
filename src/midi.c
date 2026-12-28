@@ -20,6 +20,11 @@
  * table is saved as midi.conf next to mapping.conf. */
 #include "daw.h"
 #include "midiclock.h"
+#if defined(__linux__) && !defined(__ANDROID__)
+#define D4A_RAW_MIDI 1                    /* /dev/snd/midi*: Android apps may not open them */
+#else
+#define D4A_RAW_MIDI 0
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -102,7 +107,7 @@ int midi_out_drain_log(FILE *f) {
 typedef struct { uint8_t st, d1, d2; double t; } InMsg;
 static InMsg g_inq[INQ];
 static _Atomic unsigned g_ih, g_it;
-#if defined(__linux__)
+#if D4A_RAW_MIDI
 static void in_push(uint8_t st, uint8_t d1, uint8_t d2, double t) {
     unsigned h = atomic_load_explicit(&g_ih, memory_order_relaxed);
     if (h - atomic_load_explicit(&g_it, memory_order_acquire) >= INQ) return;
@@ -121,7 +126,7 @@ static int in_recv(InMsg *m) {
 static _Atomic int g_run;
 
 /* ---- Linux raw MIDI ------------------------------------------------------------------ */
-#if defined(__linux__)
+#if D4A_RAW_MIDI
 static SDL_SpinLock g_dev_lock;
 #include <fcntl.h>
 #include <glob.h>
@@ -184,7 +189,7 @@ static void drop_dev(int k) {
 }
 #endif
 
-#if defined(__linux__)
+#if D4A_RAW_MIDI
 /* Dedicated writer: sends each queued message when its time comes (see out_push). */
 static int midi_out_thread(void *ud) {
     (void)ud;
@@ -257,7 +262,7 @@ void midi_init(void) {
     atomic_store(&g_ih, 0); atomic_store(&g_it, 0);
     atomic_store(&g_run, 1);
     mclk_reset();
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     rescan();
     SDL_Thread *th = SDL_CreateThread(midi_out_thread, "midi-out", NULL);
     if (th) SDL_DetachThread(th);
@@ -268,14 +273,14 @@ void midi_init(void) {
 }
 
 int midi_count(void) {
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     return g_nfd;
 #else
     return 0;
 #endif
 }
 const char *midi_status(void) {
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     static char b[200];
     if (!g_nfd) return "none - plug in USB MIDI or turn WiFi MIDI on";
     b[0] = 0;
@@ -336,14 +341,14 @@ static _Atomic int g_busy;
 static char g_msg[256];
 static _Atomic int g_msg_new;
 
-#if defined(__linux__)
+#if D4A_RAW_MIDI
 static const char *r36midi_dir(void) {
     const char *d = getenv("D4A_R36MIDI");
     return d && *d ? d : NULL;
 }
 #endif
 int midi_switch_available(void) {
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     const char *d = r36midi_dir();
     if (!d) return 0;
     char p[512];
@@ -354,7 +359,7 @@ int midi_switch_available(void) {
 #endif
 }
 int midi_usb_on(void) {
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     FILE *f = fopen("/sys/kernel/config/usb_gadget/r36midi/UDC", "r");
     if (!f) return 0;
     char b[64] = "";
@@ -366,7 +371,7 @@ int midi_usb_on(void) {
 #endif
 }
 int midi_wifi_on(void) {
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     FILE *f = fopen("/var/run/rtpmidid/rtpmidid.pid", "r");
     if (!f) return 0;
     int pid = 0;
@@ -384,7 +389,7 @@ int midi_wifi_on(void) {
 }
 int midi_switch_busy(void) { return atomic_load(&g_busy) != 0; }
 
-#if defined(__linux__)
+#if D4A_RAW_MIDI
 typedef struct { char cmd[700]; } SwitchJob;
 static int switch_thread(void *ud) {
     SwitchJob *j = (SwitchJob *)ud;
@@ -405,7 +410,7 @@ static int switch_thread(void *ud) {
 }
 #endif
 void midi_switch(int which, int on) {
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     const char *d = r36midi_dir();
     if (!d || atomic_load(&g_busy)) return;
     atomic_store(&g_busy, which + 1);
@@ -427,7 +432,7 @@ const char *midi_net_name(void) {
     static char b[96];
     char host[64] = "?";
     const char *ip = "no network";
-#if defined(__linux__)
+#if D4A_RAW_MIDI
     char ipt[32] = "";
     struct ifaddrs *ifs = NULL;
     if (getifaddrs(&ifs) == 0) {
@@ -440,7 +445,7 @@ const char *midi_net_name(void) {
     }
     if (ipt[0]) ip = ipt;
 #endif
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(_WIN32)
     gethostname(host, sizeof host);
 #endif
     snprintf(b, sizeof b, "%s  %s", host, ip);

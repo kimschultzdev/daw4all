@@ -28,6 +28,10 @@ make shots       # layout screenshots at 720x720 / 640x480 -> shots/
 make aarch64     # build/daw4all.aarch64 (zig or aarch64-linux-gnu-gcc)
 make port        # dist/daw4all-<version>-PortMaster.zip
 make switch      # dist/daw4all-<version>-Switch.nro (Docker + devkitPro's image)
+make windows     # dist/daw4all-<version>-Windows-x64.zip (zig; downloads SDL2 for Windows once)
+make linux       # dist/daw4all-<version>-Linux-x86_64.tar.gz (zig)
+make macos       # dist/daw4all-<version>-macOS-AppleSilicon.zip and -Intel.zip (builds SDL2 once)
+make android     # dist/daw4all-<version>-Android.apk (first: make android-tools)
 make console-sim # build/daw4all.console: the Switch code paths on the desktop, for test/console.py
 make sd          # copy the handheld build to the SD card (SDCARD=...)
 ```
@@ -36,6 +40,24 @@ make sd          # copy the handheld build to the SD card (SDCARD=...)
 count-in, loop recording and record quantise; `test/oldsongs.py` loads
 songs saved by old releases). It runs scripted input through the same
 `main` loop, writes WAVs and screenshots, and checks them with `test/*.sh`.
+
+### Desktop and Android downloads
+
+`test/apps.py` runs the program from an unpacked download with an empty home, from another folder:
+
+```sh
+python3 test/apps.py /tmp/x/daw4all.app/Contents/MacOS/daw4all build/daw4all.host
+RUNNER=wine64 USERDIR=$WINEPREFIX/drive_c/users/$USER python3 test/apps.py daw4all.exe
+```
+
+Keep these changes out of the handheld build: after touching shared files for another system,
+`build/daw4all.aarch64` should be byte-identical to the one before.
+
+Intel and ARM builds do not render identical WAVE4ALL samples: rounding shifts oscillator phases.
+Compare loudness and spectrum, not samples.
+
+Android only updates an installed app when the APK has the same signature. Releases use the
+keystore in `$ANDROID_KEYSTORE` (default: `debug.jks` in the tools folder). Keep a copy of it.
 
 ### Health checks
 
@@ -76,7 +98,8 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
 | `src/edit.c` + `src/edit/*.c` | every non-drawing action: `arrange`, `roll`, `cut`, `synth`, `mix`, `matrix`, `gen`, `perform`, `settings`, `browser`, `record`, `lanes` (automation + linked clips), `tour`, `actions` (do_action), `frame` (per-frame work, autosave) |
 | `src/ui.c` + `src/ui/*.c` | `base` (themes, primitives, fonts, layout), `bars` (top bar, hints, HUDs), one file per tab, `overlays`, `frame` (ui_draw) |
 | `src/input.c` | physical buttons -> actions, four mapping layers, repeat |
-| `src/console.c`, `src/console.h` | what the Switch build does differently: folders and bundled files, replacing a file (its `rename()` never overwrites), audio thread, FN on L3. `D4A_CONSOLE` is a constant 0 elsewhere |
+| `src/console.c`, `src/console.h` | what apps without a launcher script do differently (Switch, Android, desktop downloads): folders and bundled files, replacing a file where `rename()` never overwrites (Switch, Windows), audio thread, FN on L3. `D4A_CONSOLE`, `D4A_APP` and `D4A_NO_OVERWRITE` are constant 0 in the handheld build |
+| `platform/apps.mk`, `platform/package.sh`, `platform/android/` | the desktop and Android builds and their packages |
 | `src/fn.c` | Linux FN discovery and key-state polling, with portable stubs |
 | `third_party/sample4all/` | Independent C11 sample bank, pad mapping and voice playback. See its [host contract](../third_party/sample4all/README.daw4all.md). |
 | `src/midi.c` | raw ALSA MIDI in/out (reader and writer threads, timestamped), USB/WiFi switches, MIDI learn/save |

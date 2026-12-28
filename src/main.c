@@ -425,6 +425,16 @@ static void export_progress(double f) {
     SDL_PumpEvents();
 }
 
+#ifdef __ANDROID__
+/* Android may end an app in the background without telling it: save on the way there. SDL
+ * sends this from SDL_PumpEvents(), so it runs on the main thread. */
+static int background_save(void *ud, SDL_Event *e) {
+    (void)ud;
+    if (e->type == SDL_APP_WILLENTERBACKGROUND) { edit_quit(); d4a_log("in the background: saved"); }
+    return 1;
+}
+#endif
+
 /* ---- main ---------------------------------------------------------------------------- */
 int g_notelog;
 int main(int argc, char **argv) {
@@ -432,7 +442,7 @@ int main(int argc, char **argv) {
     g_notelog = getenv("D4A_NOTELOG") != NULL;
     { extern int synth_preset_stats(void); if (getenv("D4A_PRESETSTAT")) return synth_preset_stats() ? 0 : 1; }
     (void)argc; (void)argv;
-    if (D4A_CONSOLE) console_init();
+    if (D4A_APP) console_init();
     g_test = envi("D4A_TEST", 0);
     if (!g_test) g_t0 = now_seconds();
     d4a_log("daw4all %s -- %s", D4A_VERSION, D4A_CREDIT);
@@ -500,6 +510,11 @@ int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
     if (D4A_CONSOLE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   /* a touch would also be a click = button A */
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");      /* Back closes menus, see SDLK_AC_BACK */
+    SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");     /* tilting the device must not move the sticks */
+    SDL_AddEventWatch(background_save, NULL);
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK | SDL_INIT_EVENTS
                  | (native ? 0 : SDL_INIT_GAMECONTROLLER)) != 0) {
         d4a_log("SDL_Init: %s", SDL_GetError()); return 1;
@@ -510,6 +525,9 @@ int main(int argc, char **argv) {
     else { char *p = SDL_GetPrefPath("kimschultz", "daw4all"); snprintf(g_data, sizeof g_data, "%s", p ? p : "."); SDL_free(p); }
     size_t dl = strlen(g_data);
     if (dl > 1 && (g_data[dl - 1] == '/' || g_data[dl - 1] == '\\')) g_data[dl - 1] = 0;
+#ifdef _WIN32
+    for (char *c = g_data; *c; c++) if (*c == '\\') *c = '/';      /* the browser splits paths at '/' */
+#endif
     ui_config_defaults(&g_ui_config);
     { char cp[1200]; snprintf(cp, sizeof cp, "%s/settings.conf", g_data); ui_config_load(&g_ui_config, cp); }
     if (mapping_load(g_data) != 0) mapping_save(g_data);
@@ -537,6 +555,12 @@ int main(int argc, char **argv) {
     Uint32 wf = SDL_WINDOW_SHOWN | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Window *win = SDL_CreateWindow("daw4all", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, pw, ph, wf);
     if (!win) { d4a_log("window: %s", SDL_GetError()); return 1; }
+#ifdef __ANDROID__
+    /* the window starts smaller than the display, until Android hides its bars */
+    SDL_GetWindowSize(win, &pw, &ph);
+    pick_logical(pw, ph, &lw, &lh);
+    layout_compute(lw, lh);
+#endif
     SDL_Renderer *r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     g_main_r = r;
@@ -558,6 +582,9 @@ int main(int argc, char **argv) {
     if (g_gc) d4a_log("pad: %s (game controller)", SDL_GameControllerName(g_gc));
     else if (g_joy) d4a_log("pad: %s (native, %d buttons)", SDL_JoystickName(g_joy), SDL_JoystickNumButtons(g_joy));
     g_ui.kb_hints = 0; /* controller first, until the first mapped desktop key */
+#ifdef __ANDROID__
+    if (!g_gc && !g_joy) ui_toast("daw4all is played with a gamepad: connect one");
+#endif
     if (!audio_ok) ui_toast("NO AUDIO DEVICE -- see log.txt");
     edit_init(g_data);
     midi_init();
@@ -575,6 +602,9 @@ int main(int argc, char **argv) {
     int have_fn = fn_open();
     int tr[2] = {0}, prev_hat = 0;
     double last_draw = 0;
+#ifdef __ANDROID__
+    double settle = 0;                    /* frames drawn before the new surface is up land in the wrong place */
+#endif
     while (!g_ui.quit) {
         /* sleep until something happens when nothing moves on screen */
         int playing = atomic_load(&g_play.playing);
@@ -605,6 +635,14 @@ int main(int argc, char **argv) {
             }
             switch (e.type) {
             case SDL_QUIT: g_ui.quit = 1; break;
+#if defined(__ANDROID__) || defined(_WIN32)
+            case SDL_RENDER_DEVICE_RESET: {          /* the graphics driver dropped every texture */
+                int th = theme_current();
+                ui_init(r); theme_set(th);
+                g_ui.dirty = 1;
+                break;
+            }
+#endif
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     pad_cancel(); tr[0] = tr[1] = prev_hat = 0;
@@ -612,6 +650,12 @@ int main(int argc, char **argv) {
                 if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                     int nw, nh; SDL_GetWindowSize(win, &nw, &nh);
                     int nlw, nlh; pick_logical(nw, nh, &nlw, &nlh);
+#ifdef __ANDROID__
+                    settle = t + 0.5;
+                    SDL_RenderSetLogicalSize(r, 0, 0);       /* drop the old viewport and scale */
+                    SDL_RenderSetViewport(r, NULL);
+                    SDL_RenderSetLogicalSize(r, nlw, nlh);
+#endif
                     if (nlw != g_lay.W || nlh != g_lay.H) {
                         layout_compute(nlw, nlh);
                         SDL_RenderSetLogicalSize(r, nlw, nlh);
@@ -626,6 +670,14 @@ int main(int argc, char **argv) {
                 if (e.key.repeat) break;
                 if (g_ui.overlay == OV_BROWSER && e.key.keysym.sym == SDLK_BACKSPACE) { browser_query_backspace(); break; }
                 if (e.key.keysym.sym == SDLK_ESCAPE && !handheld) { g_ui.quit = 1; break; }
+#ifdef __ANDROID__
+                if (e.key.keysym.sym == SDLK_AC_BACK) {   /* closes a menu; elsewhere B would delete the clip */
+                    if (g_ui.overlay) { pad_press(B_B, t); pad_release(B_B, t); }
+                    else ui_toast("The song is saved when you leave with HOME");
+                    g_ui.dirty = 1;
+                    break;
+                }
+#endif
                 if (key_button(e.key.keysym.sym) < 0 && e.key.keysym.sym != SDLK_TAB) break;
                 g_ui.kb_hints = !handheld;
                 if (e.key.keysym.sym == SDLK_TAB) { fn_source(FN_KEYBOARD, 1, t); break; }
@@ -731,6 +783,15 @@ int main(int argc, char **argv) {
                 break;
             }
             case SDL_CONTROLLERDEVICEADDED:
+#ifdef __ANDROID__
+                /* Android counts some keyboards and remotes as controllers: listen to every one, or
+                 * the first of them would keep the real gamepad out */
+                if (g_gc) {
+                    SDL_GameController *c = SDL_GameControllerOpen(e.cdevice.which);
+                    if (c && c != g_gc) ui_toast("Gamepad: %s", SDL_GameControllerName(c));
+                    break;
+                }
+#endif
                 if (!g_gc && !native) { g_gc = SDL_GameControllerOpen(e.cdevice.which); if (g_gc) ui_toast("Gamepad: %s", SDL_GameControllerName(g_gc)); }
                 break;
             case SDL_JOYDEVICEREMOVED:
@@ -764,6 +825,9 @@ int main(int argc, char **argv) {
             ui_draw(r, t);
             SDL_RenderPresent(r);
             g_ui.dirty = 0;
+#ifdef __ANDROID__
+            if (t < settle) g_ui.dirty = 1;
+#endif
             last_draw = t;
         }
     }
