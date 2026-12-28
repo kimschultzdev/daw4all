@@ -791,10 +791,12 @@ static int finish_project(FILE *f, const char *tmp, const char *path, int keep_p
     int failed = ferror(f) || fflush(f);
 #ifndef _WIN32
     if (!failed && fsync(fileno(f))) failed = 1;
+#else
+    if (!failed && _commit(_fileno(f))) failed = 1;
 #endif
     if (fclose(f)) failed = 1;
     if (!failed && keep_previous && backup_project(path, tmp)) failed = 1;
-    if (!failed && !(D4A_CONSOLE ? console_replace(tmp, path) : rename(tmp, path))) return 0;
+    if (!failed && !(D4A_NO_OVERWRITE ? console_replace(tmp, path) : rename(tmp, path))) return 0;
     remove(tmp);
     return -1;
 }
@@ -802,7 +804,7 @@ static int finish_project(FILE *f, const char *tmp, const char *path, int keep_p
 int song_save(const char *path) {
     char tmp[1300];
     if (snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) return -1;
-    if (D4A_CONSOLE) console_recover(path);
+    if (D4A_NO_OVERWRITE) console_recover(path);
     FILE *f = fopen(tmp, "wb");
     if (!f) return -1;
     const Song *s = &g_song;
@@ -1076,7 +1078,7 @@ static int backup_project(const char *path, const char *replacement) {
     char bak[1300], tmp[1310];
     if (snprintf(bak, sizeof bak, "%s.bak", path) >= (int)sizeof bak) return -1;
     snprintf(tmp, sizeof tmp, "%s.tmp", bak);
-    if (D4A_CONSOLE) console_recover(bak);
+    if (D4A_NO_OVERWRITE) console_recover(bak);
     FILE *in = fopen(path, "rb");
     if (!in) return errno == ENOENT ? 0 : -1;
     /* An unchanged quit-time autosave should not consume the recovery point. */
@@ -1109,7 +1111,7 @@ static int backup_project(const char *path, const char *replacement) {
 }
 
 int song_load(const char *path) {
-    if (D4A_CONSOLE) console_recover(path);
+    if (D4A_NO_OVERWRITE) console_recover(path);
     FILE *f = fopen(path, "r");
     if (!f) return -1;
     Project *pr = calloc(1, sizeof *pr);

@@ -34,6 +34,14 @@ click is still L3. Its shortcuts that need L3 together with FN are reached with 
 Songs, samples and exports are in `switch/daw4all` on the SD card, music in `music`.
 MIDI ports, Ableton Link and audio input are not available there.
 
+**Android:** needs a gamepad. **Hold the left stick's click for the FN layer**, as on the Switch.
+Touch reaches tabs, knobs and lists. The system's Back closes menus and never deletes anything;
+Home saves the song. Songs, samples, exports and `log.txt` are in
+`Android/data/br.com.kimschultz.daw4all/files`; removing the app removes them, so copy your songs first.
+MIDI ports and Ableton Link are not available there.
+
+**Windows, macOS, Linux:** samples, exports, MIDI files and `log.txt` are in `Music/daw4all`.
+
 **Keyboard** uses arrows, Z/X/S/A for A/B/X/Y, Q/W for L1/R1, 1/2 for L2/R2,
 3/4 for L3/R3, Shift for SELECT, Enter or Space for START and Tab for FN.
 Escape quits on desktop. **Mouse** acts on the current selection. Left, right
@@ -183,7 +191,7 @@ Rows: instrument · preset · eight macro knobs · envelope · left-stick assign
   - The number beside WAVE4ALL is how many of its channels are in use. When it is full the menu
     shows which channels have it, and yours keeps its sound.
   - **MIDI** lists channels 1-16. Changing channel keeps transpose and velocity.
-- **Your own WAVE4ALL sounds** (handheld and desktop, not Switch): copy `.w4p` files into the `wave` folder and restart. Songs find sounds
+- **Your own WAVE4ALL sounds** (handheld, Windows and Linux): copy `.w4p` files into the `wave` folder and restart. Songs find sounds
   by file name, so adding files is safe; renaming one is not. If a song's sound is missing, the
   channel plays INIT, says so, and gets its sound back when the file returns.
 - **left/right** on the instrument row changes the bank: SYNTH, BASS, KEYS, PAD, LEAD,

@@ -7,6 +7,8 @@
 #   make aarch64   handheld binary build/daw4all.aarch64 (aarch64-linux-gnu-gcc, else zig cc)
 #   make port      PortMaster zip in dist/
 #   make switch    Nintendo Switch homebrew .nro in dist/ (Docker + devkitPro)
+#   make windows   Windows x64 zip in dist/         make linux     Linux x86_64 tar.gz
+#   make macos     Apple Silicon and Intel apps     make android   Android .apk (first: make android-tools)
 #   make sd        copy the handheld build to the SD card (only when Kim says so)
 #   make clean
 #
@@ -330,6 +332,15 @@ port: build/$(BIN).aarch64
 # ---- Nintendo Switch homebrew --------------------------------------------------------
 switch:
 	bash platform/switch/build_switch.sh
+
+# ---- desktop and Android downloads (cross-built on a Mac: zig, Xcode tools, CMake) --------
+windows linux macos:
+	bash platform/package.sh $@
+android-tools:
+	sh platform/android/prepare.sh
+android:
+	bash platform/android/package.sh
+.PHONY: windows linux macos android android-tools
 
 SDCARD ?= /Volumes/STORAGE/games-internal/roms/ports
 sd: build/$(BIN).aarch64
