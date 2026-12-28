@@ -458,6 +458,7 @@ static void update_params(int locked, int n) {
         for (int m = 0; m < MAX_MODS; m++) {
             const ModSlot *ms = &tr->mod[m];
             if (!ms->amount || ms->dst >= NPARAMS) continue;
+            if (zoom_layer == 2 && ((ms->src >= MOD_LX && ms->src <= MOD_RY) || ms->src == MOD_BTN_R2)) continue;
             float srcv = mod_source(ms->src, t, lfo);
             if (srcv == 0) continue;
             float v = g_tp[t][ms->dst] + srcv * ((float)ms->amount / 127.f);

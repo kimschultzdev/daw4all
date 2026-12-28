@@ -82,7 +82,7 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
 | `src/midi.c` | raw ALSA MIDI in/out (reader and writer threads, timestamped), USB/WiFi switches, MIDI learn/save |
 | `src/midiclock.c` | MIDI clock in: tempo / phase fit over the pulses, start / stop / SPP, seqlock snapshot |
 | `src/midifile.c` | standard MIDI file export (type 1) and import (type 0 / 1) |
-| `src/wave.cpp`, `src/wave.h` | WAVE engine: wave4all `SoundEngine` per channel (cap = WAVE CHANNELS), `.w4p` presets, PLAY knobs; instances made on the UI thread under `audio_lock`, played on the audio thread |
+| `src/wave.cpp`, `src/wave.h` | WAVE engine: wave4all `SoundEngine` per channel (cap = WAVE4ALL CHANNELS), `.w4p` presets, PLAY knobs; instances made on the UI thread under `audio_lock`, played on the audio thread |
 | `src/gen.c` | GEN channels, daw4all side: routing snapshot, playhead -> seq4all pulses (1 tick = 4 pulses), notes -> `synth_note_on` with sample delay, capture ring, PRINT, save line `gen4all <hex>` |
 | `src/gen_core.c`, `src/gen_core.h` | the seq4all shell: `pf_*` stubs, engine API (`gc_*`); includes only seq4all headers (gen.c only daw4all headers) |
 | `src/gen_view.h` | `GenView`: the snapshot of one engine that the GEN tab draws (seq4all's `s4a_view.h` plus names and settings) |

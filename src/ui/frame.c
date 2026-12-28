@@ -3,14 +3,17 @@
 /* Part of ui.c (included there, in order: not compiled on its own). */
 /* ---- frame ---------------------------------------------------------------------------- */
 static void draw_toast(double t) {
-    if (!g_ui.toast[0] || t > g_ui.toast_until) return;
+    if (pad_grid() || !g_ui.toast[0] || t > g_ui.toast_until) return;
     int u = g_lay.u;
     float w = text_w(F_BOLD, S_MD, g_ui.toast) + u * 2;
-    int h = u * 2, x = (int)((g_lay.W - w) / 2), y = g_lay.H - g_lay.hint_h - h - u;
+    if (w > g_lay.W - u) w = g_lay.W - u;
+    int h = u * 2, x = (int)((g_lay.W - w) / 2);
+    int layer_toast = pad_layer() == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || g_ui.tab == TAB_ROLL);
+    int y = layer_toast ? g_lay.body.y + u : g_lay.H - g_lay.hint_h - h - u;
     geo_flush(); text_flush();
     rbox(x, y, (int)w, h, u / 3, PANEL2);
     frame(x, y, (int)w, h, 1, LINE2);
-    text_c(F_BOLD, S_MD, g_lay.W / 2.f, vcen(S_MD, y, h), TEXT, g_ui.toast);
+    text_fit(F_BOLD, S_MD, x + u, vcen(S_MD, y, h), (int)w - 2 * u + 1, TEXT, g_ui.toast);
 }
 
 /* REC on: one line saying exactly what will be recorded, above the hints */
@@ -115,6 +118,6 @@ void ui_draw(SDL_Renderer *r, double t) {
     geo_flush(); text_flush();
     draw_rec_strip();
     draw_tour();
-    if (pad_layer() == LAYER_PLAIN) draw_toast(t);
+    if (pad_layer() == LAYER_PLAIN || (pad_layer() == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || g_ui.tab == TAB_ROLL))) draw_toast(t);
     geo_flush(); text_flush();
 }

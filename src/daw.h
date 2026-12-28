@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.2.1"
+#define D4A_VERSION "1.3.0"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -87,6 +87,16 @@ extern const char *LAYER_NAME[NLAYERS];
     X(DELETE,      "Delete",                     0) \
     X(QUANTIZE,    "Quantise",                   0) \
     X(SELECT_MODE, "Loop edit",                  0) \
+    X(GROUP, "Toggle group", 0) \
+    X(JOIN, "Consolidate", 0) \
+    X(TRIM_LEFT, "Trim start", 0) \
+    X(TRIM_RIGHT, "Trim end", 0) \
+    X(FADE_IN, "Fade in", 0) \
+    X(FADE_OUT, "Fade out", 0) \
+    X(SNAP, "Grid resolution", 0) \
+    X(FOLLOW, "Follow playback", 0) \
+    X(SPLIT,       "Split clip at playhead",     0) \
+    X(CROP_LOOP,   "Crop clip to loop",          0) \
     X(NUDGE_UP,    "Nudge up / transpose +1",    1) \
     X(NUDGE_DOWN,  "Nudge down / transpose -1",  1) \
     X(NUDGE_LEFT,  "Nudge earlier",              1) \
@@ -131,15 +141,20 @@ typedef struct {
     uint8_t  down[B_COUNT];
     double   t_down[B_COUNT];
     int      layer_at_press[B_COUNT], action[B_COUNT];
-    uint8_t  pending_ok[B_COUNT];
+    uint8_t  pending_ok[B_COUNT], trigger_tap[B_COUNT], grid_active;
     int      start_used, select_used;  /* another button was pressed while held */
     double   quit_t;                    /* SELECT + START held since (0 = no) */
     double   rep_next[B_COUNT];
 } PadState;
 extern PadState g_pad;
+int arrange_snap_ticks(void);
+void arrange_reset_cursor(void);
+int arrange_preview(int *length);
 int  pad_layer(void);
 int  pad_action_for(int layer, int button);
 int  pad_fx(void);
+int  pad_grid(void);
+const char *arrange_grid_name(void);
 void pad_cancel(void);
 int  fn_open(void);
 void fn_poll(double t);
@@ -169,7 +184,7 @@ typedef struct {
     _Atomic int      stick[4];     /* left x, y, right x, y: -1000..1000 */
     _Atomic int      stick_edit;   /* 1: SYNTH tab, both sticks turn the selected knob (audio must not also move stick_p) */
     _Atomic int      fx_layer;     /* 1: ARRANGE L2 (both sticks), 2: PERFORM (right only) */
-    _Atomic int      zoom_layer;   /* 1: ARRANGE + hold SELECT, sticks zoom / edit the loop */
+    _Atomic int      zoom_layer;   /* 1: SELECT zoom/loop; 2: R2 grid, suppress stick modulation */
     _Atomic int      mod_wheel;    /* MIDI CC 1, 0..127 */
     _Atomic int      mod_buttons;  /* bit 0..7 = A B X Y L1 R1 L2 R2 held (matrix sources) */
     _Atomic int      cur_track;
@@ -236,10 +251,18 @@ const char *midi_net_name(void);       /* "host 192.168.0.65" */
 int  midi_load(const char *dir);
 int  midi_save(const char *dir);
 
-/* ---- engines: LITE (synth.c, default) or WAVE (wave.cpp, wave4all's engine) ---------------
- * SETTINGS > SONG > SYNTH ENGINE. Kim (Dec 15): LITE on the first start; WAVE is a choice for
- * people on stronger devices. WAVE CHANNELS caps how many channels get a wave4all instance. */
-extern int g_wave_mode;        /* 0 LITE, 1 WAVE */
+/* ---- engines: WAVE4ALL LITE (synth.c, default) or WAVE4ALL (wave.cpp) ----------------------
+ * Each channel has its own (Track.wave, the preset menu's PLUGIN column). WAVE4ALL CHANNELS caps
+ * how many get an instance. The setting is only what NEW channels start with, and what songs
+ * saved before 1.3 meant, because they did not store it. */
+extern int g_wave_mode;        /* new synth channels: 0 LITE, 1 WAVE4ALL */
+extern int g_wave_legacy;      /* the loaded song does not say which channels are WAVE4ALL */
+int  wave_wanted(void);        /* channels set to WAVE4ALL, with or without an instance */
+int  wave_free_for(int t);     /* t has an instance or can get one */
+int  wave_sound(const Track *tr);          /* the sound to load */
+int  wave_apply(Track *tr, int t, int i);  /* t plays sound i, knobs where the preset has them; 0 = none free */
+void wave_new_channel(int t);  /* a new synth channel starts with the setting's engine */
+void wave_first_channels(int on);          /* on: the first channels up to the cap; off: none */
 extern double g_engine_bpm;    /* audio thread: the tempo now (WAVE's tempo-synced LFOs) */
 void wave_sync(void);          /* UI thread, every frame: instances follow the song's channels */
 int  is_wave_track(int t);     /* UI: this channel plays WAVE now */
@@ -298,9 +321,13 @@ typedef struct {
     int    clip;            /* clip ROLL/CUT edits (-1 = none) */
     /* ARRANGE */
     int    bar, zoom, scroll_bar;
+    int    arr_sub, arr_snap, arr_follow_play, arr_preview;
+    int    grid_auto, grid_bias, grid_triplet, grid_free;
     int    arr_chan;        /* 1: the selection square is on the channel headers */
     int    arr_sel_clip;    /* actively selected ARRANGE clip index, or -1 */
+    uint8_t arr_group[MAX_CLIPS]; /* temporary marks, separate from linked copies */
     int    arr_loop;        /* 1: loop edit mode in ARRANGE */
+    int    arr_edge;        /* active trim/fade action, or ACT_NONE */
     int    arr_env;         /* 1: AUTOMATION: editing a channel's (or the master's) lane in ARRANGE */
     int    env_track;       /* the lane being edited: channel, or -1 = master */
     int    env_pos;         /* its cursor, in ticks */
@@ -327,7 +354,7 @@ typedef struct {
     /* overlays */
     int    overlay, ov_sel, ov_scroll, set_page, map_layer, slot;
     int    browse_for;      /* 0 = audio clip in ARRANGE, 1 = SAMPLER engine, 2 = sample4all pad, 3 = MIDI file */
-    /* plugin browser: focused column (0 category, 1 plugin, 2 preset) and the selection in each */
+    /* preset menu: focused column (0 plugin, 1 category, 2 preset) and the selection in each */
     int    pb_col, pb_cat, pb_plug, pb_pre;
 } UI;
 extern UI g_ui;

@@ -21,8 +21,10 @@ def marks(name):
 mark = lambda t: ",%.2f:down=A,%.2f:tap=R3,%.2f:up=A" % (t, t + .01, t + .02)
 run("0:new,0:locate=0" + mark(.1) + ",0.2:locate=4.2" + mark(.3) + mark(.4) + ",0.5:locate=8" + mark(.6)
     + ",0.7:locate=1,0.75:down=START,0.76:tap=RIGHT,0.77:up=START" + mark(.8)
-    + ",1.0:save=" + A + "/a.d4a,1.1:load=" + A + "/a.d4a,1.2:save=" + A + "/b.d4a"
-    + ",1.3:down=SELECT,1.31:tap=Y,1.32:up=SELECT,1.4:save=" + A + "/c.d4a")
+    + ",1.0:save=" + A + "/a.d4a,1.04:down=SELECT,1.05:tap=Y,1.06:up=SELECT,1.08:save=" + A + "/c.d4a"
+    + ",1.1:load=" + A + "/a.d4a,1.2:save=" + A + "/b.d4a"
+    + ",1.3:down=SELECT,1.31:tap=Y,1.32:up=SELECT,1.4:save=" + A + "/isolated.d4a")
+assert marks('isolated.d4a') == marks('a.d4a'), 'undo crossed project boundary'
 want = [(0, 0), (1536, 3), (3072, 3)]       # INTRO, VERSE -> PRE -> CHORUS (after the jump), CHORUS
 assert marks("a.d4a") == want, marks("a.d4a")
 assert marks("b.d4a") == want, marks("b.d4a")

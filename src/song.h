@@ -77,7 +77,15 @@ enum { P_M1, P_M2, P_M3, P_M4, P_M5, P_M6, P_M7, P_M8,   /* engine macros */
        P_FKEY, P_ADEPTH, P_FCURVE,
        NPARAMS };
 
-typedef struct { uint16_t t, len; uint8_t pitch, vel; } Note;   /* t, len in ticks (clip-relative) */
+typedef struct {
+    uint16_t t, len;                     /* audible source ticks; scheduler and editors use these */
+    uint8_t pitch, vel;
+    struct {
+        uint16_t t, len, applied_t, applied_len;
+        uint8_t vel, applied_vel;
+        uint16_t mode;                    /* 0 = unprocessed; otherwise 1-based quantise preset */
+    } q;                                 /* travels with this note through sorting, copies and undo */
+} Note;
 
 /* ---- modulation matrix ---------------------------------------------------------------
  * A slot adds `amount` (-127..127) of `src` to the normalized value of track
@@ -169,7 +177,9 @@ typedef struct {
     ModSlot mod[MAX_MODS];               /* modulation matrix, 0 amount = free slot */
     uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
     uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
-    uint8_t wpre;                        /* WAVE engine preset (index in its category's list) */
+    uint8_t  wave;                       /* synth channel: 1 = WAVE4ALL, 0 = WAVE4ALL LITE */
+    uint16_t wsound;                     /* WAVE4ALL sound + 1, 0 = the first of its category (runtime number: saved by name) */
+    char     wmiss[64];                  /* the song's sound is not in the folder: its name, kept for the next save */
     int8_t gen_octave;                   /* GEN output transpose in octaves, -4..4 */
     uint8_t sa_slot[SA_PRESETS][SA_PADS]; /* 0 factory, else sample pool index + 1 */
     uint8_t sa_pp[SA_PADS][SA_PP];       /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel) */
@@ -273,7 +283,9 @@ void track_clamp_ui(void);                      /* clamp track selections after 
 
 /* undo: call undo_push() BEFORE a change (it snapshots the current song) */
 void undo_init(void);
+void undo_named(int key, const char *label); /* static strings only */
 void undo_push(int coalesce_key);        /* same key within 0.6 s = one step (held buttons) */
+void undo_push_track(int t, const Track *before);   /* the step goes back to `before` on channel t */
 int  undo(void);
 int  redo(void);
 
@@ -297,12 +309,28 @@ int  midi_file_import(const char *path, int32_t at, char *msg, int n);  /* chann
 /* engine-side presets (synth.c) */
 int  preset_count(int engine);
 const char *preset_name(int engine, int i);
-void preset_apply(Track *t, int engine, int i);
+void preset_apply(Track *t, int engine, int i);   /* never WAVE4ALL: see wave_apply */
 const char *macro_name(int engine, int m);
 int  plugin_cat(int engine);
 int  plugin_flags(int engine);
 const char *plugin_blurb(int engine);
 int  plugin_stick(int engine, int axis);  /* default left-stick knob */
-int  plugins_in_cat(int cat, int out[NENGINES]);
+
+/* the preset menu, PLUGIN | CATEGORY | PRESET (synth.c). A sound is an id inside its plugin:
+ * WAVE4ALL = the sound number, the others = engine * 256 + preset */
+enum { PLG_WAVE, PLG_LITE, PLG_SA, PLG_SAMPLER, PLG_MIDI, NPLG };
+extern const char *PLG_NAME[NPLG];
+int  plg_of(const Track *tr);
+int  plg_cats(int plg);
+const char *plg_cat_name(int plg, int cat);
+int  plg_cat_engine(int plg, int cat);              /* whose colour the category wears */
+int  plg_count(int plg, int cat);
+int  plg_id(int plg, int cat, int n);               /* -1 = no such row */
+int  plg_row(int plg, int cat, int id);             /* -1 = not in that category */
+const char *plg_name(int plg, int id);
+int  plg_track_id(const Track *tr);                 /* -1 = the song's sound is missing */
+int  plg_track_cat(const Track *tr);
+const char *plg_track_name(const Track *tr);
+int  midi_channel(const Track *tr);                 /* 0..15 */
 const char *plugin_knob_text(int engine, int knob, int value, char *buf, int n);
 int  synth_selftest(void);

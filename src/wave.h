@@ -7,18 +7,27 @@ extern "C" {
 #endif
 
 #define WAVE_KNOBS 8          /* P_M1..P_M8 */
-#define WAVE_NCATS 6          /* SYNTH BASS KEYS PAD LEAD PLUCK (= ENG_SYNTH..ENG_PLUCK) */
+#define WAVE_NAME 64          /* longest sound name a song keeps, with the 0 */
 #define WAVE_MAX_TRACKS 16
 
 /* UI thread */
 int  wave_init(int rate, int max_tracks, const char *preset_dir);   /* presets found */
 void wave_set_max(int n);
 int  wave_max(void);
-int  wave_preset_count(int cat);
-const char *wave_preset_name(int cat, int i);
+/* sounds are numbered 0.. in name order; the number is only valid while the app runs */
+int  wave_preset_count(void);
+const char *wave_preset_name(int i);
+const char *wave_preset_style(int i);     /* the file's preset_style: "Bass", "SFX"... */
+int  wave_preset_cat(int i);              /* ENG_SYNTH .. ENG_PLUCK */
+int  wave_preset_find(const char *name);  /* -1 = not in the folder */
+int  wave_preset_first(int cat);          /* 0 when the category is empty */
+/* songs before 1.3 stored a position in the bundled list: position <-> name */
+const char *wave_factory_name(int cat, int n);
+int  wave_factory_index(int cat, const char *name);
 int  wave_count(void);                    /* instances in use */
 int  wave_has(int t);
-int  wave_attach(int t, int cat, int i, unsigned char knobs_out[WAVE_KNOBS]);   /* 0 = none free */
+int  wave_loaded(int t);                  /* the sound track t's instance holds, -1 = none */
+int  wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]);   /* 0 = none free */
 void wave_detach(int t);
 void wave_move(int from, int to);
 const char *wave_knob_name(int t, int k);

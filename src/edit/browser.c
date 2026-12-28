@@ -3,6 +3,8 @@
 /* Part of edit.c (included there, in order: not compiled on its own). */
 /* ---- browser ------------------------------------------------------------------------- */
 #define BR_MAX 400
+#include "../project.h"
+static int relink_slot;
 static char g_br_dir[1100];
 static char g_br_query[64];
 static char g_br_name[BR_MAX][128]; static const char *g_br_ptr[BR_MAX]; static uint8_t g_br_isdir[BR_MAX]; static int g_br_n;
@@ -102,6 +104,12 @@ static void br_enter(const char *name) {
 static void br_pick(const char *name) {
     char p[1300]; snprintf(p, sizeof p, "%s/%s", g_br_dir, name);
     if (g_ui.browse_for == 3) { midi_import_pick(p); return; }
+    if (g_ui.browse_for == 4) {
+        if (project_relink(relink_slot, p)) { ui_toast("Relink failed: %s", name); return; }
+        g_ui.overlay = OV_NONE;
+        ui_toast("Relinked: %s", name);
+        return;
+    }
     ui_toast("Loading %s ...", name);
     int si = sample_load(p);
     if (si < 0) return;
@@ -117,7 +125,7 @@ static void br_pick(const char *name) {
     double spt = 60.0 * g_rate / (g_song.bpm * TPB);
     int32_t len = (int32_t)ceil(g_samples[si].frames / spt / BAR_TICKS) * BAR_TICKS;
     if (len > MAX_CLIP_BARS * BAR_TICKS) len = MAX_CLIP_BARS * BAR_TICKS;
-    int t = g_ui.track; int32_t at = g_ui.bar * BAR_TICKS;
+    int t = g_ui.track; int32_t at = arr_tick();
     while (len > BAR_TICKS && !clip_fits(t, at, len, -1)) len -= BAR_TICKS;
     if (!clip_fits(t, at, len, -1)) { ui_toast("No room at the cursor (sample is in the pool)"); return; }
     undo_push(0);

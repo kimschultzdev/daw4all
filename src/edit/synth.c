@@ -3,8 +3,8 @@
 /* Part of edit.c (included there, in order: not compiled on its own). */
 /* ---- SYNTH ------------------------------------------------------------------------ *
  * Rows: 0 instrument, 1 preset, 2-3 the eight macros, 4 envelope, 5 stick assignment.
- * The preset browser is category | preset; choosing a category selects the engine
- * (SYNTH, BASS, KEYS, PAD, LEAD, PLUCK, SAMPLER, MIDI OUT) and its first preset. */
+ * The preset menu is PLUGIN | CATEGORY | PRESET (the lists are plg_* in synth.c). It previews on
+ * the live channel; one undo step is recorded only when a different sound is kept. */
 int synth_rows(int engine);
 static int syn_cols(int row) { return row == 5 ? 2 : row <= 1 ? 1 : 4; }
 
@@ -38,62 +38,111 @@ static void panel_nav(int dir) {
 }
 
 static Track g_pb_saved;
-static int g_pb_saved_track = -1;
+static int g_pb_track;
+static int plugins_full(void) { return g_ui.pb_plug == PLG_WAVE && !wave_free_for(g_pb_track); }
+static void wave_full_toast(void) { ui_toast("WAVE4ALL: %d of %d in use", wave_count(), wave_max()); }
+static void plugins_find(const Track *tr) {       /* the row of tr's own sound; -1 = it is missing */
+    g_ui.pb_plug = plg_of(tr);
+    g_ui.pb_cat = plg_track_cat(tr);
+    g_ui.pb_pre = plg_row(g_ui.pb_plug, g_ui.pb_cat, plg_track_id(tr));
+}
 static void plugins_open(void) {
-    int t = g_ui.track; Track *tr = &g_song.tr[t];
-    g_pb_saved = *tr; g_pb_saved_track = t;
-    undo_push(0);
-    g_ui.pb_cat = plugin_cat(tr->engine);
-    g_ui.pb_pre = tr->preset; g_ui.pb_col = 1;
+    g_pb_track = g_ui.track;
+    g_pb_saved = g_song.tr[g_pb_track];
+    plugins_find(&g_pb_saved);
+    g_ui.pb_col = plugins_full() ? 0 : 2;
     g_ui.overlay = OV_PLUGINS;
 }
-static void plugins_load(int listen) {
-    int t = g_ui.track;
-    if (g_ui.pb_cat < 0) g_ui.pb_cat = 0;
-    if (g_ui.pb_cat >= NENGINES) g_ui.pb_cat = NENGINES - 1;
-    int e = g_ui.pb_cat;
-    if (g_ui.pb_pre >= preset_count(e)) g_ui.pb_pre = 0;
-    song_lock();
-    Track *tr = &g_song.tr[t];
-    if (tr->engine != e || tr->preset != g_ui.pb_pre) {
-        tr->engine = (uint8_t)e; tr->preset = (uint8_t)g_ui.pb_pre;
-        preset_apply(tr, e, g_ui.pb_pre);
-        tr->stick_p[0] = (uint8_t)plugin_stick(e, 0);
-        tr->stick_p[1] = (uint8_t)plugin_stick(e, 1);
+/* sound `id` of a plugin on a copy of the channel; 0 = WAVE4ALL has no instance free */
+static int plugin_put(Track *n, int t, int plug, int id) {
+    if (plug == PLG_WAVE) { if (!wave_apply(n, t, id)) return 0; }
+    else {
+        int e = id / 256, i = id % 256;
+        if (e == ENG_MIDI && n->engine == ENG_MIDI) {      /* another channel, same transpose and velocity */
+            Track m = *n; preset_apply(&m, e, i);
+            n->p[P_M1] = m.p[P_M1]; n->preset = (uint8_t)i;
+            return 1;
+        }
+        n->engine = (uint8_t)e; n->preset = (uint8_t)i; n->wave = 0;
+        preset_apply(n, e, i);
     }
-    song_unlock();
+    n->stick_p[0] = (uint8_t)plugin_stick(n->engine, 0);
+    n->stick_p[1] = (uint8_t)plugin_stick(n->engine, 1);
+    return 1;
+}
+static void plugins_load(void) {
+    int t = g_pb_track, plug = g_ui.pb_plug, id = plg_id(plug, g_ui.pb_cat, g_ui.pb_pre);
+    Track *tr = &g_song.tr[t], n = g_pb_saved;
     g_ui.dirty = 1;
-    if (listen) audition(t, track_note(t), 100);
+    if (!plugins_full()) {
+        if (id < 0) return;
+        if (plg_of(tr) != plug || plg_track_id(tr) != id) {
+            /* back on the sound the channel came with: exactly as it was, edits included */
+            int own = plg_of(&g_pb_saved) == plug && plg_track_id(&g_pb_saved) == id;
+            if (own ? plug == PLG_WAVE && !wave_attach(t, id, NULL) : !plugin_put(&n, t, plug, id)) return;
+        } else n = *tr;
+    }
+    song_lock(); *tr = n; song_unlock();      /* WAVE4ALL full: the channel keeps its own sound */
+    if (plg_of(tr) != PLG_WAVE) wave_detach(t);
+    if (!plugins_full()) audition(t, track_note(t), 100);
+}
+static void plugins_cancel(void) {
+    song_lock(); g_song.tr[g_pb_track] = g_pb_saved; song_unlock();
+    wave_sync();                              /* before the menu closes: its place is still reserved */
+    g_ui.overlay = OV_NONE;
 }
 static void plugins_action(int a) {
-    int e = g_ui.pb_cat;
-    int d = a == ACT_DOWN ? 1 : a == ACT_UP ? -1 : 0;
+    int plug = g_ui.pb_plug, cat = g_ui.pb_cat, n = plg_count(plug, cat);
+    int d = a == ACT_DOWN ? 1 : a == ACT_UP ? -1 : 0, page = a == ACT_ZOOM_IN ? 8 : a == ACT_ZOOM_OUT ? -8 : 0;
     switch (a) {
-    case ACT_LEFT: g_ui.pb_col = clampi(g_ui.pb_col - 1, 0, 1); break;
-    case ACT_RIGHT: g_ui.pb_col = clampi(g_ui.pb_col + 1, 0, 1); break;
-    case ACT_UP: case ACT_DOWN:
-        if (g_ui.pb_col == 0) { g_ui.pb_cat = (g_ui.pb_cat + d + NENGINES) % NENGINES; g_ui.pb_pre = 0; plugins_load(1); }
-        else { int np = preset_count(e); g_ui.pb_pre = (g_ui.pb_pre + d + np) % np; plugins_load(1); }
+    case ACT_LEFT: g_ui.pb_col = clampi(g_ui.pb_col - 1, 0, 2); break;
+    case ACT_RIGHT: if (!plugins_full()) g_ui.pb_col = clampi(g_ui.pb_col + 1, 0, 2); break;
+    case ACT_UP: case ACT_DOWN: case ACT_ZOOM_OUT: case ACT_ZOOM_IN:
+        if (g_ui.pb_col == 0) {
+            if (page) break;
+            plug = (plug + d + NPLG) % NPLG;
+            if (plug == plg_of(&g_pb_saved)) plugins_find(&g_pb_saved);
+            else {                            /* BASS stays BASS where the plugin has it */
+                int c = plg_cats(plug) - 1;
+                while (c > 0 && strcmp(plg_cat_name(plug, c), plg_cat_name(g_ui.pb_plug, cat))) c--;
+                g_ui.pb_plug = plug; g_ui.pb_cat = c; g_ui.pb_pre = 0;
+            }
+        } else if (g_ui.pb_col == 1) {
+            int id = plg_id(plug, cat, g_ui.pb_pre), nc = plg_cats(plug);
+            g_ui.pb_cat = page ? clampi(cat + page, 0, nc - 1) : (cat + d + nc) % nc;
+            g_ui.pb_pre = plg_row(plug, g_ui.pb_cat, id);        /* the same sound if it is in there too */
+            if (g_ui.pb_pre < 0) g_ui.pb_pre = 0;
+        } else {
+            if (!n) break;
+            int p = g_ui.pb_pre;
+            g_ui.pb_pre = page ? clampi(p + page, 0, n - 1) : p < 0 ? (d > 0 ? 0 : n - 1) : (p + d + n) % n;
+        }
+        plugins_load();
         break;
-    case ACT_MENU: audition(g_ui.track, track_note(g_ui.track), 100); break;
-    case ACT_OK: g_ui.overlay = OV_NONE; ui_toast("%s: %s", CAT_NAME[g_ui.pb_cat], preset_name(g_ui.pb_cat, g_ui.pb_pre)); break;
-    case ACT_BACK: case ACT_ALT:
-        if (g_pb_saved_track >= 0) { song_lock(); g_song.tr[g_pb_saved_track] = g_pb_saved; song_unlock(); }
-        g_ui.overlay = OV_NONE; break;
+    case ACT_MENU: audition(g_pb_track, track_note(g_pb_track), 100); break;
+    case ACT_OK: {
+        const Track *tr = &g_song.tr[g_pb_track];
+        g_ui.overlay = OV_NONE;
+        if (plugins_full()) { wave_full_toast(); break; }
+        if (memcmp(tr, &g_pb_saved, sizeof *tr)) undo_push_track(g_pb_track, &g_pb_saved);
+        ui_toast("%s: %s", PLG_NAME[plg_of(tr)], plg_track_name(tr));
+        break; }
+    case ACT_BACK: case ACT_ALT: plugins_cancel(); break;
     }
 }
 
-static void step_preset(int t, int d) {
-    Track *tr = &g_song.tr[t];
-    int e = tr->engine, count = preset_count(e);
+static void step_preset(int t, int d) {      /* the next sound of the same category */
+    Track *tr = &g_song.tr[t], n = *tr;
+    int plug = plg_of(tr), cat = plg_track_cat(tr), count = plg_count(plug, cat), row = plg_row(plug, cat, plg_track_id(tr));
+    if (plug == PLG_WAVE && !wave_free_for(t)) { wave_full_toast(); return; }
     if (count < 2) return;
+    row = row < 0 ? (d > 0 ? 0 : count - 1) : (row + d + count) % count;
+    if (!plugin_put(&n, t, plug, plg_id(plug, cat, row))) return;
     undo_push(401 + t * 1000);
-    song_lock();
-    tr->preset = (uint8_t)((tr->preset + d + count) % count);
-    preset_apply(tr, e, tr->preset);
-    song_unlock();
+    memcpy(n.stick_p, tr->stick_p, sizeof n.stick_p);
+    song_lock(); *tr = n; song_unlock();
     audition(t, track_note(t), 100);
-    if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, preset_name(e, tr->preset));
+    if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
 }
 static void assign_sample(int t, int si) {
     Track *tr = &g_song.tr[t];
@@ -179,10 +228,13 @@ static void synth_action(int a) {
     if (row <= 1 && (a == ACT_LEFT || a == ACT_RIGHT)) {
         int d = a == ACT_RIGHT ? 1 : -1;
         if (row == 1) { step_preset(t, d); return; }
+        int bank = (e + d + NENGINES) % NENGINES;
+        if (tr->wave && bank <= ENG_PLUCK && !wave_free_for(t)) { wave_full_toast(); return; }
         undo_push(400);
-        song_lock();
-        track_set_engine(t, (e + d + NENGINES) % NENGINES, 0);
-        song_unlock();
+        if (tr->wave && bank <= ENG_PLUCK) {              /* WAVE4ALL stays WAVE4ALL */
+            Track n = *tr;
+            if (wave_apply(&n, t, wave_preset_first(bank))) { song_lock(); *tr = n; song_unlock(); }
+        } else { song_lock(); track_set_engine(t, bank, 0); song_unlock(); }
         g_ui.syn_col = 0;
         audition(t, track_note(t), 100);
         return;
@@ -212,7 +264,11 @@ static void synth_action(int a) {
             int k = row == 4 ? P_ATK + g_ui.syn_col : P_M1 + (row - 2) * 4 + g_ui.syn_col;
             undo_push(0);
             if (syn_pad_mode(tr)) { song_lock(); tr->sa_pp[g_ui.sa_pad][sa_pp_index(k)] = 0; song_unlock(); }
-            else { Track tmp = *tr; preset_apply(&tmp, e, tr->preset); set_param(t, k, tmp.p[k]); }
+            else if (is_wave_track(t)) {                    /* the sound's own knob positions */
+                unsigned char kn[WAVE_KNOBS];
+                if (k <= P_M8 && wave_attach(t, wave_sound(tr), kn)) set_param(t, k, kn[k - P_M1]);
+            }
+            else { Track tmp = *tr; preset_apply(&tmp, e, e == ENG_MIDI ? midi_channel(tr) : tr->preset); set_param(t, k, tmp.p[k]); }
         }
         if (a == ACT_BACK && row == 5 && syn_pad_mode(tr) && g_ui.syn_col == 0) {   /* B on PAN: centre */
             undo_push(0); song_lock(); tr->sa_pp[g_ui.sa_pad][SAP_PAN] = 0; song_unlock();

@@ -52,6 +52,7 @@ static void note_track(int t, int on, int note, int vel) {
     if (lt + len > c->len) len = c->len - lt;
     lt += c->region_start;                                           /* stored in source time */
     if (lt > UINT16_MAX) return;
+    if (c->nnotes >= MAX_NOTES) { ui_toast("Recording: clip full (%d notes)", MAX_NOTES); return; }
     undo_push(600);
     song_lock();
     int dup = 0;                                                     /* the same note at the same tick */

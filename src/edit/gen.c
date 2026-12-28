@@ -195,20 +195,31 @@ static void gen_sticks(double t) {
     }
 }
 
-/* ---- WAVE instances follow the channels -------------------------------------------------
- * Every frame: a synth channel (SYNTH..PLUCK) gets a wave4all instance while WAVE is the engine,
- * up to WAVE CHANNELS of them; a channel that changes engine / preset / place is reloaded.
- * Loading a preset pauses the audio for a few ms, so this only acts on a change. */
-static int g_wkey[MAX_TRACKS];            /* what each instance holds: cat * 256 + preset + 1, 0 = none */
-static int g_wfail_count = -1;            /* instances in use when the last attach failed */
+/* ---- WAVE4ALL instances follow the channels ----------------------------------------------
+ * Every frame: a channel set to WAVE4ALL gets an instance, up to WAVE4ALL CHANNELS of them; one
+ * whose sound or place changed is reloaded. Loading pauses the audio for a few ms, so this only
+ * acts on a change. A channel over the limit keeps its setting, plays LITE and says so. */
 void wave_sync(void) {
+    static int was_short;
+    if (g_wave_legacy) {                  /* a song from before 1.3: the setting decided, first channels first */
+        g_wave_legacy = 0;
+        wave_first_channels(g_wave_mode);
+    }
+    int have = wave_preset_count(), over = 0;
     for (int t = 0; t < MAX_TRACKS; t++) {
         const Track *tr = &g_song.tr[t];
-        int want = g_wave_mode && t < g_song.track_count && tr->engine <= ENG_PLUCK && wave_preset_count(tr->engine);
-        if (!want) { if (wave_has(t)) { wave_detach(t); g_wkey[t] = 0; } continue; }
-        int key = tr->engine * 256 + tr->wpre + 1;
-        if (wave_has(t) && g_wkey[t] == key) continue;
-        if (!wave_has(t) && wave_count() >= wave_max()) { if (g_wfail_count != wave_count()) g_wfail_count = wave_count(); continue; }
-        if (wave_attach(t, tr->engine, tr->wpre, NULL)) g_wkey[t] = key;
+        if (wave_has(t) && !(have && t < g_song.track_count && tr->wave && tr->engine <= ENG_PLUCK)) wave_detach(t);
     }
+    for (int t = 0; t < g_song.track_count; t++) {
+        const Track *tr = &g_song.tr[t];
+        if (!have || !tr->wave || tr->engine > ENG_PLUCK) continue;
+        if (!wave_has(t)) {
+            if (wave_count() >= wave_max()) { over++; continue; }
+            /* the preset menu may put its channel back: nobody else takes the place meanwhile */
+            if (g_ui.overlay == OV_PLUGINS && t != g_pb_track) continue;
+        } else if (wave_loaded(t) == wave_sound(tr)) continue;
+        if (wave_attach(t, wave_sound(tr), NULL) && tr->wmiss[0]) ui_toast("Sound not found: %s. %s plays INIT.", tr->wmiss, tr->name);
+    }
+    if (over > was_short) ui_toast("WAVE4ALL: %d of %d in use. %d channel%s play%s LITE.", wave_count(), wave_max(), over, over == 1 ? "" : "s", over == 1 ? "s" : "");
+    was_short = over;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
 # SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE
-"""1.25 duplicate a bar range: in LOOP EDIT, Y copies the loop band's bars of every channel
+"""1.25 duplicate a bar range: the loop edit action copies every channel's bars inside the loop band
 right after it; later clips move right; undo restores."""
 import os, subprocess, sys
 
@@ -25,9 +25,11 @@ def notes(name):          # (channel, song tick, pitch) for every MIDI note
 def loop(name):
     return [tuple(map(int, l.split()[1:3])) for l in open(os.path.join(D, name)) if l.startswith("loop ")][0]
 
-# The demo; loop band = bars 5-8 (ticks 1536..3072). SELECT + R2 opens LOOP EDIT on the empty clip slot.
+# Remap SELECT+L1 to exercise the still-available loop-edit action; SELECT+R2 stays free.
+with open(os.path.join(D, "mapping.conf"), "w") as f:
+    f.write("select.L1 = SELECT_MODE\n")
 run("0:demo,0:track=1,0:bar=0,0.1:save=" + A + "/a.d4a"
-    + ",0.2:down=SELECT,0.21:tap=R2,0.22:up=SELECT,0.3:tap=RIGHT,0.31:tap=RIGHT,0.32:tap=RIGHT,0.33:tap=RIGHT,0.4:save=" + A + "/b.d4a"
+    + ",0.2:down=SELECT,0.21:tap=L1,0.22:up=SELECT,0.3:tap=RIGHT,0.31:tap=RIGHT,0.32:tap=RIGHT,0.33:tap=RIGHT,0.4:save=" + A + "/b.d4a"
     + ",0.5:tap=Y,0.6:save=" + A + "/c.d4a,0.7:tap=B,0.8:down=SELECT,0.81:tap=Y,0.82:up=SELECT,0.9:save=" + A + "/d.d4a")
 a0, L = loop("b.d4a")
 b0 = a0 + L

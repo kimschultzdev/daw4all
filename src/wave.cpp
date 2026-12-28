@@ -5,7 +5,7 @@
  *
  * LITE (synth.c) stays the default: it is light enough for 16 channels on the R36. WAVE is the
  * full wave4all sound and costs a lot more (about 40 % of one A35 core for 5 notes), so it is
- * a choice in SETTINGS > SONG and only a few channels get an instance (WAVE CHANNELS, default 3).
+ * chosen per channel and only a few channels get an instance (WAVE4ALL CHANNELS, default 3).
  * Channels past that keep playing LITE.
  *
  * Threads: instances are made and presets loaded on the UI thread with the audio callback
@@ -39,10 +39,11 @@ void audio_lock(void);
 void audio_unlock(void);
 }
 
-/* ---- the preset list: every .w4p in the folder, sorted into daw4all's categories ---------- */
-struct WPreset { std::string path, name; int cat; };
+/* ---- the preset list: every .w4p in the folder, by name ------------------------------------
+ * A sound is its NAME. Indexes are only valid while the app runs: they move when a file is
+ * added to the folder, so songs never store them (song.c writes the name). */
+struct WPreset { std::string path, name, style; int cat; };
 static std::vector<WPreset> g_pre;
-static std::vector<int> g_by_cat[WAVE_NCATS];
 static int g_rate = 44100;
 static int g_max = 3;
 
@@ -54,6 +55,22 @@ static int cat_of_style(const std::string &s) {   /* Vital's preset_style -> SYN
     if (s == "Pluck") return 5;
     return 0;
 }
+
+/* Songs saved before 1.3 stored a position in a category of the 51 bundled sounds (SYNTH listed
+ * all of them). The list was the same from 1.0 to 1.2.1. FROZEN: never edit, sort or extend. */
+static const struct { const char *name; int cat; } FACTORY[] = {
+    {"808 BOOM",1}, {"ACID LINE",1}, {"ACID PLUCK",5}, {"ARP SPARKLE",0}, {"BERLIN SEQ",0}, {"CHIP LEAD",4},
+    {"CHORUS PWM PAD",3}, {"DARK DRONE",3}, {"DEEP HOUSE PLUCK",5}, {"DONK",1}, {"DOWNLIFTER",0},
+    {"DUB SIREN",0}, {"FAT MONO LEAD",4}, {"FM GROWL",1}, {"FM KEYS",2}, {"FOLD BEAST",0}, {"FUNK CLAV",2},
+    {"FUTURE PLUCK",5}, {"GLASS BELL",2}, {"GLASS PAD",3}, {"GLIDE LEAD",4}, {"HOOVER",4},
+    {"HOUSE ORGAN",2}, {"HOUSE ORGAN BASS",1}, {"INIT",0}, {"KALIMBA",5}, {"LADDER BASS",1},
+    {"LASER ZAP",0}, {"MARIMBA",5}, {"METAL COMB",0}, {"NOISE HAT",0}, {"NOISE RISER",0}, {"NOISE SNARE",0},
+    {"NYLON PLUCK",5}, {"POLY BRASS",2}, {"RAVE STAB",2}, {"REESE BASS",1}, {"SCREAMER",4}, {"SINE KICK",0},
+    {"SPECTRAL DRIFT",0}, {"STRING MACHINE",3}, {"SUB BASS",1}, {"SUPERSAW",4}, {"SYNC LEAD",4},
+    {"TECHNO STAB",0}, {"TINE E-PIANO",2}, {"TRANCE PAD",3}, {"WARM PAD",3}, {"WHISTLE",4}, {"WOBBLE",1},
+    {"ZAP TOM",0},
+};
+static const int NFACTORY = (int)(sizeof FACTORY / sizeof *FACTORY);
 
 /* ---- one instance ------------------------------------------------------------------------ */
 struct Pend { int delay, note, vel, on; };
@@ -219,13 +236,13 @@ extern "C" int wave_init(int rate, int max_tracks, const char *preset_dir) {
     g_rate = rate;
     g_max = std::max(1, std::min(WAVE_MAX_TRACKS, max_tracks));
     g_pre.clear();
-    for (auto &v : g_by_cat) v.clear();
     DIR *dir = opendir(preset_dir);
     if (dir) {
         struct dirent *de;
         while ((de = readdir(dir))) {
             std::string n = de->d_name;
-            if (n.size() < 5 || n[0] == '.' || n.substr(n.size() - 4) != ".w4p") continue;
+            if (n.size() < 5 || n[0] == '.' || n.substr(n.size() - 4) != ".w4p" ||
+                n.find_first_of("\r\n") != std::string::npos) continue;
             WPreset p;
             p.path = std::string(preset_dir) + "/" + n;
             p.name = n.substr(0, n.size() - 4);
@@ -240,7 +257,7 @@ extern "C" int wave_init(int rate, int max_tracks, const char *preset_dir) {
                 const char *k = strstr(buf, "\"preset_style\"");
                 if (k) {
                     const char *q = strchr(k + 14, '"');
-                    if (q) { const char *e = strchr(q + 1, '"'); if (e) p.cat = cat_of_style(std::string(q + 1, e)); }
+                    if (q) { const char *e = strchr(q + 1, '"'); if (e) { p.style = std::string(q + 1, e); p.cat = cat_of_style(p.style); } }
                 }
             }
             g_pre.push_back(p);
@@ -248,22 +265,35 @@ extern "C" int wave_init(int rate, int max_tracks, const char *preset_dir) {
         closedir(dir);
     }
     std::sort(g_pre.begin(), g_pre.end(), [](const WPreset &a, const WPreset &b) { return a.name < b.name; });
-    for (int i = 0; i < (int)g_pre.size(); ++i) {
-        g_by_cat[g_pre[i].cat].push_back(i);
-        if (g_pre[i].cat != 0) g_by_cat[0].push_back(i);   /* SYNTH lists every sound */
-    }
     d4a_log("wave: %d presets in %s, up to %d WAVE channels", (int)g_pre.size(), preset_dir, g_max);
     return (int)g_pre.size();
 }
 
 extern "C" void wave_set_max(int n) { g_max = std::max(1, std::min(WAVE_MAX_TRACKS, n)); }
 extern "C" int wave_max(void) { return g_max; }
-extern "C" int wave_preset_count(int cat) { return cat >= 0 && cat < WAVE_NCATS ? (int)g_by_cat[cat].size() : 0; }
-extern "C" const char *wave_preset_name(int cat, int i) {
-    if (cat < 0 || cat >= WAVE_NCATS || i < 0 || i >= (int)g_by_cat[cat].size()) return "INIT";
-    return g_pre[g_by_cat[cat][i]].name.c_str();
+extern "C" int wave_preset_count(void) { return (int)g_pre.size(); }
+static bool pre_ok(int i) { return i >= 0 && i < (int)g_pre.size(); }
+extern "C" const char *wave_preset_name(int i) { return pre_ok(i) ? g_pre[i].name.c_str() : ""; }
+extern "C" const char *wave_preset_style(int i) { return pre_ok(i) ? g_pre[i].style.c_str() : ""; }
+extern "C" int wave_preset_cat(int i) { return pre_ok(i) ? g_pre[i].cat : 0; }
+extern "C" int wave_preset_find(const char *name) {
+    /* a saved name holds at most WAVE_NAME - 1 bytes */
+    if (name && *name) for (int i = 0; i < (int)g_pre.size(); ++i)
+        if (!g_pre[i].name.compare(0, WAVE_NAME - 1, name)) return i;
+    return -1;
 }
-
+extern "C" int wave_preset_first(int cat) {
+    for (int i = 0; i < (int)g_pre.size(); ++i) if (g_pre[i].cat == cat) return i;
+    return 0;
+}
+extern "C" const char *wave_factory_name(int cat, int n) {
+    for (int i = 0; i < NFACTORY; ++i) if ((!cat || FACTORY[i].cat == cat) && n-- == 0) return FACTORY[i].name;
+    return "";
+}
+extern "C" int wave_factory_index(int cat, const char *name) {
+    for (int i = 0, n = 0; i < NFACTORY; ++i) if (!cat || FACTORY[i].cat == cat) { if (!strcmp(FACTORY[i].name, name)) return n; n++; }
+    return -1;
+}
 extern "C" int wave_count(void) {
     int n = 0;
     for (int t = 0; t < WAVE_MAX_TRACKS; ++t) n += g_inst[t] != nullptr;
@@ -271,8 +301,10 @@ extern "C" int wave_count(void) {
 }
 extern "C" int wave_has(int t) { return t >= 0 && t < WAVE_MAX_TRACKS && g_inst[t]; }
 
-/* make (or keep) track t's instance and load preset i of category cat; 0 = no instance free */
-extern "C" int wave_attach(int t, int cat, int i, unsigned char knobs_out[WAVE_KNOBS]) {
+extern "C" int wave_loaded(int t) { return wave_has(t) ? g_inst[t]->preset : -1; }
+
+/* make (or keep) track t's instance and load sound i; 0 = no instance free */
+extern "C" int wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]) {
     if (t < 0 || t >= WAVE_MAX_TRACKS) return 0;
     Inst *I = g_inst[t];
     if (!I) {
@@ -280,10 +312,9 @@ extern "C" int wave_attach(int t, int cat, int i, unsigned char knobs_out[WAVE_K
         I = inst_new();
         g_inst[t] = I;
     }
-    if (cat < 0 || cat >= WAVE_NCATS) cat = 0;
     std::string note;
     audio_lock();
-    if (i >= 0 && i < (int)g_by_cat[cat].size()) { inst_load(I, g_pre[g_by_cat[cat][i]].path, &note); I->preset = g_by_cat[cat][i]; }
+    if (pre_ok(i)) { inst_load(I, g_pre[i].path, &note); I->preset = i; }
     g_live[t].store(I);
     audio_unlock();
     if (!note.empty()) d4a_log("wave: %s", note.c_str());

@@ -36,8 +36,16 @@ static void transport_action(int a) {
         break;
     }
     case ACT_SETTINGS: g_ui.overlay = g_ui.overlay == OV_SETTINGS ? OV_NONE : OV_SETTINGS; g_ui.set_page = SET_SONG; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; break;
-    case ACT_UNDO: ui_toast(undo() ? "Undo" : "Nothing to undo"); track_clamp_ui(); if (g_ui.clip >= 0 && !g_song.clip[g_ui.clip].used) g_ui.clip = -1; break;
-    case ACT_REDO: ui_toast(redo() ? "Redo" : "Nothing to redo"); track_clamp_ui(); break;
+    case ACT_UNDO: case ACT_REDO: {
+        char desc[96];
+        int forward = a == ACT_REDO;
+        undo_describe(forward, 0, desc, sizeof desc);
+        if (forward ? redo() : undo()) ui_toast("%s: %s", forward ? "Redo" : "Undo", desc);
+        else ui_toast(forward ? "Nothing to redo" : "Nothing to undo");
+        track_clamp_ui();
+        if (g_ui.clip >= 0 && !g_song.clip[g_ui.clip].used) g_ui.clip = -1;
+        break;
+    }
     case ACT_TRACK_PREV: case ACT_TRACK_NEXT:
         g_ui.track = clampi(g_ui.track + (a == ACT_TRACK_NEXT ? 1 : -1), 0, g_song.track_count - 1);
         g_ui.mix_ch = g_ui.track;
@@ -95,7 +103,7 @@ void do_action(int a) {
         }
         return;
     }
-    if (a == ACT_TRACK_PREV && g_ui.tab == TAB_ARRANGE && !g_ui.overlay && ok_held()) { clip_split_playhead(); return; }   /* hold A + L3 */
+    if (a == ACT_TRACK_PREV && g_ui.tab == TAB_ARRANGE && !g_ui.overlay && ok_held()) { clip_split_playhead(0); return; }   /* hold A + L3 */
     if (a == ACT_TRACK_NEXT && g_ui.tab == TAB_ARRANGE && !g_ui.overlay && ok_held()) { marker_at_playhead(); return; }    /* hold A + R3 */
     if (a == ACT_TRACK_PREV && g_ui.tab == TAB_ROLL && !g_ui.overlay && ok_held()) { roll_tool(a); return; }                /* hold A + L3: legato */
     if (a == ACT_UNDO || a == ACT_REDO || a == ACT_PLAY_STOP || a == ACT_METRONOME || a == ACT_TEMPO_UP || a == ACT_TEMPO_DOWN

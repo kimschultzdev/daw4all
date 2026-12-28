@@ -30,7 +30,7 @@ static int g_tour = -1, g_tour_base, g_tour_seen_play;
 static double g_tour_done_at;
 static const char *TOUR[][2] = {
     { "This is ARRANGE: channels down, bars across.", "Move with the d-pad. A on an empty bar makes a clip; on a clip, selects it." },
-    { "R1 opens ROLL/CUT, the clip's piano roll.", "A places a note, the d-pad moves, hold A + d-pad sets length / pitch. Place four." },
+    { "Tap R1 to open ROLL/CUT, the clip's piano roll.", "A places a note, the d-pad moves, hold A + d-pad sets length / pitch. Place four." },
     { "Tap START to play. Tap START again to stop.", "Hold START to see the project shortcuts (tempo, loop, save...)." },
     { "Hold " FN_KEY " to see the channel shortcuts.", FN_KEY " + A arms this channel for recording (R lights up)." },
     { "START + A turns REC on. The strip at the bottom says what it records.", "SETTINGS > RECORD sets count-in, OVERDUB / REPLACE and quantise." },
