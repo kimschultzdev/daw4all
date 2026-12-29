@@ -11,6 +11,9 @@ extern "C" {
 #include "../song.h"
 }
 #include "lite.h"
+#ifndef M_PI                                   /* Windows */
+#define M_PI 3.14159265358979323846
+#endif
 #include "simd.h"
 #include "tables.h"
 #include "voice.h"

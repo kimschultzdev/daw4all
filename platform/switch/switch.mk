@@ -18,7 +18,7 @@ NXCXX   = $(NXBIN)g++ $(NXFLAGS) $(addprefix -include ,memory functional string 
 NX_SRC  = $(SRC) src/console.c
 NX_OBJ  = $(patsubst third_party/sample4all/%.c,$(NB)/sa/%.o,$(NX_SRC:src/%.c=$(NB)/%.o)) \
           $(patsubst %.c,$(NB)/s4a/%.o,$(notdir $(S4A_SRC))) $(patsubst %.c,$(NB)/rs/%.o,$(notdir $(RS_SRC))) \
-          $(addprefix $(NB)/,link.o wave.o wavetables.o vital.o pffft.o dsp.o)
+          $(addprefix $(NB)/,link.o wave.o wavetables.o vital.o pffft.o dsp.o lite.o)
 
 .PHONY: nro
 nro: $(NB)/$(BIN).nro
@@ -54,6 +54,9 @@ $(NB)/pffft.o: $(W4_DIR)/pffft_unit.c
 $(NB)/dsp.o: src/dsp.cpp
 	@mkdir -p $(@D)
 	$(NXCXX) $(DSP_CXX) -c $< -o $@
+$(NB)/lite.o: $(LITE_SRC)
+	@mkdir -p $(@D)
+	$(NXCXX) $(LITE_CXX) -c src/lite/lite.cpp -o $@
 
 $(NB)/$(BIN).elf: $(NX_OBJ)
 	$(NXBIN)g++ $(NXARCH) -specs=$(NX)/libnx/switch.specs -Wl,--gc-sections -Wl,--wrap=pthread_create \
