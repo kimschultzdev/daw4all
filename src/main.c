@@ -373,6 +373,11 @@ static void run_cmd(char *c) {
     else if (IS("noteoff")) note_live(0, atoi(v), 0);
     else if (IS("toast")) ui_toast("%s", v);
     else if (IS("shot"))  screenshot(v);
+    else if (IS("drawbench")) {              /* milliseconds a frame of this page takes to draw */
+        Uint64 t0 = SDL_GetPerformanceCounter(); int n = atoi(v) > 0 ? atoi(v) : 50;
+        for (int i = 0; i < n; i++) { ui_draw(g_shot_r, now_seconds()); SDL_RenderFlush(g_shot_r); }
+        d4a_log("test: page %d draws in %.2f ms", g_ui.tab, 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency() / n);
+    }
     else if (IS("quit"))  g_ui.quit = 1;
     else d4a_log("test: unknown command '%s'", c);
 #undef IS

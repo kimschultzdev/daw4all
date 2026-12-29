@@ -595,6 +595,8 @@ static void render_seg(float *out, int n) {
     memset(mix, 0, sizeof mix); memset(snda, 0, sizeof snda); memset(sndb, 0, sizeof sndb);
     int duck_src = s->duck_src;
     float duck_pk = 0;
+    static float kl, kh, mg, c_rl; static int at_rate;          /* the same for every channel, for ever */
+    if (at_rate != g_rate) { at_rate = g_rate; kl = 1 - expf(-6.2832f * 250 / g_rate); kh = 1 - expf(-6.2832f * 4000 / g_rate); mg = tanf(3.14159f * 1000 / g_rate); c_rl = expf(-1.f / (0.120f * g_rate)); }
     for (int t = 0; t < s->track_count; t++) {
         int voices = tvoices[t];
         int have_audio = 0;
@@ -624,7 +626,6 @@ static void render_seg(float *out, int n) {
         }
         /* EQ: low shelf (one-pole at ~250 Hz) and high shelf (~4 kHz), +-12 dB */
         float gl = exp2f((p[P_EQLO] - 0.5f) * 4) - 1, gh = exp2f((p[P_EQHI] - 0.5f) * 4) - 1;
-        float kl = 1 - expf(-6.2832f * 250 / g_rate), kh = 1 - expf(-6.2832f * 4000 / g_rate);
         float v = p[P_VOL] * 1.27f; v *= v;                  /* 100 = unity, 127 = +4 dB */
         float pan = p[P_PAN];
         float pl = v * sqrtf(1 - pan) * 1.4142f, pr = v * sqrtf(pan) * 1.4142f;
@@ -641,11 +642,9 @@ static void render_seg(float *out, int n) {
         float camt = p[P_COMP];
         float thr_db = -4 - 20 * camt, slope = 1 - 1 / (2 + 4 * camt);
         float makeup_db = -thr_db * slope * 0.75f;
-        float c_rl = expf(-1.f / (0.120f * g_rate));
         float env = E.tc_env[t], cg = E.tc_gain[t] > 0 ? E.tc_gain[t] : 1, cg_to = cg;
-        float *el0 = &E.eqlo[t][0], *eh0 = &E.eqhi[t][0], *el1 = &E.eqlo[t][1], *eh1 = &E.eqhi[t][1];
         /* 1.25 EQ MID: a +-12 dB bell at 1 kHz (TPT state-variable band-pass, Q 0.8) */
-        float gm = exp2f((p[P_EQMID] - 0.5f) * 4) - 1, mg = tanf(3.14159f * 1000 / g_rate), mk = 1 / 0.8f;
+        float gm = exp2f((p[P_EQMID] - 0.5f) * 4) - 1, mk = 1 / 0.8f;
         float ma1 = 1 / (1 + mg * (mg + mk)), ma2 = mg * ma1;
         int eqm_on = fabsf(gm) > 0.01f;
         /* 1.25 DUCK: the gain follows the source channel's level (one segment behind, ~1 ms) */
@@ -653,39 +652,60 @@ static void render_seg(float *out, int n) {
         if (dk > 0.004f && t != duck_src) { float lv = s->duck_rel ? E.duck_ref > 0.003f ? 1.25f * E.duck_env / E.duck_ref : 0 : E.duck_env * 2.5f; if (lv > 1) lv = 1; dg1 = 1 - dk * 0.9f * lv; }
         float ddg = (dg1 - dg0) / n;
         float *stem = g_stem_on && g_stem[t] ? g_stem[t] + 2 * g_stem_off : NULL;
-        for (int i = 0; i < n; i++) {
-            float x0 = tbuf[t][0][i] * trim + (have_audio ? abuf[0][i] : 0);
-            float x1 = tbuf[t][1][i] * trim + (have_audio ? abuf[1][i] : 0);
-            *el0 += (x0 - *el0) * kl; *eh0 += (x0 - *eh0) * kh;
-            *el1 += (x1 - *el1) * kl; *eh1 += (x1 - *eh1) * kh;
-            float y0 = x0 + gl * *el0 + gh * (x0 - *eh0);
-            float y1 = x1 + gl * *el1 + gh * (x1 - *eh1);
-            if (eqm_on) {
-                for (int k = 0; k < 2; k++) {
-                    float *st = E.eqm[t][k], x = k ? y1 : y0;
-                    float v1 = ma1 * st[0] + ma2 * (x - st[1]), v2 = st[1] + mg * v1;
-                    st[0] = 2 * v1 - st[0]; st[1] = 2 * v2 - st[1];
-                    if (k) y1 += gm * mk * v1; else y0 += gm * mk * v1;
-                }
-            }
-            if (camt > 0.004f) {
-                float a0 = fabsf(y0), a1 = fabsf(y1), lv = a0 > a1 ? a0 : a1;
-                int now = lv > env;
-                if (now) env = lv; else env *= c_rl;
-                if (now || (i & 3) == 0) {
-                    float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
-                    cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
-                }
-                if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
-                y0 *= cg; y1 *= cg;
-            }
-            y0 *= pl; y1 *= pr;
-            if (dk > 0.004f) { dg0 += ddg; y0 *= dg0; y1 *= dg0; }
-            if (stem) { stem[2 * i] = y0; stem[2 * i + 1] = y1; }
-            mix[0][i] += y0; snda[0][i] += y0 * sa; sndb[0][i] += y0 * sb;
-            mix[1][i] += y1; snda[1][i] += y1 * sa; sndb[1][i] += y1 * sb;
-            float a = fabsf(y0) > fabsf(y1) ? fabsf(y0) : fabsf(y1); if (a > pk) pk = a;
+        /* One thing at a time over the whole segment, so each loop keeps its state in registers and the
+         * plain ones run four samples at once. The arithmetic and its order are those of 1.0: songs
+         * from then render the same samples. */
+        float y[2][BLK];
+        for (int c = 0; c < 2; c++) {
+            const float *restrict v0 = tbuf[t][c], *restrict au = abuf[c]; float *restrict x = y[c];
+            if (have_audio) for (int i = 0; i < n; i++) x[i] = v0[i] * trim + au[i];
+            else for (int i = 0; i < n; i++) x[i] = v0[i] * trim + 0;
         }
+        {
+            float l0 = E.eqlo[t][0], h0 = E.eqhi[t][0], l1 = E.eqlo[t][1], h1 = E.eqhi[t][1];
+            for (int i = 0; i < n; i++) {
+                float x0 = y[0][i], x1 = y[1][i];
+                l0 += (x0 - l0) * kl; h0 += (x0 - h0) * kh;
+                l1 += (x1 - l1) * kl; h1 += (x1 - h1) * kh;
+                y[0][i] = x0 + gl * l0 + gh * (x0 - h0);
+                y[1][i] = x1 + gl * l1 + gh * (x1 - h1);
+            }
+            E.eqlo[t][0] = l0; E.eqhi[t][0] = h0; E.eqlo[t][1] = l1; E.eqhi[t][1] = h1;
+        }
+        if (eqm_on) for (int k = 0; k < 2; k++) {
+            float s0 = E.eqm[t][k][0], s1 = E.eqm[t][k][1];
+            for (int i = 0; i < n; i++) {
+                float x = y[k][i], v1 = ma1 * s0 + ma2 * (x - s1), v2 = s1 + mg * v1;
+                s0 = 2 * v1 - s0; s1 = 2 * v2 - s1;
+                y[k][i] = x + gm * mk * v1;
+            }
+            E.eqm[t][k][0] = s0; E.eqm[t][k][1] = s1;
+        }
+        if (camt > 0.004f) for (int i = 0; i < n; i++) {
+            float a0 = fabsf(y[0][i]), a1 = fabsf(y[1][i]), lv = a0 > a1 ? a0 : a1;
+            int now = lv > env;
+            if (now) env = lv; else env *= c_rl;
+            if (now || (i & 3) == 0) {
+                float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
+                cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
+            }
+            if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
+            y[0][i] *= cg; y[1][i] *= cg;
+        }
+        for (int i = 0; i < n; i++) y[0][i] *= pl;
+        for (int i = 0; i < n; i++) y[1][i] *= pr;
+        if (dk > 0.004f) for (int i = 0; i < n; i++) { dg0 += ddg; y[0][i] *= dg0; y[1][i] *= dg0; }
+        if (stem) for (int i = 0; i < n; i++) { stem[2 * i] = y[0][i]; stem[2 * i + 1] = y[1][i]; }
+        int32_t top = 0;                                      /* the highest |sample|, compared as integers: same order, and vectorises */
+        for (int c = 0; c < 2; c++) {
+            const float *restrict x = y[c]; float *restrict m = mix[c], *restrict ga = snda[c], *restrict gb = sndb[c];
+            for (int i = 0; i < n; i++) m[i] += x[i];
+            if (sa != 0) for (int i = 0; i < n; i++) ga[i] += x[i] * sa;
+            if (sb != 0) for (int i = 0; i < n; i++) gb[i] += x[i] * sb;
+            int32_t b[BLK]; memcpy(b, x, sizeof(float) * n);
+            for (int i = 0; i < n; i++) { int32_t a = b[i] & 0x7fffffff; top = a > top ? a : top; }
+        }
+        memcpy(&pk, &top, sizeof pk);
         E.tc_env[t] = env; E.tc_gain[t] = cg;
         E.duck_g[t] = dk > 0.004f ? dg1 : 1;
         if (t == duck_src) duck_pk = pk;

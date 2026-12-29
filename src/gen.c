@@ -45,7 +45,10 @@ static double  g_abs;                                     /* song ticks played s
 static _Atomic int64_t g_abs_x16;                         /* ... for the UI (PRINT), in 1/16 ticks */
 
 /* release what a channel still holds (engine stopped, re-routed, transport stopped) */
+static uint8_t a_any[MAX_TRACKS];         /* the channel may hold notes: nothing to look through otherwise */
 static void release_held(int t) {
+    if (!a_any[t]) return;
+    a_any[t] = 0;
     for (int n = 0; n < 128; n++) if (a_held[t][n]) { a_held[t][n] = 0; synth_note_off(t, n); }
 }
 
@@ -62,7 +65,7 @@ static void on_note(int src, int part, int note, int vel) {
         if (r_part[t] >= 0 && r_part[t] != part) continue;
         int out_note = note + g_song.tr[t].gen_octave * 12;
         out_note = out_note < 0 ? 0 : out_note > 127 ? 127 : out_note;
-        if (vel) { synth_note_on(t, out_note, vel, g_delay, -1); a_held[t][out_note] = 1;
+        if (vel) { synth_note_on(t, out_note, vel, g_delay, -1); a_held[t][out_note] = a_any[t] = 1;
                    if (g_notelog) fprintf(stderr, "notelog gen %d %.2f %d\n", t, g_tick, note); }
         else {
             if (!a_held[t][out_note]) continue;

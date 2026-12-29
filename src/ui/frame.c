@@ -88,7 +88,7 @@ static void draw_desktop_panel(void) {
 static void draw_page(int tab, SDL_Rect where) {
     g_lay.body = where;
     g_ui_input.tag = tab + 1;                                   /* a click there moves the focus first */
-    geo_flush(); text_flush(); SDL_RenderSetClipRect(R, g_lay.split ? &where : NULL);
+    g_clipped = g_lay.split; g_clip = where; clip_to(NULL);
     switch (tab) {
     case TAB_ARRANGE: draw_arrange(); break;
     case TAB_ROLL:    draw_roll(); break;
@@ -98,7 +98,7 @@ static void draw_page(int tab, SDL_Rect where) {
     case TAB_MIX:     draw_mix(); break;
     case TAB_PERFORM: draw_perform(); break;
     }
-    geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+    g_clipped = 0; clip_to(NULL);
 }
 void ui_draw(SDL_Renderer *r, double t) {
     R = r;

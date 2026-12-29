@@ -85,9 +85,25 @@ static Col alpha(Col c, int a) { c.a = (Uint8)a; return c; }
 
 /* ---- primitives -------------------------------------------------------------- */
 static void col(Col c) { SDL_SetRenderDrawColor(R, c.r, c.g, c.b, c.a); }
+/* Plain rectangles are what most of a page is made of, up to 3500 of them: they are collected and sent
+ * to the renderer in one go. The order of things stays: whatever was filled so far goes out before any
+ * other geometry, text or clipping (geo_flush, text_flush). */
+#define FQ_MAX 2048
+static SDL_Vertex g_fv[FQ_MAX * 4]; static int g_fi[FQ_MAX * 6], g_fn;
+static void fill_flush(void) {
+    if (!g_fn) return;
+    if (!g_fi[5]) for (int i = 0; i < FQ_MAX; i++) { int v = i * 4, *ix = g_fi + i * 6; ix[0] = v; ix[1] = v + 1; ix[2] = v + 2; ix[3] = v; ix[4] = v + 2; ix[5] = v + 3; }
+    SDL_RenderGeometry(R, NULL, g_fv, g_fn * 4, g_fi, g_fn * 6);
+    g_fn = 0;
+}
 static void fill(int x, int y, int w, int h, Col c) {
     if (w <= 0 || h <= 0) return;
-    col(c); SDL_RenderFillRect(R, &(SDL_Rect){ x, y, w, h });
+    if (g_fn == FQ_MAX) fill_flush();
+    SDL_Vertex *v = &g_fv[4 * g_fn++];
+    const float x0 = (float)x, y0 = (float)y, x1 = (float)(x + w), y1 = (float)(y + h);
+    const SDL_Color k = { c.r, c.g, c.b, c.a };
+    v[0].position.x = x0; v[0].position.y = y0; v[0].color = k; v[1].position.x = x1; v[1].position.y = y0; v[1].color = k;
+    v[2].position.x = x1; v[2].position.y = y1; v[2].color = k; v[3].position.x = x0; v[3].position.y = y1; v[3].color = k;
 }
 static void frame(int x, int y, int w, int h, int t, Col c) {
     fill(x, y, w, t, c); fill(x, y + h - t, w, t, c);
@@ -115,7 +131,9 @@ static void hline(int x, int y, int w, Col c) { fill(x, y, w, 1, c); }
 #define GV_MAX 6144
 static SDL_Vertex g_gv[GV_MAX];
 static int g_gn;
+static SDL_Rect g_clip; static int g_clipped;                /* the page being drawn, in a split view */
 static void geo_flush(void) {
+    fill_flush();
     if (g_gn) SDL_RenderGeometry(R, NULL, g_gv, g_gn, NULL, 0);
     g_gn = 0;
 }
@@ -234,6 +252,7 @@ static SDL_Vertex g_tv[TQ_MAX * 4];
 static int g_ti[TQ_MAX * 6];
 static int g_tn;
 static void text_flush(void) {
+    fill_flush();
     if (!g_tn) return;
     if (!g_ti[5]) for (int i = 0; i < TQ_MAX; i++) {
         int v = i * 4, *ix = g_ti + i * 6;
@@ -241,6 +260,12 @@ static void text_flush(void) {
     }
     SDL_RenderGeometry(R, g_atlas, g_tv, g_tn * 4, g_ti, g_tn * 6);
     g_tn = 0;
+}
+/* clip to r inside the page, NULL = the page */
+static void clip_to(const SDL_Rect *r) {
+    geo_flush(); text_flush();
+    SDL_Rect q; if (r && g_clipped) { if (!SDL_IntersectRect(r, &g_clip, &q)) q = (SDL_Rect){ g_clip.x, g_clip.y, 1, 0 }; r = &q; }
+    SDL_RenderSetClipRect(R, r ? r : g_clipped ? &g_clip : NULL);
 }
 static float text_w(int f, int s, const char *t) {
     FontSize *fs = &g_fs[f][s];

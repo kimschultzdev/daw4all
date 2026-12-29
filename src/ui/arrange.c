@@ -378,9 +378,9 @@ static void draw_arrange(void) {
         SDL_Rect body = { x + 2, y + top + 1, w - 4, h - top - 3 };
         SDL_Rect viewport = { lx, ty0, lw, b.h - rul }, body_clip;
         if (SDL_IntersectRect(&body, &viewport, &body_clip)) {
-            geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &body_clip);
+            clip_to(&body_clip);
             clip_body(c, ci, body.x, body.y, body.w, body.h, tc);
-            geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+            clip_to(NULL);
         }
         if (g_ui.arr_group[ci]) {
             frame(vx, y - 1, vw, h + 2, 2, ACCENT);
@@ -391,9 +391,9 @@ static void draw_arrange(void) {
     for (int t = first; t < n && t < first + vis; t++) {   /* channel automation lanes, over the clips */
         int ed = g_ui.arr_env && g_ui.env_track == t;
         if (!g_song.tr[t].env.n && !ed) continue;
-        SDL_Rect clipr = { lx, ty0, lw, b.h - rul }; geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &clipr);
+        SDL_Rect clipr = { lx, ty0, lw, b.h - rul }; clip_to(&clipr);
         env_draw(&g_song.tr[t].env, lx, b.x + b.w, ty0 + (t - first) * rh + 2, rh - 5, sb, bar_w, ed ? WARN : alpha(WARN, 150), ed, g_ui.env_pos);
-        geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+        clip_to(NULL);
     }
     if (g_ui.arr_env && g_ui.env_track < 0) {             /* MASTER lane: across the whole timeline */
         fill(lx, ty0, lw, b.h - rul, alpha(BG, 150));
