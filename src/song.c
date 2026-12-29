@@ -824,7 +824,7 @@ int song_save(const char *path) {
         for (int k = 0; k < nparams; k++) fprintf(f, " %d", tr->p[k]);
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < MAX_MODS; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
-        fprintf(f, "\narm %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice);      /* older versions read the first three */
+        fprintf(f, "\narm %d %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice, tr->trim);      /* older versions read the first three */
         /* The WAVE4ALL sound goes in by NAME, after the fields older versions read. The third number
          * is its place in the bundled list, so those versions still play the same sound. */
         const char *ws = tr->wmiss[0] ? tr->wmiss : tr->wsound || tr->wave ? wave_preset_name(wave_sound(tr)) : "";
@@ -901,7 +901,7 @@ static void old_defaults(Song *s) {
     { 32,60,42,60,60,60,20,32,14,10,18,30,70,90,0,0,0,70,120,60,80,64,0,18,64,64,0,52,0,0,5,40,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 0,0,64,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,127,10,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 32,64,0,0,90,10,30,0,34,0,20,0,60,0,0,0,0,70,110,60,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 } };
-    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].voice = 0; }
+    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].voice = 0; s->tr[t].trim = 0; }
 }
 static int project_parse(FILE *f, Project *pr) {
     static char line[40000];
@@ -986,6 +986,7 @@ static int project_parse(FILE *f, Project *pr) {
             if (t >= 0 && t < MAX_TRACKS) {
                 int ar = (int)strtol(p, &p, 10), aw = (int)strtol(p, &p, 10), vo = (int)strtol(p, &p, 10);
                 s->tr[t].voice = vo == 1;                 /* not there = a song from before 1.3.4 */
+                int tm = (int)strtol(p, &p, 10); s->tr[t].trim = (int8_t)(tm < -48 ? -48 : tm > 24 ? 24 : tm);
                 s->tr[t].armed = ar ? 1 : 0;
                 s->tr[t].auto_write = aw ? 1 : 0;
             }

@@ -277,6 +277,16 @@ static void run_cmd(char *c) {
                             d4a_log("test: PRINT track %d -> clip %d, %d notes", t, ci, ci >= 0 ? g_song.clip[ci].nnotes : 0); }
     else if (IS("warp") && g_ui.clip >= 0) { char m[96] = ""; int w = edit_warp(g_ui.clip, m, sizeof m); audio_clip_render(g_ui.clip);
                             d4a_log("test: warp %s (len %d bars, stretch %.3f)", w ? m : "not a loop", g_song.clip[g_ui.clip].len / BAR_TICKS, g_song.clip[g_ui.clip].ed.stretch); }
+    else if (IS("sound")) { int pl = 0, cat = 0, row = 0; sscanf(v, "%d/%d/%d", &pl, &cat, &row);      /* plugin/category/row of the preset menu */
+                            int ok = sound_put(g_ui.track, pl, plg_id(pl, cat, row)); d4a_log("test: sound %s | %s%s", PLG_NAME[clampi(pl, 0, NPLG - 1)], plg_track_name(&g_song.tr[g_ui.track]), ok ? "" : " (not changed)"); }
+    else if (IS("trim"))  { song_lock(); g_song.tr[g_ui.track].trim = (int8_t)clampi(atoi(v), -48, 24); song_unlock(); }
+    else if (IS("sounds")) {    /* the whole preset menu: plugin/category/row, engine, name */
+        for (int pl = 0; pl < NPLG; pl++) for (int c = plg_cats(pl) > 1; c < plg_cats(pl); c++) for (int i = 0; i < plg_count(pl, c); i++)
+            d4a_log("test: menu %d/%d/%d | %d | %d | %s", pl, c, i, plg_cat_engine(pl, c), plg_id(pl, c, i) % 256, plg_name(pl, plg_id(pl, c, i))); }
+    else if (IS("peaks")) {     /* the loudest sample of every channel and the master since the last time, in dB */
+        char s[240] = ""; for (int t = 0; t <= MAX_TRACKS; t++) { if (t >= g_song.track_count && t < MAX_TRACKS) continue;
+            float pk = atomic_exchange(&g_play.peak[t], 0) / 1000.f; snprintf(s + strlen(s), sizeof s - strlen(s), " %.1f", pk > 0 ? 20 * log10f(pk) : -99.f); }
+        d4a_log("test: peaks%s", s); }
     else if (IS("setpage")) { g_ui.set_page = atoi(v); g_ui.ov_sel = 0; }
     else if (IS("stick")) { sscanf(v, "%d.%d", &x, &y); if (x >= 0 && x < 4) atomic_store(&g_play.stick[x], y); }
     else if (IS("demo"))  { song_demo(); demo_load_audio(); track_clamp_ui(); }

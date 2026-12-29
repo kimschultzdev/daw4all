@@ -70,6 +70,14 @@ static int plugin_put(Track *n, int t, int plug, int id) {
     n->stick_p[1] = (uint8_t)plugin_stick(n->engine, 1);
     return 1;
 }
+int sound_put(int t, int plug, int id) {
+    if (t < 0 || t >= g_song.track_count || id < 0) return 0;
+    Track n = g_song.tr[t];
+    if (!plugin_put(&n, t, plug, id)) return 0;
+    undo_push(0); song_lock(); g_song.tr[t] = n; song_unlock();
+    if (plug != PLG_WAVE) wave_detach(t);
+    return 1;
+}
 static void plugins_load(void) {
     int t = g_pb_track, plug = g_ui.pb_plug, id = plg_id(plug, g_ui.pb_cat, g_ui.pb_pre);
     Track *tr = &g_song.tr[t], n = g_pb_saved;

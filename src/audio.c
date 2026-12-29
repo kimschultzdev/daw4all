@@ -96,6 +96,7 @@ static int cmd_recv(Cmd *c) {
  * even the mixer and the UI meters can keep using the previous block. */
 typedef struct {
     uint8_t track_count, muted[MAX_TRACKS];
+    float   trim[MAX_TRACKS];
     uint8_t master_vol, dly_time, dly_fb, rev_size, rev_damp, comp, ret_a, ret_b;
     int8_t  duck_src;                                     /* 1.25: the channel DUCK follows */
 } MixState;
@@ -424,7 +425,7 @@ static void update_params(int locked, int n) {
         else mix_state.ret_b = v;
     }
     int any_solo = 0;
-    for (int t = 0; t < s->track_count; t++) any_solo |= s->tr[t].solo;
+    for (int t = 0; t < s->track_count; t++) { any_solo |= s->tr[t].solo; mix_state.trim[t] = s->tr[t].trim ? exp2f(s->tr[t].trim * 0.0830482f) : 1; }   /* half dB */
     float sm_a = n > 0 ? 1.f - expf(-(float)n / (SMOOTH_MS * 0.001f * g_rate)) : 0.f;
     int cur = atomic_load_explicit(&g_play.cur_track, memory_order_relaxed);
     float sx = atomic_load_explicit(&g_play.stick[0], memory_order_relaxed) / 1000.f;
@@ -627,7 +628,7 @@ static void render_seg(float *out, int n) {
                 have_audio = 1;
             }
         }
-        const float *p = g_tp[t];
+        const float *p = g_tp[t], trim = s->trim[t];          /* exactly 1 in songs from before 1.3.4 */
         int muted = s->muted[t];
         if (muted || (!voices && !have_audio)) {   /* no signal: keep the EQ / compressor state clean and skip the strip */
             E.eqlo[t][0] = E.eqlo[t][1] = E.eqhi[t][0] = E.eqhi[t][1] = 0;
@@ -667,8 +668,8 @@ static void render_seg(float *out, int n) {
         float ddg = (dg1 - dg0) / n;
         float *stem = g_stem_on && g_stem[t] ? g_stem[t] + 2 * g_stem_off : NULL;
         for (int i = 0; i < n; i++) {
-            float x0 = tbuf[t][0][i] + (have_audio ? abuf[0][i] : 0);
-            float x1 = tbuf[t][1][i] + (have_audio ? abuf[1][i] : 0);
+            float x0 = tbuf[t][0][i] * trim + (have_audio ? abuf[0][i] : 0);
+            float x1 = tbuf[t][1][i] * trim + (have_audio ? abuf[1][i] : 0);
             *el0 += (x0 - *el0) * kl; *eh0 += (x0 - *eh0) * kh;
             *el1 += (x1 - *el1) * kl; *eh1 += (x1 - *eh1) * kh;
             float y0 = x0 + gl * *el0 + gh * (x0 - *eh0);

@@ -181,6 +181,7 @@ typedef struct {
     char    name[12];
     uint8_t engine, preset;
     uint8_t voice;                       /* LITE: 1 = the 1.3.4 synthesizer (src/lite), 0 = the one older songs were made with */
+    int8_t  trim;                        /* gain before the strip in half dB, set with the sound (sound_trim); 0 in older songs */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
     uint8_t armed;                       /* record-enabled channel */
@@ -344,5 +345,7 @@ int  plg_track_id(const Track *tr);                 /* -1 = the song's sound is 
 int  plg_track_cat(const Track *tr);
 const char *plg_track_name(const Track *tr);
 int  midi_channel(const Track *tr);                 /* 0..15 */
+int  sound_trim(const Track *tr);                   /* half dB that bring the channel's sound to the level of the others */
+int  sound_put(int t, int plg, int id);             /* what picking it in the menu does; 0 = no WAVE4ALL place free */
 const char *plugin_knob_text(int engine, int knob, int value, char *buf, int n);
 int  synth_selftest(void);

@@ -194,6 +194,18 @@ static inline int wt_level(float fmax) {
 #pragma clang diagnostic ignored "-Wmissing-field-initializers"
 #endif
 #include "lite/presets.h"
+/* How far each WAVE4ALL and SAMPLE4ALL sound is from the common level, in half dB (tools/levels.py
+ * measures them; the LITE sounds are levelled in presets.json). It goes into Track.trim when a sound
+ * is picked, so a channel starts at a good level with its fader at the default place, and the sounds
+ * themselves, which older songs play too, stay as they are. */
+#include "levels.h"
+int sound_trim(const Track *tr) {
+    if (tr->engine == ENG_SA) return SA_TRIM[tr->preset < SA_PRESETS ? tr->preset : 0];
+    if (tr->engine > ENG_PLUCK || !tr->wave) return 0;
+    const char *n = wave_preset_name(wave_sound(tr));
+    for (size_t i = 0; n && i < sizeof WAVE_TRIM / sizeof *WAVE_TRIM; i++) if (!strcmp(WAVE_TRIM[i].name, n)) return WAVE_TRIM[i].trim;
+    return 0;                                /* a file of your own */
+}
 /* Values are 0..127 like every other parameter in the song. */
 typedef struct { const char *name; uint8_t m[8], x[8], adsr[4]; } Preset;
 
@@ -267,8 +279,10 @@ const char *preset_name(int e, int i) {
 }
 void preset_apply(Track *t, int e, int i) {
     if (!t) return;
+    t->trim = 0;
     if (e == ENG_SA) {
         t->preset = (unsigned)i < SA_PRESETS ? i : 0;
+        t->trim = SA_TRIM[t->preset];
         const SaPreset *p = &sa_presets[t->preset];
         memcpy(t->p + P_M1, p->macro, sizeof p->macro);
         memcpy(t->p + P_ATK, p->adsr, sizeof p->adsr);
@@ -306,6 +320,7 @@ int wave_apply(Track *tr, int t, int i) {
     if (tr->engine != e) { tr->engine = (uint8_t)e; tr->preset = 0; }
     tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
     for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
+    tr->trim = (int8_t)sound_trim(tr);
     return 1;
 }
 void wave_new_channel(int t) {
