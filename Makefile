@@ -169,6 +169,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/arrange-grid-layer.py ./build/$(BIN).host
 	python3 test/sounds.py
 	python3 test/preset-menu.py ./build/$(BIN).host
+	python3 test/lite.py
 	python3 test/levels.py
 	python3 test/sample-page.py ./build/$(BIN).host
 	python3 test/mixer.py ./build/$(BIN).host

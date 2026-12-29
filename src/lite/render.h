@@ -12,7 +12,7 @@ static int voice_block(Voice &v, const Chan &c, int n, int q, Coef &co, float *x
     }
     if (v.gate >= 0 && v.st != ST_REL) {
         if (v.gate <= n / 2) { v.st = v.fst = ST_REL; v.gate = 0; }
-        else v.gate -= n - off;
+        else { v.gate -= n - off; if (v.gate < 0) v.gate = 0; }      /* below 0 would mean: held */
     }
     const float dt = (n - off) / lt_rate;
     v.env = env_run(v.st, v.env, dt, c.att, c.dec, c.sus, c.rel, 1e-4f);
@@ -66,17 +66,19 @@ int lite_render(int t, float *l, float *r, int n, const float *p, double bpm) {
     alignas(16) float x[8 * CTL], z[16][8];
     F4 out[CTL];
     for (int at = 0; at < n; at += CTL) {
-        const int m = n - at < CTL ? n - at : CTL;
+        const int m = n - at < CTL ? n - at : CTL; int live = 0;
         for (int i = 0; i < m; i++) out[i] = f4(0);
         for (int next = 0; next < have; ) {
             Coef co; Voice *who[4]; int q = 0;
             memset(&co, 0, sizeof co); memset(x, 0, sizeof x);
             while (q < 4 && next < have) { Voice *v = mine[next++]; if (v->st && voice_block(*v, c, m, q, co, x)) who[q++] = v; }
             if (!q) continue;
+            live = 1;
             for (int s = 0; s < 16; s++) for (int k = 0; k < 8; k++) z[s][k] = k < 2 * q ? who[k / 2]->z[k & 1][s] : 0;
             render_filter(x, z, co, m, out);
             for (int s = 0; s < 16; s++) for (int k = 0; k < 2 * q; k++) who[k / 2]->z[k & 1][s] = z[s][k];
         }
+        if (!live && ch.tail <= 0) continue;                 /* notes that are still to come do not start the chorus */
         alignas(16) float y[CTL][4];
         for (int i = 0; i < m; i++) { store(y[i], out[i]); y[i][0] += y[i][2]; y[i][1] += y[i][3]; }
         /* CHORUS: two taps swept in opposite directions, left and right, like the string machines */
@@ -94,7 +96,7 @@ int lite_render(int t, float *l, float *r, int n, const float *p, double bpm) {
                 }
                 ch.w++;
             }
-            ch.tail = have && c.chorus > .004f ? (int)(.012f * lt_rate) : ch.tail - m;
+            ch.tail = live && c.chorus > .004f ? (int)(.012f * lt_rate) : ch.tail - m;
         }
         const float hp = 1 - 62.8f / lt_rate;                              /* 10 Hz: FM can leave an offset */
         for (int i = 0; i < m; i++) {

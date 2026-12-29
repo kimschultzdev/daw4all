@@ -89,7 +89,7 @@ void lite_note_off(int t, int note) {
 void lite_all_off(int t, int hard) {
     for (Voice &v : V) if (v.st && (t < 0 || v.track == t)) { if (hard) v.st = ST_FREE; else v.gate = 0; }
     if (hard && t < 0) g_age = 0;                                   /* the same song renders the same way twice */
-    if (hard) for (int i = 0; i < MAX_TRACKS; i++) if (t < 0 || i == t) { memset(CH[i].buf, 0, sizeof CH[i].buf); CH[i].tail = 0; CH[i].hp[0] = CH[i].hp[1] = 0; }
+    if (hard) for (int i = 0; i < MAX_TRACKS; i++) if (t < 0 || i == t) memset(&CH[i], 0, sizeof CH[i]);
 }
 
 /* ---- a channel's settings ---- */

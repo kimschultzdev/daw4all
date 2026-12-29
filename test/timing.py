@@ -46,6 +46,8 @@ def onsets(name):
         rate = w.getframerate()
     x, hop = pcm[::2], rate // 1000
     env = [max(map(abs, x[i:i + hop])) for i in range(0, len(x) - hop, hop)]
+    k = 24000 / max(max(env), 1)                         # onsets, not levels
+    env = [e * k for e in env]
     out, last = [], -100
     for i in range(1, len(env)):
         if env[i] > 800 and env[i] > 3 * env[i - 1] + 200 and i - last > 30:
