@@ -286,7 +286,9 @@ static void draw_hints(void) {
             yy = "listen"; ha = sa && pn == 0 && kit ? "pick pad" : surface && !(sa && pn >= 4) ? "2 knobs" : surface ? NULL : "change";
             break;
         }
-        case TAB_MATRIX: a = "add / pick"; bb = "clear"; xx = "source"; yy = "dest"; ha = "amount/change"; break;
+        case TAB_MATRIX:
+            if (g_ui.mat_row >= g_song.tr[g_ui.track].nmod) { a = "add route"; xx = "by source"; yy = "by destination"; break; }
+            a = g_ui.mat_col == 2 ? "listen" : "pick"; bb = "remove"; xx = "source"; yy = "destination"; ha = "change"; x = hint_chip(x, cy, ch, "L2 R2", "amount", DIM); break;
         case TAB_GEN:
             yy = "PRINT";
             if (gen_inside() && g_ui.gen_in == GM_STEPS + 1) {

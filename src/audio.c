@@ -312,7 +312,7 @@ static int active_clip(int t, double tick, int kind, double *local) {
 }
 
 /* per-block parameter update, song locked: song value -> automation -> stick */
-static float mod_source(int src, int t, float lfo) {
+static float mod_source(int src, float lfo) {
     int bits = atomic_load_explicit(&g_play.mod_buttons, memory_order_relaxed);
     switch (src) {
     case MOD_LFO: return lfo;
@@ -330,7 +330,6 @@ static float mod_source(int src, int t, float lfo) {
     case MOD_BTN_L2: return (bits & 64) ? 1.f : 0.f;
     case MOD_BTN_R2: return (bits & 128) ? 1.f : 0.f;
     }
-    (void)t;
     return 0;
 }
 
@@ -438,15 +437,20 @@ static void update_params(int locked, int n) {
         float rate = 0.05f * exp2f(8.643856f * tr->p[P_LFO_RATE] / 127.f);
         E.mod_lfo[t] += rate * n / g_rate;
         if (E.mod_lfo[t] >= 1) E.mod_lfo[t] -= (int)E.mod_lfo[t];
-        float lfo = sinf(6.2831853f * E.mod_lfo[t]);
-        for (int m = 0; m < MAX_MODS; m++) {
+        if (tr->nmod || t == cur) {
+        float srcs[NMODSRC];
+        const float lfo = sinf(6.2831853f * E.mod_lfo[t]);
+        for (int k = 0; k < NMODSRC; k++) srcs[k] = mod_source(k, lfo);
+        if (t == cur) for (int k = 0; k < NMODSRC; k++) atomic_store_explicit(&g_play.mod_now[k], (int)(srcs[k] * 1000), memory_order_relaxed);
+        for (int m = 0; m < tr->nmod; m++) {
             const ModSlot *ms = &tr->mod[m];
             if (!ms->amount || ms->dst >= NPARAMS) continue;
             if (zoom_layer == 2 && ((ms->src >= MOD_LX && ms->src <= MOD_RY) || ms->src == MOD_BTN_R2)) continue;
-            float srcv = mod_source(ms->src, t, lfo);
+            float srcv = srcs[ms->src < NMODSRC ? ms->src : 0];
             if (srcv == 0) continue;
             float v = g_tp[t][ms->dst] + srcv * ((float)ms->amount / 127.f);
             g_tp[t][ms->dst] = v < 0 ? 0 : v > 1 ? 1 : v;
+        }
         }
         smooth_params(t, tr, sm_a);
         /* audio clip snapshot for this block */

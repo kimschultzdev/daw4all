@@ -112,7 +112,7 @@ static void draw_matrix_pick(void) {
     rbox(x, y, w, h, u / 3, PANEL);
     frame(x, y, w, h, 1, ACCENT);
     char title[96];
-    snprintf(title, sizeof title, "%s   \xC2\xB7   SLOT %d", kind == 1 ? "MODULATION SOURCE" : "MODULATION DESTINATION", g_ui.mat_pick_row + 1);
+    snprintf(title, sizeof title, "%s   \xC2\xB7   ROUTE %d", kind == 1 ? "MODULATION SOURCE" : "MODULATION DESTINATION", g_ui.mat_pick_row + 1);
     text_fit(F_BOLD, S_MD, x + u / 2, y + u / 3, w - u, ACCENT, title);
 
     int ty = y + u * 3 / 2, th = u * 3 / 2;
@@ -126,7 +126,7 @@ static void draw_matrix_pick(void) {
     }
 
     const Track *tr = &g_song.tr[g_ui.track];
-    int cur = kind == 1 ? tr->mod[g_ui.mat_pick_row].src : tr->mod[g_ui.mat_pick_row].dst;
+    int cur = g_ui.mat_pick_row >= tr->nmod ? -1 : kind == 1 ? tr->mod[g_ui.mat_pick_row].src : tr->mod[g_ui.mat_pick_row].dst;
     int rh = text_h(S_MD) + u / 2;
     int ly = ty + th + u / 3;
     int rows = (y + h - ly - text_h(S_SM) - u) / rh;

@@ -138,7 +138,7 @@ static void rec_sticks(void) {
     /* First choice: matrix slots whose source is a stick. The lane stores the
      * destination value the performance reaches, so it plays back without the
      * stick being held. */
-    for (int m = 0; m < MAX_MODS && wrote < NLANES; m++) {
+    for (int m = 0; m < tr->nmod && wrote < NLANES; m++) {
         const ModSlot *ms = &tr->mod[m];
         if (!ms->amount || ms->src < MOD_LX || ms->src > MOD_RY || ms->dst >= NPARAMS) continue;
         int axis = ms->src - MOD_LX;

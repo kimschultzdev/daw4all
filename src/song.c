@@ -345,6 +345,17 @@ void song_demo(void) {
     for (int t = 0; t < g_song.track_count; t++) wave_new_channel(t);
 }
 
+int mod_add(Track *tr, int src, int dst, int amount) {
+    if (tr->nmod >= MAX_MODS) return -1;
+    tr->mod[tr->nmod] = (ModSlot){ (uint8_t)src, (uint8_t)dst, (int8_t)amount };
+    return tr->nmod++;
+}
+void mod_remove(Track *tr, int i) {
+    if (i < 0 || i >= tr->nmod) return;
+    memmove(&tr->mod[i], &tr->mod[i + 1], sizeof tr->mod[0] * (size_t)(tr->nmod - i - 1));
+    memset(&tr->mod[--tr->nmod], 0, sizeof tr->mod[0]);
+}
+
 /* ---- undo --------------------------------------------------------------------- */
 #define UNDO_N 64                      /* steps each way: 2 x 64 x ~277 KB = ~34 MB */
 static Song *g_undo, *g_redo;
@@ -392,7 +403,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         if (x->engine != y->engine || x->preset != y->preset || x->wave != y->wave || x->wsound != y->wsound) { snprintf(o, n, "INSTRUMENT  %s", tname(b, t)); return; }
         for (int k = 0; k < NPARAMS; k++) if (x->p[k] != y->p[k]) { snprintf(o, n, "%s  %s", PARAM_NAME[k], tname(b, t)); return; }
         if (memcmp(&x->env, &y->env, sizeof x->env)) { snprintf(o, n, "AUTOMATION  %s", tname(b, t)); return; }
-        if (memcmp(x->mod, y->mod, sizeof x->mod)) { snprintf(o, n, "MATRIX  %s", tname(b, t)); return; }
+        if (x->nmod != y->nmod || memcmp(x->mod, y->mod, sizeof x->mod[0] * x->nmod)) { snprintf(o, n, "MATRIX  %s", tname(b, t)); return; }
         if (memcmp(x->sa_pp, y->sa_pp, sizeof x->sa_pp)) { snprintf(o, n, "PAD  %s", tname(b, t)); return; }
         if (x->mute != y->mute || x->solo != y->solo || x->armed != y->armed) { snprintf(o, n, "MUTE/SOLO  %s", tname(b, t)); return; }
         if (strcmp(x->name, y->name)) { snprintf(o, n, "NAME  %s", tname(b, t)); return; }
@@ -832,7 +843,7 @@ int song_save(const char *path) {
             tr->p[P_FKEY] == 64 && tr->p[P_ADEPTH] == 127 && tr->p[P_FCURVE] == 64) nparams = P_LFO2_DEST;
         for (int k = 0; k < nparams; k++) fprintf(f, " %d", tr->p[k]);
         fprintf(f, "\nmods %d", t);
-        for (int m = 0; m < MAX_MODS; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
+        for (int m = 0; m < tr->nmod; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
         fprintf(f, "\narm %d %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice, tr->trim);      /* older versions read the first three */
         /* The WAVE4ALL sound goes in by NAME, after the fields older versions read. The third number
          * is its place in the bundled list, so those versions still play the same sound. */
@@ -989,11 +1000,11 @@ static int project_parse(FILE *f, Project *pr) {
         } else if (!strncmp(line, "mods ", 5)) {
             char *p = line + 5; int t = (int)strtol(p, &p, 10);
             if (t < 0 || t >= MAX_TRACKS) continue;
-            for (int m = 0; m < MAX_MODS; m++) {
-                int src = (int)strtol(p, &p, 10), dst = (int)strtol(p, &p, 10), amt = (int)strtol(p, &p, 10);
-                s->tr[t].mod[m].src = (uint8_t)(src < 0 || src >= NMODSRC ? 0 : src);
-                s->tr[t].mod[m].dst = (uint8_t)(dst < 0 || dst >= NPARAMS ? 0 : dst);
-                s->tr[t].mod[m].amount = (int8_t)(amt < -127 ? -127 : amt > 127 ? 127 : amt);
+            memset(s->tr[t].mod, 0, sizeof s->tr[t].mod); s->tr[t].nmod = 0;
+            for (;;) {                                      /* any number; up to 1.3 always eight, 0 0 0 = free */
+                char *q = p; long src = strtol(p, &p, 10); if (p == q) break;
+                long dst = strtol(p, &p, 10), amt = strtol(p, &p, 10);
+                if (src || dst || amt) mod_add(&s->tr[t], src < 0 || src >= NMODSRC ? 0 : (int)src, dst < 0 || dst >= NPARAMS ? 0 : (int)dst, (int)(amt < -127 ? -127 : amt > 127 ? 127 : amt));
             }
         } else if (!strncmp(line, "arm ", 4)) {
             char *p = line + 4; int t = (int)strtol(p, &p, 10);

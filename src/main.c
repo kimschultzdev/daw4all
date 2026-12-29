@@ -56,7 +56,7 @@ static void stick_set(int axis, int raw) {
     const int dz = 120;                                /* centre dead zone (worn sticks drift) */
     v = v > dz ? (v - dz) * 1000 / (1024 - dz) : v < -dz ? (v + dz) * 1000 / (1024 - dz) : 0;
     v = clampi(v, -1000, 1000);
-    if (atomic_load(&g_play.stick[axis]) != v) { atomic_store(&g_play.stick[axis], v); if (g_ui.tab == TAB_PERFORM || g_ui.tab == TAB_SYNTH || g_ui.rec) g_ui.dirty = 1; }
+    if (atomic_load(&g_play.stick[axis]) != v) { atomic_store(&g_play.stick[axis], v); if (g_ui.tab == TAB_PERFORM || g_ui.tab == TAB_SYNTH || g_ui.tab == TAB_MATRIX || g_ui.rec) g_ui.dirty = 1; }
 }
 static int g_axis_map[4] = { 0, 1, 2, 3 };             /* native joystick axes: LX LY RX RY (D4A_AXES overrides) */
 
@@ -627,7 +627,7 @@ int main(int argc, char **argv) {
         if (!g_ui.dirty) {
             /* Wake on SDL input between frames. A pad hit shouldn't have
              * to wait for the next 30 Hz playhead redraw. */
-            int animated = playing || t <= g_ui.toast_until + .1;
+            int animated = playing || t <= g_ui.toast_until + .1 || (g_ui.tab == TAB_MATRIX && g_song.tr[g_ui.track].nmod);   /* its LFO bars move */
             wait_ms = animated ? clampi((int)ceil(1000 * (last_draw + 1./30 - t)), 0, 34) : 250;
             for (int b = 0; b < B_COUNT; b++)
                 if (g_pad.down[b] && g_pad.rep_next[b] > 0 && ACT_REPEAT[g_pad.action[b]]) { double w = (g_pad.rep_next[b] - t) * 1000; if (w < wait_ms) wait_ms = w < 1 ? 1 : (int)w; }

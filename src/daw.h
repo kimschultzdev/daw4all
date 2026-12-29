@@ -186,6 +186,7 @@ typedef struct {
     _Atomic int      peak[NMETERS];   /* x1000, highest since the UI last took it; [MAX_TRACKS] = master, then FX A and FX B */
     _Atomic int      ln_mode[MAX_TRACKS], ln_pend[MAX_TRACKS];
     _Atomic int      stick[4];     /* left x, y, right x, y: -1000..1000 */
+    _Atomic int      mod_now[NMODSRC];   /* MATRIX sources of the selected channel now, -1000..1000 */
     _Atomic int      live[4];      /* the same, or where PERFORM holds them after L3 / R3 */
     _Atomic int      stick_edit;   /* 1: SYNTH tab, both sticks turn the selected knob (audio must not also move stick_p) */
     _Atomic int      fx_layer;     /* 1: ARRANGE L2 (both sticks), 2: PERFORM (right only) */
@@ -330,6 +331,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_DESKTOP_SETTINGS = 3101,
        UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
        UI_CTL_LIVE_BASE = 3300, UI_CTL_PERF_SIDE_BASE = 3320, UI_CTL_PERF_PAD_BASE = 3330, UI_CTL_CLIP_BASE = 10000,
+       UI_CTL_MATRIX_BASE = 5000,            /* + (row on screen) * 4 + column */
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
@@ -371,7 +373,7 @@ typedef struct {
     int    sa_pad, sa_bank;
     int    sa_scope;         /* 1.25: SYNTH on a kit edits 0 = the channel (all pads), 1 = the selected pad */
     int    mix_bank;        /* first channel of the visible mixer bank */
-    int    mat_row, mat_col;
+    int    mat_row, mat_col, mat_top;   /* row nmod = the empty one that adds a route */
     int    gen_row, gen_col;  /* GEN tab cursor: ENGINE, KNOBS, TRICKS, PICTURE */
     int    gen_in;            /* inside the picture of engine gen_in - 1; 0 = outside */
     int    gen_trk, gen_step; /* ... of the STEP SEQUENCER */

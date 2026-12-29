@@ -79,26 +79,20 @@ static void arm_toggle(int t) {
 static void automation_add(int t) {
     if (t < 0 || t >= g_song.track_count) return;
     Track *tr = &g_song.tr[t];
-    int free_slot = -1, stick_slots = 0;
-    for (int m = 0; m < MAX_MODS; m++) {
-        if (tr->mod[m].amount == 0 && free_slot < 0) free_slot = m;
-        if (tr->mod[m].amount && tr->mod[m].src >= MOD_LX && tr->mod[m].src <= MOD_RY) stick_slots++;
-    }
-    if (free_slot < 0) { ui_toast("Automation matrix is full (%d slots)", MAX_MODS); return; }
+    int stick_slots = 0;
+    for (int m = 0; m < tr->nmod; m++) if (tr->mod[m].amount && tr->mod[m].src >= MOD_LX && tr->mod[m].src <= MOD_RY) stick_slots++;
     static const int DST[8] = { P_M5, P_M6, P_M7, P_M2, P_M1, P_M8, P_SENDA, P_SENDB };
     int src = MOD_LX + (stick_slots % 4);
     int dst = DST[stick_slots % 8];
     undo_push(0);
     song_lock();
-    tr->mod[free_slot].src = (uint8_t)src;
-    tr->mod[free_slot].dst = (uint8_t)dst;
-    tr->mod[free_slot].amount = 64;
+    int at = mod_add(tr, src, dst, 64);
     tr->auto_write = 1;
     tr->armed = 1;
     song_unlock();
     if (g_song.rec_src != REC_NOTES) { song_lock(); g_song.rec_src = REC_NOTES; song_unlock(); cmd_send((Cmd){ CMD_REC_SRC, REC_NOTES, 0, 0, 0 }); }
     if (!g_ui.rec) rec_toggle();
-    ui_toast("AUTO %d: %s -> %s  \xC2\xB7  armed + REC  \xC2\xB7  PLAY over a MIDI clip and move the stick", free_slot + 1, MOD_SRC_NAME[src], track_param(t, dst));
+    ui_toast("AUTO %d: %s -> %s  \xC2\xB7  armed + REC  \xC2\xB7  PLAY over a MIDI clip and move the stick", at + 1, MOD_SRC_NAME[src], track_param(t, dst));
 }
 static int scale_note(int degree, int base_oct) {   /* degree 0.. in the song's scale */
     static const int MIN[7] = { 0, 2, 3, 5, 7, 8, 10 }, MAJ[7] = { 0, 2, 4, 5, 7, 9, 11 };

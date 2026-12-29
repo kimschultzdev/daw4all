@@ -161,7 +161,7 @@ static double g_env_rec_last = -1, g_env_rec_first = -1;
 static void rec_env_sticks(int t, double tick) {
     Track *tr = &g_song.tr[t];
     int k = -1, val = 0;
-    for (int m = 0; m < MAX_MODS && k < 0; m++) {
+    for (int m = 0; m < tr->nmod && k < 0; m++) {
         const ModSlot *ms = &tr->mod[m];
         if (!ms->amount || ms->src < MOD_LX || ms->src > MOD_RY || ms->dst >= NPARAMS) continue;
         int axis = ms->src - MOD_LX, v = atomic_load(&g_play.stick[axis]);

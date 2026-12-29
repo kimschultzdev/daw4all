@@ -117,7 +117,7 @@ typedef struct { const char *name; const PickItem *items; int n; } PickCat;
 extern const PickCat g_mod_pick[MOD_PICK_CAT_N];
 extern const PickCat g_param_pick[PARAM_PICK_CAT_N];
 
-#define MAX_MODS 8
+#define MAX_MODS (NMODSRC * NPARAMS)       /* room for every source on every setting: nothing is out of reach */
 typedef struct { uint8_t src, dst; int8_t amount; } ModSlot;
 
 /* Non-destructive audio clip edits. The source sample is never changed:
@@ -189,7 +189,8 @@ typedef struct {
     uint8_t armed;                       /* record-enabled channel */
     uint8_t auto_write;                  /* write stick matrix automation while recording */
     uint8_t stick_p[2];                  /* parameters the left stick moves (x, y) */
-    ModSlot mod[MAX_MODS];               /* modulation matrix, 0 amount = free slot */
+    uint16_t nmod;                       /* modulation routes in use; the rest of mod[] is zero */
+    ModSlot mod[MAX_MODS];
     uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
     uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
     uint8_t  wave;                       /* synth channel: 1 = WAVE4ALL, 0 = WAVE4ALL LITE */
@@ -201,6 +202,8 @@ typedef struct {
     uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */
     Envelope env;                        /* channel automation over the song */
 } Track;
+int  mod_add(Track *tr, int src, int dst, int amount);     /* a new route at the end; its number, or -1 */
+void mod_remove(Track *tr, int i);
 /* sa_pp[pad][]: 0-7 the eight macros, 8-11 A D S R, 12 pan. k is a P_ index (-1: not per pad) */
 static inline int sa_pp_index(int k) { return k >= P_M1 && k <= P_M8 ? k - P_M1 : k >= P_ATK && k <= P_REL ? 8 + k - P_ATK : -1; }
 static inline int track_kit(const Track *tr) {
