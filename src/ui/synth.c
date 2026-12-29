@@ -46,67 +46,6 @@ static void wave_plot(int x, int y, int w, int h, const float *wav, int n, Col c
         fill(x + i, yy, 1, thick, c);
     }
 }
-static void draw_sample4all(int x, int y, int w, int h, const Track *tr, Col c) {
-    int p = g_lay.pad, u = g_lay.u, th = text_h(S_SM);
-    int kit = track_kit(tr), k = kit ? g_ui.sa_pad : 0, slot = tr->sa_slot[tr->preset][k]-1;
-    const Sample *sm = slot >= 0 ? &g_samples[slot] : NULL;
-    SaSource src = sa_factory(tr->preset, k);
-    int left = w * 53 / 100, rw = w-left-p, rx = x+left+p;
-    rbox(x,y,left,h,u/4,PANEL);
-    rbox(rx,y,rw,h,u/4,PANEL);
-    char label[128];
-    snprintf(label,sizeof label,"%s   /   %s", kit ? sa_pad_names[k] : "C4",
-             sm ? sm->name : sa_presets[tr->preset].name);
-    text_fit(F_BOLD,S_SM,x+p,y+p,left-2*p,c,label);
-    int pw = left-2*p, ph = h-th-3*p, cy = y+th+2*p+ph/2;
-    /* Factory PCM is immutable. Rebuild this overview only on a pad
-     * change or resize. Imported files already have peaks in the pool. */
-    static const float *cached;
-    static int cached_w;
-    static float overview[1024];
-    int bins = pw < 1024 ? pw : 1024;
-    if (!sm && src.pcm && (cached != src.pcm || cached_w != bins)) {
-        for (int i = 0; i < bins; i++) {
-            float peak = 0;
-            int last = (i+1)*src.frames/bins;
-            for (int j = i*src.frames/bins; j < last; j++) if (fabsf(src.pcm[j]) > peak) peak = fabsf(src.pcm[j]);
-            overview[i] = peak;
-        }
-        cached = src.pcm; cached_w = bins;
-    }
-    int first = tr->p[SA_START] * (pw-1)/127, end = first + (pw-first)*tr->p[SA_LENGTH]/127;
-    hline(x+p,cy,pw,LINE2);
-    for (int i = 0; i < pw; i++) {
-        float peak = 0;
-        if (sm && sm->peaks && sm->npeaks) peak = sm->peaks[i*sm->npeaks/pw]/255.f;
-        else if (!sm && src.pcm) peak = overview[i*bins/pw];
-        int hh = (int)(peak * ph/2);
-        if (hh > ph/2) hh = ph/2;
-        if (hh) vline(x+p+i,cy-hh,2*hh,i >= first && i < end ? c : LINE2);
-    }
-    vline(x+p+first,cy-ph/2,ph,ACCENT);
-    vline(x+p+(end < pw ? end : pw-1),cy-ph/2,ph,TEXT);
-    if (!kit) {
-        text(F_BOLD,S_SM,rx+2*p,y+p,c,"PITCHED   /   ROOT C4");
-        text(F_SEMI,S_SM,rx+2*p,y+2*p+th,TEXT,"L2 / R2   Change preset");
-        text(F_SEMI,S_SM,rx+2*p,y+3*p+2*th,DIM,"PERFORM   Play in key");
-        return;
-    }
-    snprintf(label,sizeof label,"L2 / R2   DRUM %02d / 16", k+1);
-    text(F_BOLD,S_SM,rx+p,y+p,c,label);
-    snprintf(label,sizeof label,"GM %d",sa_notes[k]);
-    text_r(F_SEMI,S_SM,rx+rw-p,y+p,DIM,label);
-    int cw = (rw-p)/4, rh = (h-th-2*p)/2;
-    for (int i = 0; i < 8; i++) {
-        int pad = k/8*8+i, xx = rx+p+i%4*cw, yy = y+th+2*p+i/4*rh;
-        rbox(xx,yy,cw-p,rh-p,u/6,pad == k ? c : PANEL2);
-        text_c(F_BOLD,S_SM,xx+(cw-p)/2.f,vcen(S_SM,yy,rh-p),pad == k ? BG : TEXT,sa_pad_names[pad]);
-        if (tr->sa_slot[tr->preset][pad]) hline(xx+p,yy+rh-p-2,cw-3*p,ACCENT);
-        int own = 0; for (int q = 0; q < SA_PP; q++) own |= g_song.tr[g_ui.track].sa_pp[pad][q];
-        if (own) disc(xx+cw-p-u/3, yy+u/3, u/6+1, pad == k ? BG : ACCENT);   /* the pad has its own settings */
-    }
-}
-
 static void draw_synth_panels(int x, int y, int w, int h, const Track *tr, int e, Col cc) {
     int u = g_lay.u, p = g_lay.pad;
     int gap = p;
@@ -498,6 +437,157 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
     }
 }
 
+/* ---- SAMPLE4ALL: pads, sample, envelope, tone and level --------------------------------------
+ * The same panels as the synthesizer page: the d-pad moves the frame, the sticks turn the marked four
+ * settings, and every curve is the engine's own. tr is the kit, or one pad's settings (sa_scope). */
+static const float *sa_overview(const Track *tr, int pad, int *n) {     /* peaks of a pad's sample, 0..1 */
+    static struct { const void *of; float v[256]; } C[SA_PADS + 1];
+    int slot = tr->sa_slot[tr->preset][pad] - 1;
+    const Sample *sm = slot >= 0 && slot < MAX_SAMPLES ? &g_samples[slot] : NULL;
+    SaSource src = sa_factory(tr->preset, pad);
+    const void *of = sm && sm->peaks ? (const void *)sm->peaks : (const void *)src.pcm;
+    *n = 256;
+    if (C[pad].of == of) return C[pad].v;
+    C[pad].of = of;
+    for (int i = 0; i < 256; i++) {
+        float pk = 0;
+        if (sm && sm->peaks) { for (int j = (int)((int64_t)i * sm->npeaks / 256), e = (int)((int64_t)(i + 1) * sm->npeaks / 256); j < e || j == (int)((int64_t)i * sm->npeaks / 256); j++) if (j < sm->npeaks && sm->peaks[j] / 255.f > pk) pk = sm->peaks[j] / 255.f; pk *= pk; }
+        else if (src.pcm) for (int j = (int)((int64_t)i * src.frames / 256), e = (int)((int64_t)(i + 1) * src.frames / 256); j < e; j++) { float a = fabsf(src.pcm[j * src.channels]); if (a > pk) pk = a; }
+        C[pad].v[i] = pk;
+    }
+    return C[pad].v;
+}
+static void sa_panel(int i, int x, int y, int w, int h, const char *title, const char *right, Col c) {
+    int p = g_lay.pad, focus = g_ui.syn_row >= 2 && g_ui.syn_panel == i;
+    rbox(x, y, w, h, g_lay.u / 5, PANEL);
+    float tw = text(F_BOLD, S_MD, x + p, y + p, c, title);
+    if (right) { float room = w - tw - 4 * p, rw = text_w(F_SEMI, S_SM, right); text_fit(F_SEMI, S_SM, x + w - p - (rw < room ? rw : room), y + p + 2, room, DIM, right); }
+    hline(x + p, y + p + text_h(S_MD) + 1, w - 2 * p, LINE2);
+    if (focus) frame(x - 1, y - 1, w + 2, h + 2, 2, ACCENT);
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { x, y, w, h }, .id = UI_CTL_SYNTH_PANEL_BASE + i });
+}
+/* a panel's knobs at its foot, all of them; the four under the sticks carry their stick mark */
+static void sa_knobs(int i, int x, int y, int w, int h, const Track *tr, Col c) {
+    int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM), par[6], hot[6], bank = 0, hb = 0, n = 0;
+    int focus = g_ui.syn_row >= 2 ? g_ui.syn_panel : -1;
+    synth_panel(i, focus == i ? g_ui.syn_knob_bank : 0, par, &bank);
+    if (focus >= 0) synth_panel(focus, g_ui.syn_knob_bank, hot, &hb); else hot[0] = hot[1] = hot[2] = hot[3] = hot[4] = hot[5] = -1;
+    while (n < 6 && par[n] >= 0) n++;
+    if (!n) return;
+    int cell = (w - 2 * p) / n, kr = (w - 2 * p) / 14, cy = y + h - 2 * th - p - u / 4; if (kr > u * 2 / 3) kr = u * 2 / 3; cy -= kr;
+    if (focus == i) { rbox(x + p + bank * cell, cy - kr - p, 4 * cell, 2 * kr + 2 * th + 2 * p, u / 5, alpha(ACCENT, 30)); frame(x + p + bank * cell, cy - kr - p, 4 * cell, 2 * kr + 2 * th + 2 * p, 1, ACCENT); }
+    const Track *ch = &g_song.tr[g_ui.track]; const int own = track_kit(ch) && g_ui.sa_scope;
+    for (int k = 0; k < n; k++) {
+        int cx = x + p + cell * k + cell / 2, q = par[k] == P_PAN ? SAP_PAN : sa_pp_index(par[k]), set = own && q >= 0 && ch->sa_pp[g_ui.sa_pad][q], ax = -1;
+        for (int j = 0; j < 4; j++) if (hb + j < 6 && hot[hb + j] == par[k]) ax = j;
+        char vb[24], nm[24]; snprintf(nm, sizeof nm, "%s%s", synth_param_label(par[k]), set ? " *" : "");
+        knob(cx, cy, kr, tr->p[par[k]] / 127.f, set ? ACCENT : c, nm, synth_param_text(tr, par[k], vb, sizeof vb), ax >= 0, 0);
+        if (ax >= 0) axis_tag(cx + kr + th / 2 + 2, cy - kr, ax, ACCENT);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - cell / 2, cy - kr, cell, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + par[k] });
+    }
+}
+static void draw_sample_surface(int x, int y, int w, int h, const Track *tr, Col c) {
+    int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM), hd = p + text_h(S_MD) + p;
+    const Track *ch = &g_song.tr[g_ui.track];
+    int kit = track_kit(ch), pad = kit ? g_ui.sa_pad : 0, slot = ch->sa_slot[ch->preset][pad] - 1, n;
+    const Sample *sm = slot >= 0 && slot < MAX_SAMPLES ? &g_samples[slot] : NULL;
+    int h3 = th * 3 + 3 * p, h1 = (h - h3 - 2 * gap) * 53 / 100, h2 = h - h3 - 2 * gap - h1, w0 = w * 46 / 100, w1 = w - w0 - gap, foot = th * 2 + u * 4 / 3 + 3 * p;
+    char s[96];
+    /* 0: the pads, or for a pitched sound where its keys are */
+    if (kit) {
+        snprintf(s, sizeof s, "%d / 16  \xC2\xB7  GM %d", pad + 1, sa_notes[pad]);
+        sa_panel(0, x, y, w0, h1, "PADS", s, c);
+        int gx = x + p, gy = y + hd, cw = (w0 - 2 * p + p) / 4, rh = (h1 - hd - p + p) / 4;
+        for (int i = 0; i < SA_PADS; i++) {
+            int xx = gx + i % 4 * cw, yy = gy + i / 4 * rh, bw = cw - p, bh = rh - p, on = i == pad, own = 0;
+            const float *v = sa_overview(ch, i, &n);
+            for (int q = 0; q < SA_PP; q++) own |= ch->sa_pp[i][q];
+            rbox(xx, yy, bw, bh, u / 5, on ? c : PANEL2);
+            int wy = yy + th + (bh - th) / 2, wh = (bh - th) * 2 / 5;
+            for (int q = 0; q < bw - 6; q++) { int a = (int)(v[q * 256 / (bw - 6)] * wh); if (a > wh) a = wh; if (a > 0) fill(xx + 3 + q, wy - a, 1, 2 * a, on ? alpha(BG, 170) : alpha(c, 150)); }
+            text_fit(F_BOLD, S_SM, xx + 4, yy + 2, bw - 8, on ? BG : TEXT, sa_pad_names[i]);
+            if (ch->sa_slot[ch->preset][i]) fill(xx + 4, yy + bh - 3, bw - 8, 2, on ? BG : ACCENT);          /* your own file */
+            if (own) disc(xx + bw - u / 4 - 1, yy + u / 4 + 1, u / 6 + 1, on ? BG : ACCENT);                 /* own settings */
+            ui_input_add(&g_ui_input, (UiControl){ .rect = { xx, yy, bw, bh }, .id = UI_CTL_SA_PAD_BASE + i });
+        }
+    } else {
+        sa_panel(0, x, y, w0, h1, "KEYS", "ROOT C4", c);
+        int gx = x + p, gy = y + hd + th, gw = w0 - 2 * p, kh = h1 - hd - 2 * th - 2 * p, kw = gw / 15;       /* two octaves, C3 .. C5 */
+        static const int WH[7] = { 0, 2, 4, 5, 7, 9, 11 };
+        for (int k = 0; k < 15; k++) {
+            int note = 48 + k / 7 * 12 + WH[k % 7], root = note == 60;
+            rbox(gx + k * kw, gy, kw - 1, kh, 2, root ? c : in_scale(note) ? TEXT : DIM);
+            if (root) text_c(F_BOLD, S_SM, gx + k * kw + kw / 2.f, gy + kh + 2, c, "C4");
+        }
+        for (int k = 0; k < 14; k++) if (k % 7 != 2 && k % 7 != 6) rbox(gx + (k + 1) * kw - kw / 3 - 1, gy, kw * 2 / 3, kh * 3 / 5, 2, BG);
+    }
+    /* 1: the sample, with the part that plays */
+    {
+        int sx = x + w0 + gap, first = tr->p[SA_START], len = tr->p[SA_LENGTH], rev = tr->p[SA_REVERSE] > 63;
+        SaSource src = sa_factory(ch->preset, pad);
+        double secs = sm ? sm->frames / (double)g_rate : src.rate ? src.frames / (double)src.rate : 0;
+        snprintf(s, sizeof s, "%s%s", kit ? sa_pad_names[pad] : "", sm ? kit ? "  \xC2\xB7  " : "" : ""); if (sm) snprintf(s + strlen(s), sizeof s - strlen(s), "%s", sm->name); else snprintf(s + strlen(s), sizeof s - strlen(s), "%sfactory", kit ? "  \xC2\xB7  " : "");
+        sa_panel(1, sx, y, w1, h1, "SAMPLE", s, c);
+        const float *v = sa_overview(ch, pad, &n);
+        int gx = sx + p, gy = y + hd, gw = w1 - 2 * p, gh = h1 - hd - foot, cy = gy + gh / 2, a0 = first * (gw - 1) / 127, a1 = a0 + (gw - a0) * len / 127;
+        rbox(gx, gy, gw, gh, 3, BG);
+        for (int g = 1; g < 4; g++) vline(gx + gw * g / 4, gy, gh, alpha(LINE2, 90));
+        for (int i = 0; i < gw; i++) {
+            int in = i >= a0 && i < a1, at = in && rev ? a0 + a1 - 1 - i : i, a = (int)(v[at * 256 / gw] * gh * .47f);   /* REVERSE turns the playing part round */
+            if (a > gh / 2 - 1) a = gh / 2 - 1;
+            fill(gx + i, cy - a, 1, 2 * a + 1, in ? c : alpha(DIM, 90));
+        }
+        fill(gx, gy, a0, gh, alpha(PANEL, 120)); if (a1 < gw) fill(gx + a1, gy, gw - a1, gh, alpha(PANEL, 120));
+        vline(gx + a0, gy, gh, ACCENT); vline(gx + (a1 < gw ? a1 : gw - 1), gy, gh, TEXT);
+        tri(gx + a0, gy, gx + a0 + u / 2, gy, gx + a0, gy + u / 2, ACCENT);
+        snprintf(s, sizeof s, "%.2f s", secs * (127 - first) / 127 * len / 127); text_r(F_SEMI, S_SM, gx + gw - 3, gy + gh - th, DIM, s);
+        if (rev) text(F_BOLD, S_SM, gx + 4, gy + gh - th, ACCENT, "REVERSED");
+        sa_knobs(1, sx, y, w1, h1, tr, c);
+    }
+    /* 2: envelope   3: tone and level, as the engine's one-pole filter and gain work it out */
+    int y2 = y + h1 + gap, wl = (w - gap) / 2;
+    sa_panel(2, x, y2, wl, h2, "ENVELOPE", NULL, c);
+    { int gh = h2 - hd - foot, gx = x + p, gy = y2 + hd, gw = wl - 2 * p;
+      float a = env_time(tr->p[P_ATK]), d = env_time(tr->p[P_DEC]), r = env_time(tr->p[P_REL]), sus = tr->p[P_SUS] / 127.f, tot = a + d + r + .35f * (a + d + r + .1f);
+      int xa = (int)(gw * a / tot), xd = xa + (int)(gw * d / tot), xr = gw - (int)(gw * r / tot);
+      for (int g = 1; g < 4; g++) hline(gx, gy + gh * g / 4, gw, alpha(LINE2, 120));
+      for (int i = 0, was = gy + gh; i < gw; i++) {
+          float v = i < xa ? (float)i / (xa ? xa : 1) : i < xd ? 1 - (1 - sus) * (i - xa) / (xd > xa ? xd - xa : 1) : i < xr ? sus : sus * (gw - i) / (gw - xr ? gw - xr : 1);
+          int yy = gy + gh - (int)(v * (gh - 2)); fill(gx + i, yy < was ? yy : was, 1, 2 + abs(yy - was), c); was = yy; fill(gx + i, yy + 2, 1, gy + gh - yy - 2 > 0 ? gy + gh - yy - 2 : 0, alpha(c, 36));
+      }
+      hline(gx, gy + gh, gw, LINE2);
+      sa_knobs(2, x, y2, wl, h2, tr, c); }
+    { int sx = x + wl + gap, sw = w - wl - gap, gh = h2 - hd - foot, gx = sx + p, gy = y2 + hd, gw = sw - 2 * p;
+      sa_panel(3, sx, y2, sw, h2, "TONE / LEVEL", "hard and soft hit", GREEN);
+      const float m = tr->p[SA_TONE] / 127.f, t = .012f + .988f * m * m, lev = tr->p[SA_GAIN] / 127.f * 1.5f, soft = 1 + tr->p[SA_VELOCITY] / 127.f * (40 / 127.f - 1);
+      for (int g = 1; g < 4; g++) { hline(gx, gy + gh * g / 4, gw, alpha(LINE2, 120)); vline(gx + gw * g / 4, gy, gh, alpha(LINE2, 90)); }
+      for (int i = 0; i < gw; i++) {
+          float f = 20 * powf(1000, (float)i / gw), cw = cosf(6.2832f * f / g_rate), g = t / sqrtf(1 - 2 * (1 - t) * cw + (1 - t) * (1 - t)) * lev;
+          for (int k = 1; k >= 0; k--) {
+              float v = (20 * log10f(g * (k ? soft : 1) + 1e-5f) + 36) / 48; v = v < 0 ? 0 : v > 1 ? 1 : v; int yy = gy + gh - (int)(v * (gh - 2));
+              fill(gx + i, yy, 1, 2, k ? alpha(GREEN, 110) : GREEN); if (!k) fill(gx + i, yy + 2, 1, gy + gh - yy - 2 > 0 ? gy + gh - yy - 2 : 0, alpha(GREEN, 30));
+          }
+      }
+      hline(gx, gy + gh, gw, LINE2);
+      sa_knobs(3, sx, y2, sw, h2, tr, GREEN); }
+    /* 4, 5, 6: buttons */
+    int own = 0, y3 = y2 + h2 + gap, bw = (w - 2 * gap) / 3;
+    for (int q = 0; q < SA_PP; q++) own |= ch->sa_pp[pad][q];
+    for (int i = 0; i < 3; i++) {
+        int bx = x + i * (bw + gap), focus = g_ui.syn_row >= 2 && g_ui.syn_panel == 4 + i, lit = i == 0 && kit && g_ui.sa_scope;
+        const char *head, *big, *tip;
+        if (i == 0) { head = kit ? "KNOBS EDIT" : "PLAY"; snprintf(s, sizeof s, "%s ONLY", sa_pad_names[pad]); big = !kit ? "PADS IN KEY" : lit ? s : "WHOLE KIT"; tip = kit ? "A switches" : "A opens PERFORM"; }
+        else if (i == 1) { head = kit ? "PAD SETTINGS" : "SOUND"; big = kit ? own ? "RESET PAD" : "FOLLOWS KIT" : "FACTORY"; tip = kit ? own ? "A clears them" : "nothing of its own" : "A goes back to it"; }
+        else { head = "SAMPLE FILE"; big = sm ? sm->name : "LOAD FILE"; tip = sm ? "A another  \xC2\xB7  B factory" : "A opens the browser"; }
+        rbox(bx, y3, bw, h3, u / 5, lit ? mixc(ACCENT, PANEL, .72f) : PANEL);
+        if (focus) frame(bx - 1, y3 - 1, bw + 2, h3 + 2, 2, ACCENT);
+        text(F_SEMI, S_SM, bx + p, y3 + p, DIM, head);
+        text_fit(F_BOLD, S_MD, bx + p, y3 + p + th, bw - 2 * p, i == 1 && kit && !own ? FAINT : lit || focus ? ACCENT : TEXT, big);
+        text_r(F_SEMI, S_SM, bx + bw - p, y3 + p, focus ? TEXT : FAINT, tip);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { bx, y3, bw, h3 }, .id = UI_CTL_SYNTH_PANEL_BASE + 4 + i });
+    }
+}
+
 static void draw_adsr(int x, int y, int w, int h, const Track *tr, int stage, int selected, Col cc) {
     int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM);
     rbox(x, y, w, h, u / 5, PANEL);
@@ -564,6 +654,7 @@ static void draw_synth(void) {
     if (padm) {
         view = *tr;
         for (int k = 0; k < NPARAMS; k++) { int q = sa_pp_index(k); if (q >= 0 && tr->sa_pp[pd][q]) view.p[k] = (uint8_t)(tr->sa_pp[pd][q] - 1); }
+        view.p[P_PAN] = tr->sa_pp[pd][SAP_PAN] ? (uint8_t)(tr->sa_pp[pd][SAP_PAN] - 1) : 64;
         tr = &view;
     }
     int e = tr->engine, cat = plugin_cat(e);
@@ -606,13 +697,13 @@ static void draw_synth(void) {
     if (vis_h < u * 3) vis_h = u * 3;
     if (vis_h > u * 5) vis_h = u * 5;
     int vy = fy + fh + p;
+    if (e == ENG_SA) { draw_sample_surface(b.x + p, vy, b.w - 2 * p, b.y + b.h - vy - p, tr, cc); return; }
     if (e <= ENG_PLUCK) {
         int wave_h = b.y + b.h - vy - p;
         if (wave_h > 0) draw_instrument_surface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc, wv);
         return;
     }
-    if (e == ENG_SA) draw_sample4all(b.x+p, vy, b.w-2*p, vis_h, tr, cc);
-    else draw_synth_panels(b.x + p, vy, b.w - 2 * p, vis_h, tr, e, cc);
+    draw_synth_panels(b.x + p, vy, b.w - 2 * p, vis_h, tr, e, cc);
     /* eight macro knobs, two rows of four, then the envelope picture */
     int ky = vy + vis_h + p, th = text_h(S_SM);
     /* Density mockup: keep the instrument readable while recovering vertical space. */

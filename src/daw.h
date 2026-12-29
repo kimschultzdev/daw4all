@@ -53,6 +53,8 @@ enum { TAB_ARRANGE, TAB_ROLL, TAB_SYNTH, TAB_GEN, TAB_MATRIX, TAB_MIX, TAB_PERFO
 #define MIX_FX_A  (-1)
 #define MIX_FX_B  (-2)
 #define MIX_MASTER (-3)
+#define MIX_ADD    (-4)      /* the "+" after the last channel */
+#define MIX_FX_TYPE 4        /* row of a return: which effect */
 extern const char *TAB_NAME[NTABS];
 
 /* ---- pad buttons + layers ------------------------------------------------ */
@@ -179,7 +181,7 @@ typedef struct {
     _Atomic int      cpu_x10;      /* audio callback load, 0.1 % steps */
     _Atomic int      late;         /* callbacks that used more than 90 % of their block (dropout risk) */
     _Atomic int      voices;
-    _Atomic int      peak[MAX_TRACKS + 1];   /* x1000, highest since the UI last took it; [MAX_TRACKS] = master */
+    _Atomic int      peak[NMETERS];   /* x1000, highest since the UI last took it; [MAX_TRACKS] = master, then FX A and FX B */
     _Atomic int      ln_mode[MAX_TRACKS], ln_pend[MAX_TRACKS];
     _Atomic int      stick[4];     /* left x, y, right x, y: -1000..1000 */
     _Atomic int      stick_edit;   /* 1: SYNTH tab, both sticks turn the selected knob (audio must not also move stick_p) */
@@ -223,6 +225,7 @@ const char *midi_status(void);
 int  midi_count(void);
 int  synth_active(void);   /* voices sounding now */
 int  synth_panel(int panel, int step, int out[6], int *first);   /* SYNTH page: a panel's settings; returns its number of steps */
+int  synth_surface(const Track *tr);          /* this channel's page is made of panels */
 const char *synth_param_label(int k);
 const char *synth_param_text(const Track *tr, int k, char *b, int n);
 int  ui_lite(void);         /* the channel on screen plays the 1.3.4 LITE */
@@ -240,6 +243,15 @@ void midi_out_mute(int on);                     /* offline renders send nothing 
 int  midi_out_drain_log(FILE *f);
 int  undo_steps(int redo);                          /* steps available to undo / redo */
 void layer_status(int layer, char *buf, int n);    /* 1.25: the bottom bar while SELECT / START is held */
+void mix_log(void);
+int  mix_fit(void);                                /* channel strips that fit beside FX A, FX B and MASTER */
+int  mix_rows(int ch, int out[13]);                /* the rows of a strip, top to bottom */
+uint8_t *mix_ref(int ch, int row);
+int  mix_count(void);
+void mix_select(int ch);                           /* and scroll it into view */
+void mix_turn(int ch, int row, int d);
+void mix_reset(int ch, int row);
+void mix_set_fx(int ch, int type);
 void mix_quad_rows(int ch, int row, int out[4]);   /* MIX: rows each stick axis drives */
 void audio_stem_taps(float **bufs);             /* export_render: per-channel buffers, or NULL */               /* test mode: empty the out ring into a log */
 /* SETTINGS > MIDI-LINK > MIDI CLOCK (device setting, settings.conf "midiclock") */
@@ -310,7 +322,9 @@ enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
 enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
        UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
-       UI_CTL_DESKTOP_SETTINGS = 3101 };
+       UI_CTL_DESKTOP_SETTINGS = 3101,
+       UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
+       UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
 #define SET_SHOWN (SET_COUNT - D4A_CONSOLE)   /* a console has no MIDI ports and no Link: no MIDI page */

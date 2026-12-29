@@ -276,12 +276,14 @@ static void draw_hints(void) {
             else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch"; }
             break;
         case TAB_SYNTH: {
-            int surface = g_ui.syn_row >= 2 && g_song.tr[g_ui.track].engine <= ENG_PLUCK;
+            int surface = g_ui.syn_row >= 2 && synth_surface(&g_song.tr[g_ui.track]), sa = surface && g_song.tr[g_ui.track].engine == ENG_SA, pn = g_ui.syn_panel, kit = track_kit(&g_song.tr[g_ui.track]);
             int pp[6];
             a = surface && synth_panel(g_ui.syn_panel, 0, pp, NULL) > 1 ? "next knobs" : g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen";
-            bb = surface ? "reset 4" : "reset";
+            if (sa && pn != 1 && pn < 4) a = "listen";
+            if (sa && pn >= 4) a = pn == 4 ? kit ? "pad / kit" : "pads" : pn == 5 ? kit ? "reset pad" : "factory" : "load file";
+            bb = sa && pn >= 4 ? pn == 6 ? "factory" : "" : surface ? "reset 4" : "reset";
             xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets";
-            yy = "listen"; ha = surface ? NULL : "change";
+            yy = "listen"; ha = sa && pn == 0 && kit ? "pick pad" : surface && !(sa && pn >= 4) ? "2 knobs" : surface ? NULL : "change";
             break;
         }
         case TAB_MATRIX: a = "add / pick"; bb = "clear"; xx = "source"; yy = "dest"; ha = "amount/change"; break;
@@ -301,8 +303,8 @@ static void draw_hints(void) {
         case TAB_MIX: {
             int r = g_ui.mix_row, ch = g_ui.mix_ch;
             int knob = r < 7 || r >= 11;
-            a = ch < 0 ? "" : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : "";
-            bb = knob ? "reset" : ""; xx = "automation"; yy = "listen"; ha = knob || ch < 0 ? "change" : NULL;
+            a = ch == MIX_ADD ? "add channel" : ch < 0 ? (r == MIX_FX_TYPE && ch != MIX_MASTER ? "next effect" : "") : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : "";
+            bb = ch == MIX_ADD ? "" : knob ? "reset" : ""; xx = ch >= 0 ? "automation" : ch == MIX_FX_A || ch == MIX_FX_B ? "next effect" : ""; yy = ch >= 0 ? "listen" : ""; ha = ch == MIX_ADD ? NULL : knob || ch < 0 ? "change" : NULL;
             break;
         }
         case TAB_PERFORM:

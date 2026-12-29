@@ -205,15 +205,17 @@ static void assign_sample(int t, int si) {
 /* 1.25: a kit's pads have their own settings. In THIS PAD mode (A on the knob rows) the knobs,
  * envelope and sticks edit the selected pad; a setting the pad never had follows the channel. */
 static int syn_pad_mode(const Track *tr) { return track_kit(tr) && g_ui.sa_scope; }
+static int pp_index(int k) { return k == P_PAN ? SAP_PAN : sa_pp_index(k); }
 static int syn_get(int t, int k) {
     const Track *tr = &g_song.tr[t];
-    int q = sa_pp_index(k);
+    int q = pp_index(k);
+    if (k == P_PAN && syn_pad_mode(tr)) return tr->sa_pp[g_ui.sa_pad][SAP_PAN] ? tr->sa_pp[g_ui.sa_pad][SAP_PAN] - 1 : 64;   /* a pad's PAN adds to the channel's */
     if (syn_pad_mode(tr) && q >= 0 && tr->sa_pp[g_ui.sa_pad][q]) return tr->sa_pp[g_ui.sa_pad][q] - 1;
     return tr->p[k];
 }
 static void syn_set(int t, int k, int v) {
     Track *tr = &g_song.tr[t];
-    int q = sa_pp_index(k);
+    int q = pp_index(k);
     if (syn_pad_mode(tr) && q >= 0) {
         song_lock(); tr->sa_pp[g_ui.sa_pad][q] = (uint8_t)(clampi(v, 0, 127) + 1); song_unlock();
         g_ui.dirty = 1;
@@ -229,6 +231,37 @@ static void syn_pad_pan(int t, int d) {
     song_lock(); *pp = (uint8_t)(clampi(v + d, 0, 127) + 1); song_unlock();
 }
 
+/* SAMPLE4ALL's own panels. Returns 1 when the button is used up. */
+static int sample_action(int t, int a, int held) {
+    Track *tr = &g_song.tr[t];
+    int panel = g_ui.syn_panel, kit = track_kit(tr), pad = kit ? g_ui.sa_pad : 0;
+    if (panel == 0 && held && kit) {                      /* hold A + d-pad walks over the 4 x 4 pads */
+        int r = pad / 4, c = pad % 4;
+        if (a == ACT_UP) r = (r + 3) % 4;
+        if (a == ACT_DOWN) r = (r + 1) % 4;
+        if (a == ACT_LEFT) c = (c + 3) % 4;
+        if (a == ACT_RIGHT) c = (c + 1) % 4;
+        if (a < ACT_UP || a > ACT_RIGHT) return 0;
+        g_ui.sa_pad = r * 4 + c; g_ui.sa_bank = g_ui.sa_pad / 8;
+        audition(t, track_note(t), 104);
+        return 1;
+    }
+    if (held) return 0;
+    if (a == ACT_BACK && panel == 6) { assign_sample(t, -1); return 1; }
+    if (a != ACT_OK) return 0;
+    if (panel == 4 && kit) {
+        g_ui.sa_scope ^= 1;
+        ui_toast(g_ui.sa_scope ? "Knobs edit %s only" : "Knobs edit the whole kit%s", g_ui.sa_scope ? sa_pad_names[pad] : "");
+    } else if (panel == 4) do_action(ACT_PADS);
+    else if (panel == 5 && kit) {
+        undo_push(0); song_lock(); memset(tr->sa_pp[pad], 0, SA_PP); song_unlock();
+        ui_toast("%s follows the kit again", sa_pad_names[pad]);
+    } else if (panel == 5) assign_sample(t, -1);
+    else if (panel == 6) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = 2; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
+    else if (panel == 1) return 0;
+    else audition(t, track_note(t), 104);
+    return 1;
+}
 static void synth_action(int a) {
     int t = g_ui.track, held = ok_held();
     Track *tr = &g_song.tr[t];
@@ -246,13 +279,14 @@ static void synth_action(int a) {
         return;
     }
     if (a == ACT_BACK && e == ENG_SA && row == 1) { assign_sample(t, -1); return; }
+    if (e == ENG_SA && row >= 2 && sample_action(t, a, held)) return;
     if (a == ACT_ALT) {
         if (e == ENG_SAMPLER || e == ENG_SA) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = e == ENG_SA ? 2 : 1; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
         else plugins_open();
         return;
     }
     if (a == ACT_MENU) { audition(t, track_note(t), 100); return; }
-    int pp[6], first, steps = e <= ENG_PLUCK && row >= 2 ? synth_panel(g_ui.syn_panel, 0, pp, &first) : 0;
+    int pp[6], first, steps = synth_surface(tr) && row >= 2 ? synth_panel(g_ui.syn_panel, 0, pp, &first) : 0;
     if (a == ACT_OK && !held && steps > 1) {
         g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % steps;
         g_ui.dirty = 1;
@@ -280,7 +314,7 @@ static void synth_action(int a) {
         return;
     }
     /* instrument surface panel navigation (e <= ENG_PLUCK, rows >= 2) */
-    int inst_surf = e <= ENG_PLUCK && row >= 2;
+    int inst_surf = synth_surface(tr) && row >= 2;
     if (!held && inst_surf && (a == ACT_UP || a == ACT_DOWN || a == ACT_LEFT || a == ACT_RIGHT)) {
         if (a == ACT_UP && g_ui.syn_panel < 2) {
             /* leaving the instrument surface upward */
@@ -296,12 +330,25 @@ static void synth_action(int a) {
         int k = pp[0], d = a == ACT_RIGHT || a == ACT_UP ? 1 : a == ACT_LEFT || a == ACT_DOWN ? -1 : 0;
         synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
         k = pp[first + (a == ACT_UP || a == ACT_DOWN)];
-        if (d && k >= 0) { undo_push(410 + k); set_param(t, k, clampi(tr->p[k] + d, 0, 127)); }
+        static double last; static int run;                /* single steps, faster while the button stays down */
+        double now = now_seconds(); run = now - last < 0.12 ? run + 1 : 0; last = now;
+        if (d && k >= 0) { undo_push(410 + k); syn_set(t, k, clampi(syn_get(t, k) + d * (run < 5 ? 1 : run < 12 ? 3 : 6), 0, 127)); }
         return;
     }
     if (inst_surf && a == ACT_BACK) {                     /* B: these four back to the preset's values */
         synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
         Track was = *tr; unsigned char kn[WAVE_KNOBS];
+        if (e == ENG_SA) {                                /* a pad follows the kit again, the kit its preset */
+            if (pp[0] < 0) return;
+            preset_apply(&was, e, tr->preset); undo_push(0);
+            for (int i = 0; i < 4; i++) {
+                int k = pp[first + i];
+                if (k < 0) continue;
+                if (syn_pad_mode(tr)) { song_lock(); tr->sa_pp[g_ui.sa_pad][pp_index(k)] = 0; song_unlock(); }
+                else set_param(t, k, k == P_PAN ? 64 : was.p[k]);
+            }
+            return;
+        }
         int wave = is_wave_track(t);
         if (wave ? !wave_attach(t, wave_sound(tr), kn) : !tr->voice) return;      /* an old LITE channel: its preset is gone */
         if (!wave) preset_apply(&was, e, tr->preset);
@@ -320,7 +367,7 @@ static void synth_action(int a) {
         if (a == ACT_LEFT) g_ui.syn_col--;
         if (a == ACT_RIGHT) g_ui.syn_col++;
         /* entering the instrument surface from above */
-        if (e <= ENG_PLUCK && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
+        if (synth_surface(tr) && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
         g_ui.syn_col = clampi(g_ui.syn_col, 0, syn_cols(g_ui.syn_row) - 1);
         if (a == ACT_BACK && row >= 2 && row <= 4) {        /* B: back to the preset's value (a pad: follow the channel) */
             int k = row == 4 ? P_ATK + g_ui.syn_col : P_M1 + (row - 2) * 4 + g_ui.syn_col;

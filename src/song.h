@@ -29,6 +29,7 @@
 #define STEP_TICKS   (TPB / 4)   /* one 1/16 step */
 #define BAR_TICKS    (TPB * 4)   /* 4/4 only */
 #define MAX_TRACKS   16
+#define NMETERS      (MAX_TRACKS + 3)       /* channels, master, FX A, FX B */
 #define MAX_CLIPS    160
 #define MAX_NOTES    192         /* per clip */
 #define MAX_CLIP_BARS 16
@@ -180,7 +181,8 @@ enum { SAP_ATK = 8, SAP_PAN = 12, SA_PP = 13 };   /* per-pad settings of a sampl
 typedef struct {
     char    name[12];
     uint8_t engine, preset;
-    uint8_t voice;                       /* LITE: 1 = the 1.3.4 synthesizer (src/lite), 0 = the one older songs were made with */
+    uint8_t voice;                       /* 1 = the sound was picked in 1.3.4 or later. LITE plays the new synthesizer (src/lite) then, 0 = the one
+                                          * older songs were made with; DUCK follows the channel by its own level then */
     int8_t  trim;                        /* gain before the strip in half dB, set with the sound (sound_trim); 0 in older songs */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
@@ -220,6 +222,9 @@ typedef struct {
     uint8_t track_count;                 /* active channels (1..MAX_TRACKS) */
     uint8_t master_vol, dly_time, dly_fb, rev_size, rev_damp, comp;
     uint8_t ret_a, ret_b;                /* send return levels (0..127) */
+    uint8_t fx_type[2], fx_p3[2];        /* the effect on FX A and FX B (fx.h) and its third setting; the first two are
+                                          * dly_time, dly_fb on A and rev_size, rev_damp on B, named after the effects they
+                                          * had until 1.3.4 */
     uint8_t rec_src;
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
     uint8_t duck_src;                    /* 1.25: the channel DUCK follows, + 1 (0 = the first drum kit, else channel 1) */

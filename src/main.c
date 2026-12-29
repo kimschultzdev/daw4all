@@ -284,7 +284,7 @@ static void run_cmd(char *c) {
         for (int pl = 0; pl < NPLG; pl++) for (int c = plg_cats(pl) > 1; c < plg_cats(pl); c++) for (int i = 0; i < plg_count(pl, c); i++)
             d4a_log("test: menu %d/%d/%d | %d | %d | %s", pl, c, i, plg_cat_engine(pl, c), plg_id(pl, c, i) % 256, plg_name(pl, plg_id(pl, c, i))); }
     else if (IS("peaks")) {     /* the loudest sample of every channel and the master since the last time, in dB */
-        char s[240] = ""; for (int t = 0; t <= MAX_TRACKS; t++) { if (t >= g_song.track_count && t < MAX_TRACKS) continue;
+        char s[240] = ""; for (int t = 0; t < NMETERS; t++) { if (t >= g_song.track_count && t < MAX_TRACKS) continue;
             float pk = atomic_exchange(&g_play.peak[t], 0) / 1000.f; snprintf(s + strlen(s), sizeof s - strlen(s), " %.1f", pk > 0 ? 20 * log10f(pk) : -99.f); }
         d4a_log("test: peaks%s", s); }
     else if (IS("setpage")) { g_ui.set_page = atoi(v); g_ui.ov_sel = 0; }
@@ -293,6 +293,7 @@ static void run_cmd(char *c) {
     else if (IS("addtrack")) { int nt = song_add_track(); if (nt >= 0) { g_ui.track = nt; g_ui.mix_ch = nt; track_clamp_ui(); } }
     else if (IS("deltrack")) { song_delete_track(g_ui.track); track_clamp_ui(); }
     else if (IS("movetrack")) { g_ui.track = song_move_track(g_ui.track, atoi(v)); track_clamp_ui(); }
+    else if (IS("strips")) mix_log();
     else if (IS("tracks")) d4a_log("tracks: %d", g_song.track_count);
     else if (IS("new"))   { song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; }
     else if (IS("sample")) { int si = sample_load(v); if (si >= 0) { song_lock(); int ci = clip_alloc(g_ui.track, g_ui.bar * BAR_TICKS, 2 * BAR_TICKS, CLIP_AUDIO); if (ci >= 0) g_song.clip[ci].sample = (int16_t)si; song_unlock(); if (ci >= 0) { audio_clip_render(ci); g_ui.clip = ci; } } }

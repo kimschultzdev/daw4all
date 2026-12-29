@@ -90,7 +90,7 @@ void ui_draw(SDL_Renderer *r, double t) {
     ui_input_begin(&g_ui_input);
     col(BG); SDL_RenderClear(R);
     /* level meters: take the peaks the audio thread collected, fall back smoothly */
-    for (int k = 0; k <= MAX_TRACKS; k++) {
+    for (int k = 0; k < NMETERS; k++) {
         /* meters read in dB like a DJ mixer: -42 dB .. 0 dB -> 0 .. 1, red above
          * about -2.5 dB. A linear scale pinned the drum bus red all the time. */
         float pk = atomic_exchange(&g_play.peak[k], 0) / 1000.f;

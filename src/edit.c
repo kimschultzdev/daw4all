@@ -16,6 +16,7 @@
  * Every change to the song goes through undo_push() first and is made
  * between song_lock() / song_unlock() (see song.h). */
 #include "daw.h"
+#include "fx.h"
 #include "wave.h"
 #include "midiclock.h"
 #include <dirent.h>

@@ -189,7 +189,7 @@ static void stick_knobs(double t) {
     int active = g_ui.tab == TAB_SYNTH && !g_ui.overlay && g_ui.syn_row >= 2 && g_ui.syn_row <= 4;
     /* also active on the instrument surface panel view (e <= ENG_PLUCK) */
     int tr_idx = g_ui.track;
-    int inst_surf = active && tr_idx >= 0 && tr_idx < MAX_TRACKS && g_song.tr[tr_idx].engine <= ENG_PLUCK;
+    int inst_surf = active && tr_idx >= 0 && tr_idx < MAX_TRACKS && synth_surface(&g_song.tr[tr_idx]);
     if (!active) { atomic_store(&g_play.stick_edit, 0); memset(&q, 0, sizeof q); if (g_ui.tab == TAB_SYNTH) g_ui.quad_on = 0; return; }
     atomic_store(&g_play.stick_edit, 1);
     g_ui.quad_on = 1;
@@ -226,12 +226,6 @@ static void stick_knobs(double t) {
 
 /* MIX: the strip under the cursor follows the sticks, no modifier needed (the track's own
  * stick assignments pause meanwhile). */
-static uint8_t *mix_fx_ref(int ch, int row) {
-    if (ch == MIX_FX_A) return row == 0 ? &g_song.dly_time : row == 1 ? &g_song.dly_fb : row == 2 ? &g_song.ret_a : NULL;
-    if (ch == MIX_FX_B) return row == 0 ? &g_song.rev_size : row == 1 ? &g_song.rev_damp : row == 2 ? &g_song.ret_b : NULL;
-    if (ch == MIX_MASTER) return row == 0 ? &g_song.comp : row == 6 ? &g_song.master_vol : NULL;
-    return NULL;
-}
 /* the four rows each axis drives on this strip (-1 = none); MIX_ROW_PARAM order:
  * 0 COMP, 1 SEND A, 2 SEND B, 3 EQ LO, 4 EQ HI, 5 PAN, 6 VOL */
 void mix_quad_rows(int ch, int row, int out[4]) {
@@ -239,7 +233,7 @@ void mix_quad_rows(int ch, int row, int out[4]) {
     if (ch >= 0 && ch < g_song.track_count) {
         if (row == 0 || row == 3 || row == 4 || row == 11 || row == 12) { out[0] = 0; out[1] = 3; out[2] = 11; out[3] = 4; }
         else if (row >= 0 && row <= 6) { out[0] = 5; out[1] = 6; out[2] = 2; out[3] = 1; }
-    } else if (ch == MIX_FX_A || ch == MIX_FX_B) { out[0] = 0; out[1] = 1; out[3] = 2; }
+    } else if (ch == MIX_FX_A || ch == MIX_FX_B) { out[0] = 0; out[1] = 1; out[2] = 3; out[3] = 2; }
     else if (ch == MIX_MASTER) { out[0] = 0; out[1] = 6; }
 }
 static void mix_stick_knobs(double t) {
@@ -257,13 +251,8 @@ static void mix_stick_knobs(double t) {
         if (row < 0) continue;
         int st = quad_step(&q, i, (ch + 4) * 100 + row, ax[i], dt, 210.f);
         if (!st) continue;
-        uint8_t *ref = ch >= 0 && ch < g_song.track_count ? &g_song.tr[ch].p[MIX_ROW_PARAM[row]] : mix_fx_ref(ch, row);
-        if (!ref) continue;
-        int nv = clampi(*ref + st, 0, 127);
-        if (nv == *ref) continue;
-        undo_push(850 + (ch + 4) * 100 + row);
-        song_lock(); *ref = (uint8_t)nv; song_unlock();
-        g_ui.dirty = 1;
+        uint8_t *ref = mix_ref(ch, row);
+        if (ref && clampi(*ref + st, 0, 127) != *ref) mix_turn(ch, row, st);
     }
 }
 

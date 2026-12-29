@@ -279,7 +279,7 @@ const char *preset_name(int e, int i) {
 }
 void preset_apply(Track *t, int e, int i) {
     if (!t) return;
-    t->trim = 0;
+    t->trim = 0; t->voice = 1;
     if (e == ENG_SA) {
         t->preset = (unsigned)i < SA_PRESETS ? i : 0;
         t->trim = SA_TRIM[t->preset];
@@ -291,7 +291,6 @@ void preset_apply(Track *t, int e, int i) {
     if (e >= 0 && e <= ENG_PLUCK) {          /* everything but the mixer strip */
         const uint8_t *p = LITE_PRE[e][i >= 0 && i < NLITE ? i : 0].p;
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) t->p[k] = p[k];
-        t->voice = 1;
         return;
     }
     const Preset *p = e == ENG_SAMPLER ? &SAMPLER_PRE[i >= 0 && i < NSAMPLER_PRESETS ? i : 0] : &MIDI_PRE;
@@ -320,7 +319,7 @@ int wave_apply(Track *tr, int t, int i) {
     if (tr->engine != e) { tr->engine = (uint8_t)e; tr->preset = 0; }
     tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
     for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
-    tr->trim = (int8_t)sound_trim(tr);
+    tr->trim = (int8_t)sound_trim(tr); tr->voice = 1;
     return 1;
 }
 void wave_new_channel(int t) {
@@ -471,10 +470,18 @@ static const int8_t PANEL_LITE[7][2][6] = {
     { { P_FATK, P_FDCY, P_FSUS, P_FREL, P_M7, P_FCURVE }, { P_M7, P_PENV, P_POSENV, P_FM, -1, -1 } },
     { { P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_LFO_SHAPE, -1, -1 } }, { { P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, -1, -1 } },
     { { P_FM, P_CHORUS, P_GLIDE, P_LSYNC, -1, -1 } } };
+/* SAMPLE4ALL: pads (or keys), sample, envelope, tone and level; the three cells below are buttons.
+ * On the pads the sticks turn the four settings one reaches for first. */
+static const int8_t PANEL_SA[7][2][6] = {
+    { { P_M1 + SA_TUNE, P_M1 + SA_LENGTH, P_M1 + SA_TONE, P_M1 + SA_GAIN, -1, -1 } }, { { P_M1 + SA_TUNE, P_M1 + SA_START, P_M1 + SA_LENGTH, P_M1 + SA_REVERSE, P_M1 + SA_MODE, -1 } },
+    { { P_ATK, P_DEC, P_SUS, P_REL, -1, -1 } }, { { P_M1 + SA_TONE, P_M1 + SA_GAIN, P_M1 + SA_VELOCITY, P_PAN, -1, -1 } },
+    { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA; }
+static int ui_sa(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine == ENG_SA; }
 static int panel_n(const int8_t *p) { int n = 0; while (n < 6 && p[n] >= 0 && (n < 4 || p[n])) n++; return n; }
 /* step = how often A was pressed: the page it shows and the first of the four knobs under the sticks */
 int synth_panel(int panel, int step, int out[6], int *first) {
-    const int8_t (*p)[6] = (ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
+    const int8_t (*p)[6] = (ui_sa() ? PANEL_SA : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
     const int n0 = panel_n(p[0]), two = ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
     step = ((step % (w0 + w1)) + w0 + w1) % (w0 + w1);
     const int page = step >= w0;
@@ -488,12 +495,16 @@ const char *synth_param_label(int k) {
         [P_ATK] = "ATTACK", [P_DEC] = "DECAY", [P_SUS] = "SUSTAIN", [P_REL] = "RELEASE", [P_VOL] = "LEVEL", [P_PITCH2] = "PITCH2", [P_FDEC] = "F.DEC", [P_VELF] = "VELF", [P_SUB] = "SUB", [P_WIDTH] = "WIDTH",
         [P_FATK] = "F.ATT", [P_FDCY] = "F.DEC", [P_FSUS] = "F.SUS", [P_FREL] = "F.REL", [P_LFO2_RATE] = "RATE", [P_LFO2_AMT] = "AMT", [P_LFO2_DEST] = "DEST", [P_LFO2_SHAPE] = "SHAPE", [P_LFO_SHAPE] = "SHAPE",
         [P_FKEY] = "KEY", [P_ADEPTH] = "DEPTH", [P_FCURVE] = "CURVE", [P_FM] = "FM", [P_FTYPE] = "TYPE", [P_CHORUS] = "CHORUS", [P_GLIDE] = "GLIDE", [P_LSYNC] = "SYNC", [P_PENV] = "PITCH", [P_POSENV] = "POS" };
+    if (k == P_PAN) return "PAN";
+    if (ui_sa() && k >= P_M1 && k <= P_M8) return sa_macros[k - P_M1];
     return (unsigned)k < NPARAMS && N[k] ? N[k] : "";
 }
 /* a setting in its own unit, short enough for a knob */
 const char *synth_param_text(const Track *tr, int k, char *b, int n) {
     const int v = tr->p[k], lite = ui_lite(); const float x = v / 127.f;
     static const char *DEST[3] = { "FILT", "PITCH", "WT" }, *SHAPE[4] = { "SIN", "TRI", "SQR", "SAW" }, *DEST6[6] = { "FILT", "PITCH", "WT", "LEVEL", "PAN", "FM" }, *SHAPE5[5] = { "SIN", "TRI", "SQR", "SAW", "RND" };
+    if (k == P_PAN) { if (v == 64) return "CENTRE"; snprintf(b, n, "%s %d", v < 64 ? "L" : "R", abs(v - 64) * 100 / 63); return b; }
+    if (tr->engine == ENG_SA && k <= P_M8) return plugin_knob_text(ENG_SA, k - P_M1, v, b, n);
     switch (k) {
     case P_M5: { float hz = knob_hz(x); snprintf(b, n, hz >= 1000 ? "%.1fk" : "%.0fHz", hz >= 1000 ? hz / 1000 : hz); return b; }
     case P_ATK: case P_DEC: case P_REL: case P_FATK: case P_FDCY: case P_FREL: snprintf(b, n, "%.0fms", knob_time(x) * 1000); return b;

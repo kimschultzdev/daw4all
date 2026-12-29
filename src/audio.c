@@ -10,7 +10,7 @@
  *      (sample-accurate: a note starts on its own sample inside the block)
  *   -> per track: synth voices (mono) + audio clips (stereo)
  *      -> 2-band EQ -> volume / pan -> mute / solo -> send A, send B
- *   -> send A = tempo-synced ping-pong delay, send B = reverb
+ *   -> send A and send B: one effect each, a delay and a reverb unless changed (fx.c)
  *   -> master: stick FX (DJ filter, echo throw, beat roll), glue
  *      compressor, peak limiter, volume
  *   -> metronome, recorder, output.
@@ -25,6 +25,7 @@
  * audio_render() is the whole engine: the SDL callback, the offline test
  * mode and the WAV export all call it, so they all sound the same. */
 #include "daw.h"
+#include "fx.h"
 #include "wave.h"
 #include "midiclock.h"
 #include <math.h>
@@ -97,7 +98,9 @@ static int cmd_recv(Cmd *c) {
 typedef struct {
     uint8_t track_count, muted[MAX_TRACKS];
     float   trim[MAX_TRACKS];
-    uint8_t master_vol, dly_time, dly_fb, rev_size, rev_damp, comp, ret_a, ret_b;
+    uint8_t master_vol, comp, ret_a, ret_b;
+    FxSet   fx[NRETURNS];
+    uint8_t duck_rel;                                     /* the source is a channel from 1.3.4 or later */
     int8_t  duck_src;                                     /* 1.25: the channel DUCK follows */
 } MixState;
 static MixState mix_state;
@@ -124,9 +127,9 @@ static struct {
     AudioPlay ap[MAX_TRACKS];
     float   eqlo[MAX_TRACKS][2], eqhi[MAX_TRACKS][2];   /* EQ filter states */
     float   eqm[MAX_TRACKS][2][2];                        /* 1.25 EQ MID: band-pass state per side */
-    float   duck_env, duck_g[MAX_TRACKS];                 /* 1.25 ducking: the source's level, each channel's gain */
+    float   duck_env, duck_ref, duck_g[MAX_TRACKS];                 /* 1.25 ducking: the source's level, each channel's gain */
     float   tc_env[MAX_TRACKS], tc_gain[MAX_TRACKS];    /* channel compressor: level follower, gain now */
-    float   peak[MAX_TRACKS + 1];
+    float   peak[NMETERS];
     float   mod_lfo[MAX_TRACKS];    /* phase of the matrix LFO, one per track */
     /* master */
     float   comp_env, lim_gain;
@@ -134,28 +137,6 @@ static struct {
     float   roll_buf[2 * 48000]; int roll_len, roll_pos, roll_on;
     int     rec_src;
 } E;
-
-/* send effects */
-#define DLY_MAX (2 * 48000 + 64)
-static float dly[2][DLY_MAX]; static int dly_w; static float dly_lp[2];
-/* Send B reverb: 4 allpasses per side diffuse the input into an 8-line
- * feedback delay network (13-56 ms at 44.1 kHz). A Hadamard matrix mixes the
- * lines without loss; each line's gain gives the RT60 SIZE asks for (the same
- * times as the old comb reverb) and a one-pole low-pass is DAMP. */
-#define NDIF 4
-#define DIF_MAX 1400
-#define FDN_N 8
-#define FDN_MAX 6000
-#define FDN_OUT 0.205f
-static const int DIF_L[NDIF] = { 547, 433, 331, 199 }, DIF_R[NDIF] = { 571, 457, 349, 211 };
-static const int FDN_LEN[FDN_N] = { 577, 797, 1051, 1307, 1601, 1913, 2203, 2477 };
-static float dif_buf[2][NDIF][DIF_MAX], fdn_buf[FDN_N][FDN_MAX], fdn_lp[FDN_N];
-static int dif_len[2][NDIF], dif_i[2][NDIF], fdn_len[FDN_N], fdn_i[FDN_N];
-static inline void fwht8(float *v) {
-    for (int h = 1; h < 8; h <<= 1)
-        for (int i = 0; i < 8; i += h << 1)
-            for (int j = i; j < i + h; j++) { float a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; }
-}
 
 /* recorder (REC_MIX / REC_INPUT): 16-bit stereo, buffer set up by the UI before arming */
 int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; double g_rec_start_tick;
@@ -193,23 +174,6 @@ static void click_build(void) {
             }
         }
     E.click_i = E.click_len;
-}
-
-static void fx_build(void) {
-    double k = g_rate / 44100.0;
-    for (int c = 0; c < 2; c++)
-        for (int i = 0; i < NDIF; i++) {
-            int n = (int)((c ? DIF_R : DIF_L)[i] * k);
-            dif_len[c][i] = n < 1 ? 1 : n > DIF_MAX ? DIF_MAX : n; dif_i[c][i] = 0;
-        }
-    for (int i = 0; i < FDN_N; i++) {
-        int n = (int)(FDN_LEN[i] * k);
-        fdn_len[i] = n < 1 ? 1 : n > FDN_MAX ? FDN_MAX : n; fdn_i[i] = 0;
-    }
-    memset(fdn_lp, 0, sizeof fdn_lp);
-    memset(dly_lp, 0, sizeof dly_lp);
-    dly_w = 0;
-    memset(dif_buf, 0, sizeof dif_buf); memset(fdn_buf, 0, sizeof fdn_buf); memset(dly, 0, sizeof dly);
 }
 
 static void set_tempo(double bpm) {
@@ -415,9 +379,10 @@ static void update_params(int locked, int n) {
     const Song *s = &g_song;
     if (E.playing) index_clips(s);
     mix_state = (MixState){ .track_count = s->track_count, .master_vol = s->master_vol,
-        .dly_time = s->dly_time, .dly_fb = s->dly_fb, .rev_size = s->rev_size,
-        .rev_damp = s->rev_damp, .comp = s->comp, .ret_a = s->ret_a, .ret_b = s->ret_b,
-        .duck_src = (int8_t)duck_source(s) };
+        .comp = s->comp, .ret_a = s->ret_a, .ret_b = s->ret_b,
+        .fx = { { .type = s->fx_type[0], .p = { s->dly_time, s->dly_fb, s->fx_p3[0] }, .key = s->key, .major = s->scale },
+                { .type = s->fx_type[1], .p = { s->rev_size, s->rev_damp, s->fx_p3[1] }, .key = s->key, .major = s->scale } },
+        .duck_src = (int8_t)duck_source(s), .duck_rel = s->tr[duck_source(s)].voice };
     if (E.playing && s->menv.n) {                 /* master lane */
         uint8_t v = (uint8_t)(env_value(&s->menv, E.tick) + 0.5f);
         if (s->menv.param == MENV_VOL) mix_state.master_vol = v;
@@ -664,7 +629,7 @@ static void render_seg(float *out, int n) {
         int eqm_on = fabsf(gm) > 0.01f;
         /* 1.25 DUCK: the gain follows the source channel's level (one segment behind, ~1 ms) */
         float dk = p[P_DUCK], dg0 = E.duck_g[t] > 0 ? E.duck_g[t] : 1, dg1 = 1;
-        if (dk > 0.004f && t != duck_src) { float lv = E.duck_env * 2.5f; if (lv > 1) lv = 1; dg1 = 1 - dk * 0.9f * lv; }
+        if (dk > 0.004f && t != duck_src) { float lv = s->duck_rel ? E.duck_ref > 0.003f ? 1.25f * E.duck_env / E.duck_ref : 0 : E.duck_env * 2.5f; if (lv > 1) lv = 1; dg1 = 1 - dk * 0.9f * lv; }
         float ddg = (dg1 - dg0) / n;
         float *stem = g_stem_on && g_stem[t] ? g_stem[t] + 2 * g_stem_off : NULL;
         for (int i = 0; i < n; i++) {
@@ -708,18 +673,9 @@ static void render_seg(float *out, int n) {
     {   /* 1.25 DUCK: the source's level, instant attack, 150 ms release, for the next segment */
         float rl = expf(-n / (0.150f * g_rate));
         E.duck_env = duck_pk > E.duck_env ? duck_pk : E.duck_env * rl;
+        /* 1.3.4: against the source's own peaks of the last seconds, so a quiet kick ducks as deep as a loud one */
+        E.duck_ref = E.duck_env > E.duck_ref ? E.duck_env : E.duck_ref * expf(-n / (4.f * g_rate));
     }
-    /* send A: ping-pong delay, time in note values, low-passed feedback */
-    static const float DIV[8] = { 0.25f, 0.5f, 0.75f, 1, 1.5f, 2, 3, 4 };   /* beats */
-    int dt = (int)(DIV[s->dly_time * 8 / 128] * TPB * E.spt);
-    if (dt > DLY_MAX - 1) dt = DLY_MAX - 1;
-    if (dt < 1) dt = 1;
-    float fb = s->dly_fb / 127.f * 0.85f;
-    float ret_a = s->ret_a / 127.f * 1.25f, ret_b = s->ret_b / 127.f * 1.25f;
-    /* send B: SIZE keeps the decay times of the old comb reverb (0.5 .. 5.4 s) */
-    float rt60 = 0.0285f * 6.9078f / -logf(0.7f + s->rev_size / 127.f * 0.27f);
-    float rdamp = 0.15f + s->rev_damp / 127.f * 0.6f, fdn_g[FDN_N];
-    for (int k = 0; k < FDN_N; k++) fdn_g[k] = expf(-6.9078f * fdn_len[k] / (rt60 * g_rate)) * 0.35355339f;
     int fx = atomic_load_explicit(&g_play.fx_layer, memory_order_relaxed);
     float sx = atomic_load_explicit(&g_play.stick[2], memory_order_relaxed) / 1000.f;
     float sy = -atomic_load_explicit(&g_play.stick[3], memory_order_relaxed) / 1000.f;
@@ -729,40 +685,14 @@ static void render_seg(float *out, int n) {
     float send_b = (fx == 1 && ly > 0) ? ly * 0.6f : 0;
     if (!fx) { sx = 0; sy = 0; }
     float throw_amt = sx > 0 ? sx : 0;
-    float *stem_a = g_stem_on && g_stem[MAX_TRACKS] ? g_stem[MAX_TRACKS] + 2 * g_stem_off : NULL;
-    float *stem_b = g_stem_on && g_stem[MAX_TRACKS + 1] ? g_stem[MAX_TRACKS + 1] + 2 * g_stem_off : NULL;
-    for (int i = 0; i < n; i++) {
-        int r = dly_w - dt; if (r < 0) r += DLY_MAX;
-        float dl = dly[0][r], dr = dly[1][r];
-        dly_lp[0] += (dl - dly_lp[0]) * 0.45f; dly_lp[1] += (dr - dly_lp[1]) * 0.45f;
-        float inl = snda[0][i] + mix[0][i] * (throw_amt + send_a), inr = snda[1][i] + mix[1][i] * (throw_amt + send_a);
-        dly[0][dly_w] = inr * 0.7f + dly_lp[1] * fb;        /* cross-feed: ping-pong */
-        dly[1][dly_w] = inl * 0.7f + dly_lp[0] * fb;
-        if (++dly_w == DLY_MAX) dly_w = 0;
-        mix[0][i] += dl * ret_a; mix[1][i] += dr * ret_a;
-        if (stem_a) { stem_a[2 * i] = dl * ret_a; stem_a[2 * i + 1] = dr * ret_a; }
-        float d[2], v[FDN_N];
-        for (int c = 0; c < 2; c++) {
-            float x = sndb[c][i] + mix[c][i] * send_b;
-            for (int k = 0; k < NDIF; k++) {
-                float *b = dif_buf[c][k]; int *ix = &dif_i[c][k];
-                float y = b[*ix];
-                b[*ix] = x + y * 0.6f;
-                x = y - x * 0.6f;
-                if (++*ix >= dif_len[c][k]) *ix = 0;
-            }
-            d[c] = x;
-        }
-        for (int k = 0; k < FDN_N; k++) v[k] = fdn_buf[k][fdn_i[k]];
-        mix[0][i] += (v[0] - v[2] + v[4] - v[6]) * (FDN_OUT * ret_b);   /* kept as one expression: same rounding as 1.23 */
-        mix[1][i] += (v[1] - v[3] + v[5] - v[7]) * (FDN_OUT * ret_b);
-        if (stem_b) { stem_b[2 * i] = (v[0] - v[2] + v[4] - v[6]) * (FDN_OUT * ret_b); stem_b[2 * i + 1] = (v[1] - v[3] + v[5] - v[7]) * (FDN_OUT * ret_b); }
-        for (int k = 0; k < FDN_N; k++) { fdn_lp[k] += (v[k] - fdn_lp[k]) * (1 - rdamp); v[k] = fdn_lp[k] * fdn_g[k]; }
-        fwht8(v);
-        for (int k = 0; k < FDN_N; k++) {
-            fdn_buf[k][fdn_i[k]] = v[k] + d[k & 1] * ((k & 2) ? -0.5f : 0.5f);
-            if (++fdn_i[k] >= fdn_len[k]) fdn_i[k] = 0;
-        }
+    /* the two returns, FX A then FX B (fx.c). PERFORM and the ARRANGE FX layer throw the whole mix in. */
+    float ret_a = s->ret_a / 127.f * 1.25f, ret_b = s->ret_b / 127.f * 1.25f;
+    for (int k = 0; k < NRETURNS; k++) {
+        float (*in)[BLK] = k ? sndb : snda, thr = k ? send_b : throw_amt + send_a;
+        if (thr > 0) for (int c = 0; c < 2; c++) for (int i = 0; i < n; i++) in[c][i] = in[c][i] + mix[c][i] * thr;
+        FxSet set = s->fx[k]; set.spt = E.spt; set.tick = E.tick; set.playing = E.playing;
+        float top = fx_render(k, &set, in, mix, k ? ret_b : ret_a, g_stem_on && g_stem[MAX_TRACKS + k] ? g_stem[MAX_TRACKS + k] + 2 * g_stem_off : NULL, n);
+        if (top > E.peak[MAX_TRACKS + 1 + k]) E.peak[MAX_TRACKS + 1 + k] = top;
     }
     /* master: right-stick FX -- up = high-pass, down = low-pass (DJ filter),
      * right = echo throw (above), left = beat roll (repeats the last 1/8). */
@@ -1035,7 +965,7 @@ void audio_render(float *out, int frames) {
     if (jobs) jobs_close();
     if (g_clk_on && (cmode != MCLK_SEND || !E.playing)) { midi_out_rt(0xFC, 0); g_clk_on = 0; g_clk_reloc = 0; }
     /* publish to the UI */
-    for (int t = 0; t <= MAX_TRACKS; t++) {
+    for (int t = 0; t < NMETERS; t++) {
         int v = (int)(E.peak[t] * 1000);
         if (v > atomic_load_explicit(&g_play.peak[t], memory_order_relaxed)) atomic_store_explicit(&g_play.peak[t], v, memory_order_relaxed);
         E.peak[t] = 0;
@@ -1124,7 +1054,7 @@ void audio_offline_start(double tick) {
     memset(E.tc_gain, 0, sizeof E.tc_gain);
     E.playing = 1; E.pre = 0; E.tick = E.sched = tick; E.metronome = 0;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ln[t].pend = 0; }
-    fx_build(); E.lim_gain = 1; E.comp_env = 0;
+    fx_init(g_rate); E.lim_gain = 1; E.comp_env = 0;
 }
 void audio_offline_end(int metronome) {
     E.playing = 0; E.pre = 0; synth_all_off(1); E.metronome = metronome; E.tick = E.sched = 0;
@@ -1147,7 +1077,7 @@ int audio_init(int rate, int block, int open_device) {
     }
     synth_init(g_rate);
     click_build();
-    fx_build();
+    fx_init(g_rate);
     set_tempo(120);
     atomic_store(&g_play.bpm_x100, 12000);
     if (g_dev) SDL_PauseAudioDevice(g_dev, 0);

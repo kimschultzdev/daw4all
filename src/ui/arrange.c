@@ -5,7 +5,7 @@
  * Track headers on the left, bars across. Clips show their notes (scaled to
  * the clip's own pitch range) or their waveform (from the peak overview).
  * The yellow band on the ruler is the loop; the white line the playhead. */
-static float g_meter[MAX_TRACKS + 1];
+static float g_meter[NMETERS];
 static double play_tick(void) { return atomic_load(&g_play.tick_x1000) / 1000.0; }
 
 static void clip_body(const Clip *c, int ci, int x, int y, int w, int h, Col tc) {

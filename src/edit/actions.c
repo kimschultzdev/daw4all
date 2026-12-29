@@ -48,8 +48,7 @@ static void transport_action(int a) {
     }
     case ACT_TRACK_PREV: case ACT_TRACK_NEXT:
         g_ui.track = clampi(g_ui.track + (a == ACT_TRACK_NEXT ? 1 : -1), 0, g_song.track_count - 1);
-        g_ui.mix_ch = g_ui.track;
-        g_ui.mix_bank = g_ui.track / MIX_VIS * MIX_VIS;
+        mix_select(g_ui.track);
         arr_follow();
         if (g_ui.tab == TAB_ROLL) {
             g_ui.step = g_ui.roll_scroll = 0;
@@ -116,11 +115,11 @@ void do_action(int a) {
     if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) {
         g_ui.tab = (g_ui.tab + (a == ACT_TAB_NEXT ? 1 : NTABS - 1)) % NTABS;
         if (g_ui.tab == TAB_MIX) {
-            g_ui.mix_ch = g_ui.track; g_ui.mix_bank = g_ui.track / MIX_VIS * MIX_VIS;
+            mix_select(g_ui.track);
         }
         if (g_ui.tab == TAB_ARRANGE || (g_ui.tab == TAB_ROLL &&
             (g_ui.clip < 0 || g_song.clip[g_ui.clip].track != g_ui.track))) arr_follow();
-        if (g_ui.tab == TAB_MIX) ui_toast("MIX: A on a strip arms/disarms  \xC2\xB7  sticks edit the selected knob");
+        if (g_ui.tab == TAB_MIX) ui_toast("MIX: the sticks turn the selected strip  \xC2\xB7  FX A / FX B hold any effect");
         if (g_ui.tab == TAB_ROLL && g_ui.clip >= 0 && g_song.clip[g_ui.clip].used) {   /* open where the notes are */
             Clip *c = &g_song.clip[g_ui.clip];
             g_ui.track = c->track;
