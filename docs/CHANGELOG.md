@@ -16,7 +16,7 @@
 - GEN: GATE from 10 to 200 % for MELODY, ALEATORIC, PARTICLES and HARMONY (chords and bass apart).
 - Songs: up to 1024 clips (was 160) with 512 notes each (was 192). Undo, autosave and playback cost what the song uses.
 - SETTINGS > THEME: UI SIZE in percent instead of three steps, SPLIT VIEW, KEYBOARD, and 12 themes: NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA. Themes come from `src/ui/themes.json` and must pass a contrast check.
-- Computers: mouse editing in ARRANGE, ROLL, CUT, MIX, SYNTH, GEN, MATRIX and PERFORM; DAW shortcuts, H lists them; musical typing; names can be typed; the window opens as it was left.
+- Computers: mouse editing in ARRANGE, ROLL, CUT, MIX, SYNTH, GEN, MATRIX and PERFORM; DAW shortcuts, H lists them; musical typing; names can be typed; the window opens as it was left. On Android a keyboard and touch do the same.
 - Speed: LITE voices are rendered four at a time across channels and on several cores; channel strips and page drawing are batched. On one core of an Apple M1 the ARM Linux build renders the demo song at 61.8x real time (1.3.0: 48.3x), with three WAVE4ALL channels at 53.9x (35.5x). Not measured on an R36 yet.
 - Fixed: LEFT / RIGHT on the instrument name skipped WAVE4ALL.
 - Fixed: NEW kept the GEN patterns, knobs and switches of the song before it.

@@ -182,6 +182,7 @@ int  keys_down(int sym, int scancode, int mod, int repeat, double t);     /* 1 =
 void keys_up(int scancode, double t);
 int  keys_text(const char *text);
 void keys_release_all(void);
+extern int g_keyboard;                    /* 0 on handhelds, whose buttons arrive as keys: those stay buttons */
 int  docs_write(const char *path);        /* docs/daw4all.json (docs.c) */
 int  keys_held(int *notes, int max);       /* the notes musical typing holds */
 int  keys_shortcuts(void);

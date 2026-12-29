@@ -469,6 +469,11 @@ int main(int argc, char **argv) {
     mapping_defaults();
 
     int pw = 720, ph = 720, lw, lh;
+#ifdef __ANDROID__
+    g_keyboard = 1;                       /* pads arrive as pads there, so keys are a real keyboard */
+#else
+    g_keyboard = !envi("D4A_HANDHELD", 0);
+#endif
     if (g_test) {
         if (SDL_Init(SDL_INIT_EVENTS) != 0) { d4a_log("SDL_Init: %s", SDL_GetError()); return 1; }
         parse_res(getenv("D4A_RES"), &pw, &ph);
@@ -540,7 +545,7 @@ int main(int argc, char **argv) {
     int native = pad_native();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
-    if (D4A_CONSOLE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   /* a touch would also be a click = button A */
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");               /* the first finger is the mouse: pointer.c serves both */
 #ifdef __ANDROID__
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");      /* Back closes menus, see SDLK_AC_BACK */
     SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");     /* tilting the device must not move the sticks */
@@ -701,7 +706,7 @@ int main(int argc, char **argv) {
                 break;
             case SDL_KEYDOWN: {
                 const SDL_Keycode k = e.key.keysym.sym;
-                const int daw_keys = !handheld && !D4A_CONSOLE && !g_ui_config.keys;
+                const int daw_keys = g_keyboard && !g_ui_config.keys;
                 if (g_ui.overlay == OV_BROWSER && k == SDLK_BACKSPACE) { browser_query_backspace(); break; }
                 if (!handheld && !e.key.repeat && (k == SDLK_F11 || (k == SDLK_RETURN && e.key.keysym.mod & KMOD_ALT))) {
                     g_ui_config.full = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -720,7 +725,7 @@ int main(int argc, char **argv) {
                 if (daw_keys) break;
                 if (k == SDLK_ESCAPE && !handheld) { g_ui.quit = 1; break; }
                 if (key_button(k) < 0 && k != SDLK_TAB) break;
-                g_ui.kb_hints = !handheld;
+                g_ui.kb_hints = g_keyboard;
                 if (k == SDLK_TAB) { fn_source(FN_KEYBOARD, 1, t); break; }
                 pad_press(key_button(k), t);
                 break;
@@ -731,7 +736,7 @@ int main(int argc, char **argv) {
                 break;
             case SDL_KEYUP:
                 keys_up(e.key.keysym.scancode, t);                    /* also right after switching the layout */
-                if (!handheld && !D4A_CONSOLE && !g_ui_config.keys) break;
+                if (g_keyboard && !g_ui_config.keys) break;
                 if (e.key.keysym.sym == SDLK_TAB) fn_source(FN_KEYBOARD, 0, t);
                 else pad_release(key_button(e.key.keysym.sym), t);
                 break;
@@ -742,7 +747,10 @@ int main(int argc, char **argv) {
                 pointer_down(px, py, e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_RIGHT ? 1 : 2, e.button.clicks, pointer_mods());
                 break;
             }
-            case SDL_MOUSEBUTTONUP: SDL_CaptureMouse(SDL_FALSE); pointer_up(); break;
+            case SDL_MOUSEBUTTONUP:
+                SDL_CaptureMouse(SDL_FALSE); pointer_up();
+                if (e.button.which == SDL_TOUCH_MOUSEID) { ui_input_set_hover(&g_ui_input, -1, -1); g_ui.dirty = 1; }      /* the finger is gone */
+                break;
             case SDL_MOUSEMOTION: {
                 int px, py; logical_pointer(r, e.motion.x, e.motion.y, &px, &py);
                 int was = ui_input_hover(&g_ui_input);

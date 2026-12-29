@@ -5,6 +5,7 @@
 enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, SR_NAMED_SAVE, SR_NAMED_LOAD, SR_RECOVER, SR_RELINK, NSONG };
 enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
 enum { TH_THEME, TH_SCALE, TH_SPLIT, TH_DESKTOP, TH_KEYS, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
+static int th_row(int i) { return i >= TH_KEYS && !g_keyboard ? i + 1 : i; }        /* no KEYBOARD row where there is none */
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG%d.d4a", g_proj_dir, slot + 1); }
 static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
@@ -91,7 +92,7 @@ int settings_rows(void) {
     if (g_ui.set_page == SET_PAD) return 1 + B_COUNT - 3;
     if (g_ui.set_page == SET_MIDI) { int n = MR_MAP0; for (int i = 0; i < MIDI_MAPS; i++) n += g_midi_map[i].used; return n; }
     if (g_ui.set_page == SET_RECORD) return NRECORD;
-    if (g_ui.set_page == SET_THEME) return NTHEME_ROWS;
+    if (g_ui.set_page == SET_THEME) return NTHEME_ROWS - !g_keyboard;
     return NSONG;
 }
 static int pad_row_button(int r) { int b = r - 1; if (b >= B_SELECT) b += 2; return b; }   /* skip SELECT / START */
@@ -145,7 +146,7 @@ const char *settings_row(int i, int *hdr) {
     }
     char p[1200];
     if (g_ui.set_page == SET_THEME) {
-        switch (i) {
+        switch (th_row(i)) {
         case TH_THEME: snprintf(b, sizeof b, "THEME  < %s >", theme_name(theme_current())); break;
         case TH_DESKTOP: snprintf(b, sizeof b, "DESKTOP LAYOUT  < %s >", g_ui_config.desktop_layout ? "ON" : "OFF"); break;
         case TH_SCALE: snprintf(b, sizeof b, "UI SIZE  < %d %% >   %s", g_ui_config.size, ui_size_step(-1) == g_ui_config.size ? "smallest that can be read here" : ui_size_step(1) == g_ui_config.size ? "biggest that fits here" : "smaller shows more at once"); break;
@@ -297,6 +298,7 @@ static void settings_action(int a) {
     }
     if (g_ui.set_page == SET_THEME) {
         if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
+        r = th_row(r);
         if (r == TH_THEME && (d || a == ACT_OK)) {
             int n = theme_next(theme_current(), d ? d : 1);
             theme_set(n); app_settings_save();

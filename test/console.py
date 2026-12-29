@@ -92,6 +92,9 @@ try:
     check("SETTINGS goes round four pages, without MIDI", [x["page"] for x in s] == ["1", "2", "3", "0", "1"], s)
     exe = BIN.read_bytes()
     check("no text sends the user to an FN button", not re.search(rb"[^\x00]*\bFN \+[^\x00]*|Hold FN[^\x00]*", exe), re.findall(rb"[^\x00]*\bFN \+[^\x00]*", exe)[:3])
+    # touch only exists in the running app, on a real screen: guard the switch it depends on (1.3.4 nearly shipped without)
+    main = (Path(__file__).resolve().parent.parent / "src/main.c").read_text()
+    check("touch arrives as the mouse", 'SDL_HINT_TOUCH_MOUSE_EVENTS, "1"' in main and 'SDL_HINT_TOUCH_MOUSE_EVENTS, "0"' not in main)
 finally:
     shutil.rmtree(root, ignore_errors=True)
 print("console:", "OK" if not failed else f"{failed} FAILED")

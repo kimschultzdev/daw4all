@@ -109,6 +109,7 @@ void keys_up(int sc, double t) {
     if (g_key_pad[sc]) { pad_release(g_key_pad[sc] - 1, t); g_key_pad[sc] = 0; }
 }
 /* 1 = done with it */
+int g_keyboard = 1;
 int keys_down(int k, int sc, int sdl_mod, int repeat, double t) {
     if (sc < 0 || sc >= SDL_NUM_SCANCODES) return 0;
     int mod = (sdl_mod & (KMOD_CTRL | KMOD_GUI) ? K_CTL : 0) | (sdl_mod & KMOD_SHIFT ? K_SH : 0) | (sdl_mod & KMOD_ALT ? K_ALT : 0);
