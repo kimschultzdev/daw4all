@@ -290,7 +290,8 @@ static void draw_hints(void) {
             a = surface && synth_panel(g_ui.syn_panel, 0, pp, NULL) > 1 ? "next knobs" : g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen";
             if (sa && pn != 1 && pn < 4) a = "listen";
             if (sa && pn >= 4) a = pn == 4 ? kit ? "pad / kit" : "pads" : pn == 5 ? kit ? "reset pad" : "factory" : "load file";
-            bb = sa && pn >= 4 ? pn == 6 ? "factory" : "" : surface ? "reset 4" : "reset";
+            const int cells = surface && pn >= 4 && is_wave_track(g_ui.track); if (cells) a = "open";
+            bb = cells ? "" : sa && pn >= 4 ? pn == 6 ? "factory" : "" : surface ? "reset 4" : "reset";
             xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets";
             yy = "listen"; ha = sa && pn == 0 && kit ? "pick pad" : surface && !(sa && pn >= 4) ? "2 knobs" : surface ? NULL : "change";
             break;

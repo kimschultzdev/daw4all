@@ -590,6 +590,74 @@ static void draw_sample_surface(int x, int y, int w, int h, const Track *tr, Col
     }
 }
 
+/* WAVE4ALL: eight dials with the names the sound gave them, what comes out, the strip's tone, three buttons */
+static void draw_wave_surface(int x, int y, int w, int h, const Track *tr, Col c) {
+    const int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM), hd = p + text_h(S_MD) + p, t = g_ui.track;
+    const int h3 = th * 3 + 3 * p, h1 = (h - h3 - 2 * gap) * 47 / 100, h2 = h - h3 - 2 * gap - h1, wl = (w - gap) / 2, foot = th * 2 + u * 4 / 3 + 3 * p;
+    char s[96], a[48];
+    int hot[6], hb = 0; const int focus = g_ui.syn_row >= 2 ? g_ui.syn_panel : -1;
+    if (focus >= 0) synth_panel(focus, 0, hot, &hb); else for (int i = 0; i < 6; i++) hot[i] = -1;
+    for (int i = 0; i < 2; i++) {
+        const int px = x + i * (wl + gap), pw = i ? w - wl - gap : wl, cell = (pw - 2 * p) / 4, room = h1 - hd - 3 * th - 2 * p;
+        int r = cell * 2 / 5; if (r > room / 2) r = room / 2; if (r > u * 5 / 2) r = u * 5 / 2;
+        const int cy = y + hd + p + (room - 2 * r) / 2 + r;
+        sa_panel(i, px, y, pw, h1, i ? "SOUND 5-8" : "SOUND 1-4", i ? "" : plg_track_name(tr), c);
+        for (int k = 0; k < 4; k++) {
+            const int q = 4 * i + k, cx = px + p + cell * k + cell / 2, on = focus == i; char v[24];
+            knob(cx, cy, r, tr->p[P_M1 + q] / 127.f, on ? ACCENT : c, "", "", on, 0);
+            if (on) axis_tag(cx + r + th / 3, cy - r, k, ACCENT);
+            /* the name on two lines when it needs them */
+            snprintf(a, sizeof a, "%s", wave_knob_name(t, q)); char *b = NULL;
+            if (text_w(F_BOLD, S_SM, a) > cell - 2) { char *cut = NULL; for (char *z = a; *z; z++) if (*z == ' ' && (!cut || z - a <= (long)strlen(a) / 2 + 1)) cut = z; if (cut) { *cut = 0; b = cut + 1; } }
+            const int ny = cy + r + p; const float w1 = text_w(F_BOLD, S_SM, a), w2 = b ? text_w(F_BOLD, S_SM, b) : 0;
+            text_fit(F_BOLD, S_SM, cx - (w1 < cell ? w1 : cell) / 2, ny, cell, on ? TEXT : DIM, a);
+            if (b) text_fit(F_BOLD, S_SM, cx - (w2 < cell ? w2 : cell) / 2, ny + th, cell, on ? TEXT : DIM, b);
+            text_c(F_SEMI, S_SM, cx, ny + (b ? 2 : 1) * th, on ? ACCENT : FAINT, synth_param_text(tr, P_M1 + q, v, sizeof v));
+            ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - cell / 2, cy - r, cell, 2 * r + 3 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + P_M1 + q });
+        }
+    }
+    const int y2 = y + h1 + gap, gh = h2 - hd - foot;
+    {   /* what the channel plays now, from a rising zero crossing so that it stands still */
+        const int gx = x + p, gw = wl - 2 * p, gy = y2 + hd; short v[SCOPE_N];
+        const unsigned at = atomic_load_explicit(&g_play.scope_at, memory_order_acquire); const int live = atomic_load(&g_play.scope_live); int from = 0, top = 1;
+        for (int i = 0; i < SCOPE_N; i++) v[i] = atomic_load_explicit(&g_play.scope[(at + (unsigned)i) % SCOPE_N], memory_order_relaxed);
+        for (int i = 1; i < SCOPE_N / 2; i++) if (v[i - 1] < 0 && v[i] >= 0) { from = i; break; }
+        for (int i = from; i < from + SCOPE_N / 2; i++) if (abs(v[i]) > top) top = abs(v[i]);
+        snprintf(s, sizeof s, "%.1f dB", 20 * log10f(top / 32000.f));
+        sa_panel(2, x, y2, wl, h2, "OUTPUT", live && top > 30 ? s : "Y plays it", c);
+        for (int g = 1; g < 4; g++) { hline(gx, gy + gh * g / 4, gw, alpha(LINE2, 120)); vline(gx + gw * g / 4, gy, gh, alpha(LINE2, 90)); }
+        int last = gy + gh / 2; const float gain = (gh / 2 - 2) / (float)(top > 6000 ? top : 6000);
+        for (int i = 0; i < gw; i++) {
+            const int yy = live ? gy + gh / 2 - (int)(v[from + i * (SCOPE_N / 2 - 1) / gw] * gain) : gy + gh / 2, lo = yy < last ? yy : last, hi = yy < last ? last : yy;
+            fill(gx + i, lo, 1, hi - lo + 2, live ? c : LINE2); last = yy;
+        }
+        sa_knobs(2, x, y2, wl, h2, tr, c);
+    }
+    {   /* the strip's equaliser: the same three filters as audio.c */
+        const int sx = x + wl + gap, sw = w - wl - gap, gx = sx + p, gw = sw - 2 * p, gy = y2 + hd;
+        const float gl = exp2f((tr->p[P_EQLO] / 127.f - .5f) * 4) - 1, gt = exp2f((tr->p[P_EQHI] / 127.f - .5f) * 4) - 1, gm = exp2f((tr->p[P_EQMID] / 127.f - .5f) * 4) - 1;
+        sa_panel(3, sx, y2, sw, h2, "TONE", "20 Hz - 20 kHz", GREEN);
+        for (int g = 1; g < 4; g++) { hline(gx, gy + gh * g / 4, gw, alpha(LINE2, g == 2 ? 255 : 120)); vline(gx + gw * g / 4, gy, gh, alpha(LINE2, 90)); }
+        for (int i = 0; i < gw; i++) {
+            const float f = 20 * powf(1000, (float)i / gw), l = f / 250, hh = f / 4000, m = f / 1000, q = .8f * (m - 1 / m);
+            /* low: 1 + gl / (1 + jl), high: 1 + gt * jhh / (1 + jhh), mid: 1 + gm / (1 + jq) */
+            const float re = 1 + gl / (1 + l * l) + gt * hh * hh / (1 + hh * hh), im = -gl * l / (1 + l * l) + gt * hh / (1 + hh * hh), mr = 1 + gm / (1 + q * q), mi = -gm * q / (1 + q * q);
+            float d = 10 * log10f((re * re + im * im) * (mr * mr + mi * mi) + 1e-6f) / 18; d = d > 1 ? 1 : d < -1 ? -1 : d;
+            const int mid = gy + gh / 2, yy = mid - (int)(d * (gh / 2 - 2)); fill(gx + i, yy, 1, 2, GREEN); fill(gx + i, yy < mid ? yy + 2 : mid, 1, abs(mid - yy), alpha(GREEN, 30));
+        }
+        sa_knobs(3, sx, y2, sw, h2, tr, GREEN);
+    }
+    const int y3 = y2 + h2 + gap, bw = (w - 2 * gap) / 3;
+    for (int i = 0; i < 3; i++) {
+        const int bx = x + i * (bw + gap), on = focus == 4 + i; const char *head = i == 0 ? "PRESETS" : i == 1 ? "MATRIX" : "ENGINE", *tip = i == 0 ? "A opens them" : i == 1 ? "A opens it" : "A sets how many";
+        if (i == 0) snprintf(s, sizeof s, "%d SOUNDS", plg_count(PLG_WAVE, 0)); else if (i == 1) snprintf(s, sizeof s, tr->nmod == 1 ? "%d ROUTE" : tr->nmod ? "%d ROUTES" : "NO ROUTES", tr->nmod); else snprintf(s, sizeof s, "%d OF %d CHANNELS", wave_count(), wave_max());
+        rbox(bx, y3, bw, h3, u / 5, PANEL); if (on) frame(bx - 1, y3 - 1, bw + 2, h3 + 2, 2, ACCENT);
+        text(F_SEMI, S_SM, bx + p, y3 + p, DIM, head); text_r(F_SEMI, S_SM, bx + bw - p, y3 + p, on ? TEXT : FAINT, tip);
+        text_fit(F_BOLD, S_MD, bx + p, y3 + p + th, bw - 2 * p, on ? ACCENT : TEXT, s);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { bx, y3, bw, h3 }, .id = UI_CTL_SYNTH_PANEL_BASE + 4 + i });
+    }
+}
+
 static void draw_adsr(int x, int y, int w, int h, const Track *tr, int stage, int selected, Col cc) {
     int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM);
     rbox(x, y, w, h, u / 5, PANEL);
@@ -692,7 +760,7 @@ static void draw_synth(void) {
     char full[160]; snprintf(full, sizeof full, "%d of %d in use: this channel plays LITE. Free one, or raise WAVE4ALL CHANNELS in SETTINGS > SONG.", wave_count(), wave_max());
     if (wv && tr->wmiss[0]) snprintf(full, sizeof full, "Sound not found: %s. Playing INIT until its file is back in the wave folder or you pick another.", tr->wmiss);
     text_wrap2(F_SEMI, S_SM, fx + u / 2, fy + p * 2 + text_h(S_LG), fw - u, mixc(TEXT, DIM, 0.4f),
-               wv && tr->wmiss[0] ? full : wv ? "Wavetable voice: shape the oscillator, filter and modulation here. The PLAY controls are the preset's quick sound controls."
+               wv && tr->wmiss[0] ? full : wv ? "The full wave4all engine. Every sound brings its own eight controls; the rest of it is inside the preset."
                   : plug == PLG_WAVE ? full : plugin_blurb(e));
     if (g_ui.syn_row == 0) frame(fx, fy, fw, fh, 2, ACCENT);
     if (g_ui.syn_row == 1) hline(fx + fw - u / 2 - (int)text_w(F_BOLD, S_MD, s), fy + p + text_h(S_MD) + 1, (int)text_w(F_BOLD, S_MD, s), ACCENT);
@@ -704,7 +772,8 @@ static void draw_synth(void) {
     if (e == ENG_SA) { draw_sample_surface(b.x + p, vy, b.w - 2 * p, b.y + b.h - vy - p, tr, cc); return; }
     if (e <= ENG_PLUCK) {
         int wave_h = b.y + b.h - vy - p;
-        if (wave_h > 0) draw_instrument_surface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc, wv);
+        if (wave_h > 0 && wv) draw_wave_surface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc);
+        else if (wave_h > 0) draw_instrument_surface(b.x + p, vy, b.w - 2 * p, wave_h, tr, cc, wv);
         return;
     }
     draw_synth_panels(b.x + p, vy, b.w - 2 * p, vis_h, tr, e, cc);

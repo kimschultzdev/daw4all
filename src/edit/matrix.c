@@ -102,7 +102,7 @@ static void matrix_action(int a) {
     undo_push(900 + row * 4 + col);
     song_lock();
     if (col == 0) tr->mod[row].src = (uint8_t)((tr->mod[row].src + d + NMODSRC) % NMODSRC);
-    else if (col == 1) tr->mod[row].dst = (uint8_t)((tr->mod[row].dst + d + NPARAMS) % NPARAMS);
+    else if (col == 1) do tr->mod[row].dst = (uint8_t)((tr->mod[row].dst + d + NPARAMS) % NPARAMS); while (!param_reaches(t, tr->mod[row].dst) && (d = d > 0 ? 1 : -1));
     else tr->mod[row].amount = (int8_t)clampi(tr->mod[row].amount + d * (a == ACT_UP || a == ACT_DOWN ? 4 : 2), -127, 127);
     route_wrote(tr, row);
     song_unlock();

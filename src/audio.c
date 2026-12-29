@@ -560,6 +560,20 @@ static void jobs_open(void) {
 int g_parts_on; double g_parts[NPARTS_T]; static Uint64 g_part_t;
 static void part_mark(int k) { Uint64 t = SDL_GetPerformanceCounter(); if (k >= 0) g_parts[k] += (double)(t - g_part_t); g_part_t = t; }
 #define PART(k) do { if (g_parts_on) part_mark(k); } while (0)
+/* the channel the SYNTH page shows, for its picture. Costs nothing while nobody looks. */
+static void scope_put(int t, const float *l, const float *r, int n) {
+    if (t != atomic_load_explicit(&g_play.scope_track, memory_order_relaxed)) return;
+    unsigned at = atomic_load_explicit(&g_play.scope_at, memory_order_relaxed);
+    if (!l && !atomic_load_explicit(&g_play.scope_live, memory_order_relaxed)) return;
+    int loud = 0;
+    for (int i = 0; i < n; i++) {
+        float x = l ? (l[i] + r[i]) * 16000 : 0; int v = (int)(x > 32000 ? 32000 : x < -32000 ? -32000 : x);
+        loud |= v; atomic_store_explicit(&g_play.scope[(at + (unsigned)i) % SCOPE_N], (short)v, memory_order_relaxed);
+    }
+    static int quiet; quiet = loud ? 0 : quiet + n;                  /* the ring is empty before the picture stops */
+    atomic_store_explicit(&g_play.scope_live, quiet < SCOPE_N, memory_order_relaxed);
+    atomic_store_explicit(&g_play.scope_at, at + (unsigned)n, memory_order_release);
+}
 static void render_tracks(int tracks, int n) {
     int jobs = 0;
     for (int t = 0; t < tracks; t++) if (synth_wave_on(t)) J.track[jobs++] = (uint8_t)t;
@@ -618,6 +632,7 @@ static void render_seg(float *out, int n) {
         }
         const float *p = g_tp[t], trim = s->trim[t];          /* exactly 1 in songs from before 1.3.4 */
         int muted = s->muted[t];
+        if (muted || (!voices && !have_audio)) scope_put(t, NULL, NULL, n);
         if (muted || (!voices && !have_audio)) {   /* no signal: keep the EQ / compressor state clean and skip the strip */
             E.eqlo[t][0] = E.eqlo[t][1] = E.eqhi[t][0] = E.eqhi[t][1] = 0;
             memset(E.eqm[t], 0, sizeof E.eqm[t]);
@@ -695,6 +710,7 @@ static void render_seg(float *out, int n) {
         for (int i = 0; i < n; i++) y[0][i] *= pl;
         for (int i = 0; i < n; i++) y[1][i] *= pr;
         if (dk > 0.004f) for (int i = 0; i < n; i++) { dg0 += ddg; y[0][i] *= dg0; y[1][i] *= dg0; }
+        scope_put(t, y[0], y[1], n);
         if (stem) for (int i = 0; i < n; i++) { stem[2 * i] = y[0][i]; stem[2 * i + 1] = y[1][i]; }
         int32_t top = 0;                                      /* the highest |sample|, compared as integers: same order, and vectorises */
         for (int c = 0; c < 2; c++) {

@@ -48,7 +48,7 @@ static void live_turn(int slot, int d) {
     undo_push(570 + slot); song_lock();
     if (type == LIVE_CHANNEL) {                             /* which of the channel's settings: both directions share it */
         uint8_t *sp = &g_song.tr[g_ui.track].stick_p[slot / 2];
-        do *sp = (uint8_t)((*sp + (d > 0 ? 1 : NPARAMS - 1)) % NPARAMS); while (!*synth_param_label(*sp) && !param_mixer(*sp));
+        do *sp = (uint8_t)((*sp + (d > 0 ? 1 : NPARAMS - 1)) % NPARAMS); while (!param_reaches(g_ui.track, *sp) || (!*synth_param_label(*sp) && !param_mixer(*sp)));
     } else g_song.live_set[slot] = (uint8_t)clampi(g_song.live_set[slot] + d * live_setting_step(type), 0, 127);
     song_unlock();
 }

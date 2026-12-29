@@ -69,6 +69,13 @@ the Cortex-A35: it runs instructions in order, waits 4 to 8 cycles for each floa
 
 `test/lite.py` checks note ends and extreme settings on both the NEON and the SSE2 code.
 
+### WAVE4ALL (`src/wave.cpp`)
+
+One engine per channel, up to WAVE4ALL CHANNELS. Eight values reach it, `P_M1` to `P_M8`: the controls named in the sound's
+`play_knobs`. `param_reaches()` says which settings a channel has, for the page, the MATRIX and the sticks. A control whose
+module the sound leaves off carries a switch (`Inst::wake`) that turns the module on away from the sound's own value.
+`test/wave-page.py --all` renders every control of every sound at both ends.
+
 ### The voice of songs from before 1.3.4 (`src/synth.c`)
 
 A channel with `voice` 0 uses the earlier engine: a pool of 20 voices, 12 shapes x 4 frames with seven octave versions, a

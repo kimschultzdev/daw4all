@@ -67,7 +67,7 @@ static void turn_by(int id, int n) {
     } else if (id >= UI_CTL_MATRIX_BASE) {
         int k = id - UI_CTL_MATRIX_BASE, r = g_ui.mat_top + k / 4;
         if (r < tr->nmod) { song_lock(); ModSlot *m = &tr->mod[r];
-            if (k % 4 == 0) m->src = (uint8_t)((m->src + one + NMODSRC) % NMODSRC); else if (k % 4 == 1) m->dst = (uint8_t)((m->dst + one + NPARAMS) % NPARAMS); else m->amount = (int8_t)clampi(m->amount + n * 2, -127, 127);
+            if (k % 4 == 0) m->src = (uint8_t)((m->src + one + NMODSRC) % NMODSRC); else if (k % 4 == 1) do m->dst = (uint8_t)((m->dst + one + NPARAMS) % NPARAMS); while (!param_reaches(t, m->dst)); else m->amount = (int8_t)clampi(m->amount + n * 2, -127, 127);
             route_wrote(tr, r); song_unlock(); }
     } else if (id >= UI_CTL_MIX_BASE) mix_turn((id - UI_CTL_MIX_BASE) / 16 - 4, (id - UI_CTL_MIX_BASE) % 16, n);
     g_ui.dirty = 1;
@@ -76,6 +76,7 @@ static void turn_reset(int id) {
     int t = g_ui.track;
     if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + NPARAMS) {        /* as the sound has it */
         Track was = g_song.tr[t]; int k = id - UI_CTL_SYNTH_KNOB_BASE, own = is_wave_track(t) ? wave_knob_default(t, k) : -1;
+        if (param_mixer(k) && is_wave_track(t)) { mix_reset(t, mix_row_of(k)); return; }
         if (own >= 0) was.p[k] = (uint8_t)own; else preset_apply(&was, was.engine, was.preset);
         undo_push(0);
         if (syn_pad_mode(&g_song.tr[t]) && pp_index(k) >= 0) { song_lock(); g_song.tr[t].sa_pp[g_ui.sa_pad][pp_index(k)] = 0; song_unlock(); }
@@ -277,6 +278,7 @@ void pointer_down(int x, int y, int button, int clicks, int mods) {
     if (id >= UI_CTL_SYNTH_PANEL_BASE && id < UI_CTL_SYNTH_PANEL_BASE + 7) {
         int i = id - UI_CTL_SYNTH_PANEL_BASE; if (g_ui.syn_panel != i) g_ui.syn_knob_bank = 0; g_ui.syn_row = 2; g_ui.syn_panel = i;
         if (g_song.tr[g_ui.track].engine == ENG_SA && i >= 4) sample_action(g_ui.track, button == 1 ? ACT_BACK : ACT_OK, 0);
+        else if (button == 0) wave_buttons(g_ui.track, i);
         return;
     }
     if (id >= UI_CTL_SA_PAD_BASE && id < UI_CTL_SA_PAD_BASE + SA_PADS) { g_ui.syn_row = 2; g_ui.syn_panel = 0; g_ui.sa_pad = id - UI_CTL_SA_PAD_BASE; g_ui.sa_bank = g_ui.sa_pad / 8; audition(g_ui.track, track_note(g_ui.track), 110); return; }

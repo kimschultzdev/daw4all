@@ -84,6 +84,13 @@ struct Inst {
     bool kidx[WAVE_KNOBS] = {};
     float klast[WAVE_KNOBS];
     unsigned char kdef[WAVE_KNOBS] = {};     /* where the sound has them */
+    /* Some sounds put a control on the page whose module they leave switched off (DIST DRIVE without
+     * distortion). Turning it away from the sound's own value switches the module on, back there off. */
+    vital::Value *wake[WAVE_KNOBS] = {};     /* the switch, or null = the control works as it is */
+    float asleep[WAVE_KNOBS] = {}, awake[WAVE_KNOBS] = {};
+    std::atomic<int> wakes{0};               /* 0 on channels from before 1.3.4: they sound as they were saved */
+    int wakes_now = -1;
+    bool sync[WAVE_KNOBS] = {};              /* POSITION of a table with one frame: hard sync instead, from none upwards */
     Pend pend[64];
     int npend = 0;
     long silent = 0;
@@ -127,6 +134,50 @@ static void bind_knobs(Inst *I) {
         I->klo[k] = d.min; I->khi[k] = d.max;
         I->kidx[k] = d.value_scale == vital::ValueDetails::kIndexed;
         I->klast[k] = -1;
+        I->wake[k] = nullptr;
+        const std::string &n = I->knob[k];
+        static const char *const MODULE[] = { "filter_1_", "filter_2_", "osc_1_", "osc_2_", "osc_3_", "sample_", "distortion_", "reverb_", "delay_", "chorus_", "phaser_", "flanger_", "compressor_" };
+        auto sleeper = [&](const std::string &sw, float need, float to) {
+            auto c = I->C.find(sw);
+            if (c == I->C.end() || c->second->value() >= need) return false;
+            I->wake[k] = c->second; I->asleep[k] = c->second->value(); I->awake[k] = to; return true;
+        };
+        for (const char *m : MODULE) if (!n.compare(0, strlen(m), m)) {
+            const std::string pre(m);
+            if (!sleeper(pre + "on", .5f, 1) && n == pre + "unison_detune") sleeper(pre + "unison_voices", 1.5f, 2);
+            break;
+        }
+        const bool pos1 = n == "osc_1_wave_frame", pos2 = n == "osc_2_wave_frame";
+        I->sync[k] = false;
+        if ((pos1 || pos2) && I->e->getWavetable(pos2)->numFrames() < 2) {
+            const std::string pre = pos1 ? "osc_1_" : "osc_2_";
+            vital::Value *type = I->C[pre + "distortion_type"], *amt = I->C[pre + "distortion_amount"];
+            if (type->value() < 1.5f && !I->wake[k]) {                                    /* no other warp in the way */
+                if (type->value() < .5f) { I->wake[k] = type; I->asleep[k] = 0; I->awake[k] = 1; }
+                I->sync[k] = true; I->kv[k] = amt; I->klo[k] = amt->value(); I->khi[k] = 1; I->kidx[k] = false;
+            }
+        }
+        if (!n.compare(0, 9, "filter_1_") && !I->wake[k]) {                                /* a filter nothing goes through */
+            vital::Value *past = nullptr; bool fed = false;
+            for (const char *src : { "osc_1_", "osc_2_", "osc_3_", "sample_" }) {
+                if (I->C[std::string(src) + "on"]->value() < .5f) continue;
+                vital::Value *to = I->C[std::string(src) + "destination"]; const int d = (int)to->value();
+                if (d == 0 || d == 2) fed = true; else if (d == 3 && !past) past = to;
+            }
+            if (!fed && past) { I->wake[k] = past; I->asleep[k] = past->value(); I->awake[k] = 0; }
+        }
+    }
+    I->wakes_now = -1;
+}
+/* audio thread, when a control moved: switch what now has to be on or off */
+static void wake_modules(Inst *I, const float *p) {
+    I->wakes_now = I->wakes.load(std::memory_order_relaxed);
+    for (int k = 0; k < WAVE_KNOBS; ++k) {
+        if (!I->wake[k]) continue;
+        bool on = false;                                      /* one switch can belong to several controls */
+        for (int j = 0; j < WAVE_KNOBS; ++j) if (I->wake[j] == I->wake[k] && fabsf(p[j] - I->kdef[j] / 127.f) > .5f / 127) on = true;
+        const float to = on && I->wakes_now ? I->awake[k] : I->asleep[k];
+        if (I->wake[k]->value() != to) I->wake[k]->set(to);
     }
 }
 
@@ -316,16 +367,16 @@ extern "C" int wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]) {
     std::string note;
     audio_lock();
     if (pre_ok(i)) { inst_load(I, g_pre[i].path, &note); I->preset = i; }
+    unsigned char unasked[WAVE_KNOBS];
+    if (!knobs_out) knobs_out = unasked;
+    for (int k = 0; k < WAVE_KNOBS; ++k) {                /* before the audio thread puts the channel's values in */
+        float v = I->kv[k] ? I->kv[k]->value() : 0;
+        float u = I->khi[k] > I->klo[k] ? (v - I->klo[k]) / (I->khi[k] - I->klo[k]) : 0;
+        I->kdef[k] = knobs_out[k] = (unsigned char)std::max(0, std::min(127, (int)lroundf(u * 127)));
+    }
     g_live[t].store(I);
     audio_unlock();
     if (!note.empty()) d4a_log("wave: %s", note.c_str());
-    unsigned char unasked[WAVE_KNOBS];
-    if (!knobs_out) knobs_out = unasked;
-        for (int k = 0; k < WAVE_KNOBS; ++k) {
-            float v = I->kv[k] ? I->kv[k]->value() : 0;
-            float u = I->khi[k] > I->klo[k] ? (v - I->klo[k]) / (I->khi[k] - I->klo[k]) : 0;
-            I->kdef[k] = knobs_out[k] = (unsigned char)std::max(0, std::min(127, (int)lroundf(u * 127)));
-        }
     return 1;
 }
 extern "C" int wave_knob_default(int t, int k) { return wave_has(t) && k >= 0 && k < WAVE_KNOBS && g_inst[t]->preset >= 0 ? g_inst[t]->kdef[k] : -1; }
@@ -349,19 +400,28 @@ extern "C" void wave_move(int from, int to) {   /* a channel moved / was deleted
     audio_unlock();
 }
 
+extern "C" void wave_wakes(int t, int on) { if (wave_has(t)) g_inst[t]->wakes.store(on != 0, std::memory_order_relaxed); }
 extern "C" const char *wave_knob_name(int t, int k) {
-    static char buf[WAVE_KNOBS][24];
+    static char buf[WAVE_KNOBS][40];
     if (t < 0 || t >= WAVE_MAX_TRACKS || !g_inst[t] || k < 0 || k >= WAVE_KNOBS) return "--";
+    if (g_inst[t]->sync[k]) return g_inst[t]->knob[k][4] == '2' ? "OSC 2 SYNC" : "OSC 1 SYNC";
     const std::string &n = g_inst[t]->knob[k];
     const vital::ValueDetails &d = vital::Parameters::getDetails(n);
     snprintf(buf[k], sizeof buf[k], "%s", (d.display_name.empty() ? n : d.display_name).c_str());
     for (char *p = buf[k]; *p; ++p) *p = (char)toupper((unsigned char)*p);
+    /* short enough for a dial, a list and a stick direction */
+    static const char *const SHORT[][2] = { { "OSCILLATOR", "OSC" }, { "ENVELOPE", "ENV" }, { "DISTORTION", "DIST" }, { "MODULATION", "MOD" }, { "UNISON ", "" }, { "WAVE FRAME", "WAVE" }, { "FILTER 1 ", "" }, { "PORTAMENTO TIME", "GLIDE" }, { "SPECTRAL MORPH", "MORPH" }, { "DRY/WET", "MIX" }, { "DRY WET", "MIX" } };
+    std::string s = buf[k];
+    for (const auto &w : SHORT) { size_t at = s.find(w[0]); if (at != std::string::npos) s.replace(at, strlen(w[0]), w[1]); }
+    snprintf(buf[k], sizeof buf[k], "%s", s.c_str());
     return buf[k];
 }
 
 extern "C" void wave_knob_text(int t, int k, int v127, char *buf, int len) {
     if (t < 0 || t >= WAVE_MAX_TRACKS || !g_inst[t] || k < 0 || k >= WAVE_KNOBS) { snprintf(buf, len, "%d", v127); return; }
     Inst *I = g_inst[t];
+    if (I->wake[k] && (v127 == I->kdef[k] || !I->wakes.load(std::memory_order_relaxed))) { snprintf(buf, len, "OFF"); return; }
+    if (I->sync[k]) { snprintf(buf, len, "%d%%", v127 * 100 / 127); return; }
     float v = I->klo[k] + (I->khi[k] - I->klo[k]) * v127 / 127.f;
     const vital::ValueDetails &d = vital::Parameters::getDetails(I->knob[k]);
     if (d.string_lookup) {
@@ -411,13 +471,17 @@ extern "C" int wave_render(int t, float *l, float *r, int n, const float *p, dou
     Inst *I = t >= 0 && t < WAVE_MAX_TRACKS ? g_live[t].load(std::memory_order_acquire) : nullptr;
     if (!I) return 0;
     vital::SoundEngine *E = I->e;
+    bool moved = false;
+    if (I->wakes_now != I->wakes.load(std::memory_order_relaxed)) for (float &x : I->klast) x = -1;
     for (int k = 0; k < WAVE_KNOBS; ++k) {   /* knobs: automation, sticks and the matrix arrive here */
         if (!I->kv[k] || fabsf(p[k] - I->klast[k]) < 0.5f / 127) continue;
         float v = I->klo[k] + (I->khi[k] - I->klo[k]) * p[k];
+        if (I->sync[k] && !I->wakes.load(std::memory_order_relaxed)) v = I->klo[k];
         if (I->kidx[k]) v = roundf(v);
         I->kv[k]->set(v);
-        I->klast[k] = p[k];
+        I->klast[k] = p[k]; moved = true;
     }
+    if (moved) wake_modules(I, p);
     if ((float)bpm != I->bpm) { I->bpm = (float)bpm; E->setBpm(I->bpm); }
     /* silence gate: no voices, nothing waiting, quiet for half a second -> skip the engine */
     if (I->npend == 0 && I->voices == 0 && I->silent > g_rate / 2) return 0;

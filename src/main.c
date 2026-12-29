@@ -224,6 +224,8 @@ static void run_cmd(char *c) {
         if (!IS("keydown")) keys_up(sc, g_vt);
     }
     else if (IS("text")) keys_text(v);
+    else if (IS("route")) { int q[3] = { 0 }; sscanf(v, "%d.%d.%d", q, q + 1, q + 2); g_ui.mat_row = q[0]; g_ui.mat_col = q[1]; g_ok_key = 1; do_action(q[2] > 0 ? ACT_RIGHT : ACT_LEFT); g_ok_key = 0; }
+    else if (IS("dst"))   d4a_log("test: dst %d", g_song.tr[g_ui.track].mod[g_ui.mat_row].dst);
     else if (IS("page"))  d4a_log("test: page %d", g_ui.tab);
     else if (IS("sel"))   g_ui.ov_sel = atoi(v);
     else if (IS("notes")) { int n[16], c = keys_held(n, 16); char b[80] = ""; for (int i = 0; i < c; i++) snprintf(b + strlen(b), sizeof b - strlen(b), " %d", n[i]); d4a_log("test: held%s", b); }
@@ -644,7 +646,7 @@ int main(int argc, char **argv) {
         if (!g_ui.dirty) {
             /* Wake on SDL input between frames. A pad hit shouldn't have
              * to wait for the next 30 Hz playhead redraw. */
-            int animated = playing || t <= g_ui.toast_until + .1 || (g_ui.tab == TAB_MATRIX && g_song.tr[g_ui.track].nmod);   /* its LFO bars move */
+            int animated = playing || t <= g_ui.toast_until + .1 || (g_ui.tab == TAB_MATRIX && g_song.tr[g_ui.track].nmod) || atomic_load(&g_play.scope_live);   /* its LFO bars move */
             wait_ms = animated ? clampi((int)ceil(1000 * (last_draw + 1./30 - t)), 0, 34) : 250;
             for (int b = 0; b < B_COUNT; b++)
                 if (g_pad.down[b] && g_pad.rep_next[b] > 0 && ACT_REPEAT[g_pad.action[b]]) { double w = (g_pad.rep_next[b] - t) * 1000; if (w < wait_ms) wait_ms = w < 1 ? 1 : (int)w; }

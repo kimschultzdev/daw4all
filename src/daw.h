@@ -191,6 +191,7 @@ int  keys_shortcut(int i, const char **group, const char **keys, const char **wh
  * The audio thread publishes these once per callback; the UI only reads them,
  * except stick[] and cur_track, which the UI writes and the audio thread reads. */
 enum { LAUNCH_NONE = -4, LAUNCH_STOP = -2, LAUNCH_FOLLOW = -1 };   /* PERFORM: >= 0 = a launched clip */
+enum { SCOPE_N = 2048 };
 typedef struct {
     _Atomic int      playing;
     _Atomic int64_t  tick_x1000;   /* playhead in 1/1000 ticks */
@@ -202,6 +203,10 @@ typedef struct {
     _Atomic int      peak[NMETERS];   /* x1000, highest since the UI last took it; [MAX_TRACKS] = master, then FX A and FX B */
     _Atomic int      ln_mode[MAX_TRACKS], ln_pend[MAX_TRACKS];
     _Atomic int      stick[4];     /* left x, y, right x, y: -1000..1000 */
+    _Atomic int      scope_track;        /* SYNTH page: draw what this channel plays, -1 = nobody looks */
+    _Atomic int      scope_live;         /* it is not silence */
+    _Atomic unsigned scope_at;
+    _Atomic short    scope[SCOPE_N];     /* the last SCOPE_N samples, a ring that ends at scope_at */
     _Atomic int      mod_now[NMODSRC];   /* MATRIX sources of the selected channel now, -1000..1000 */
     _Atomic int      live[4];      /* the same, or where PERFORM holds them after L3 / R3 */
     _Atomic int      stick_edit;   /* 1: SYNTH tab, both sticks turn the selected knob (audio must not also move stick_p) */

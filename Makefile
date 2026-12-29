@@ -177,6 +177,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/limits.py ./build/$(BIN).host
 	python3 test/mouse-keys.py ./build/$(BIN).host
 	python3 test/docs.py ./build/$(BIN).host
+	python3 test/wave-page.py ./build/$(BIN).host
 	python3 tools/themes.py --check
 	python3 test/sample-page.py ./build/$(BIN).host
 	python3 test/mixer.py ./build/$(BIN).host

@@ -179,7 +179,16 @@ Each channel has its own instrument, saved with the song:
 - **Your own WAVE4ALL sounds** (handheld, Windows and Linux): copy `.w4p` files into the `wave` folder and restart. Songs
   find sounds by file name, so adding files is safe; renaming one is not. A missing sound plays INIT and says so.
 
-**The page.** Panels: OSCILLATORS, FILTER, AMP ENVELOPE, FILTER ENVELOPE, LFO 1, LFO 2 and VOICE. The pictures are drawn
+**The WAVE4ALL page** shows what reaches the sound and nothing else:
+
+- **SOUND 1-4, SOUND 5-8:** the eight controls the sound brings, with their own names. **OFF** means the sound leaves that part
+  switched off; turning the control switches it on, and B off again.
+- **OUTPUT:** what the channel plays now, with LEVEL, PAN and the two sends · **TONE:** the strip's EQ curve and COMP.
+- Below: **PRESETS**, **MATRIX** and **ENGINE** (how many channels may use WAVE4ALL). A opens them.
+
+The sticks, A, B and hold A work as on the LITE page.
+
+**The LITE page.** Panels: OSCILLATORS, FILTER, AMP ENVELOPE, FILTER ENVELOPE, LFO 1, LFO 2 and VOICE. The pictures are drawn
 from the settings: what you see is what plays.
 
 - **D-pad** moves between panels. The **two sticks turn four knobs at once**: L left/right, L up/down, R left/right,
@@ -194,7 +203,7 @@ from the settings: what you see is what plays.
 - **VOICE:** FM (oscillator 2 bends oscillator 1), CHORUS, GLIDE, SYNC.
 
 A song from before 1.3.4 keeps the old LITE voice and sounds the same. Picking a sound in the preset menu moves that channel
-to the new voice. On WAVE4ALL the page shows the eight knobs its sound offers.
+to the new voice.
 
 ## MATRIX
 A list of routes for the channel: SOURCE | DESTINATION | AMOUNT. It starts with one free row, and there is always one more:

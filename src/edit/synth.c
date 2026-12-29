@@ -262,6 +262,13 @@ static int sample_action(int t, int a, int held) {
     else audition(t, track_note(t), 104);
     return 1;
 }
+static int mix_default(int ch, int row); static int mix_row_of(int k);
+static int wave_buttons(int t, int panel) {               /* WAVE4ALL's three cells */
+    if (panel < 4 || !is_wave_track(t)) return 0;
+    if (panel == 4) plugins_open(); else if (panel == 5) g_ui.tab = TAB_MATRIX;
+    else { g_ui.overlay = OV_SETTINGS; g_ui.set_page = SET_SONG; g_ui.ov_sel = 13; g_ui.ov_scroll = 0; }
+    return 1;
+}
 static void synth_action(int a) {
     int t = g_ui.track, held = ok_held();
     Track *tr = &g_song.tr[t];
@@ -294,6 +301,7 @@ static void synth_action(int a) {
     }
     if (a == ACT_OK && !held) {
         if (row <= 1) { plugins_open(); return; }
+        if (synth_surface(tr) && wave_buttons(t, g_ui.syn_panel)) return;
         if (track_kit(tr) && row == 5 && g_ui.sa_scope && g_ui.syn_col == 1) {   /* RESET PAD */
             undo_push(0); song_lock(); memset(tr->sa_pp[g_ui.sa_pad], 0, SA_PP); song_unlock();
             ui_toast("%s follows the channel again", sa_pad_names[g_ui.sa_pad]); return;
@@ -355,8 +363,8 @@ static void synth_action(int a) {
         undo_push(0);
         for (int i = 0; i < 4; i++) {
             int k = pp[first + i];
-            if (k < 0 || k == P_VOL || (wave && k > P_M8)) continue;
-            set_param(t, k, wave ? kn[k - P_M1] : was.p[k]);
+            if (k < 0 || (k == P_VOL && !wave)) continue;
+            set_param(t, k, wave && param_mixer(k) ? mix_default(t, mix_row_of(k)) : wave ? kn[k - P_M1] : was.p[k]);
         }
         ui_toast("Back to the preset: %s %s %s %s", synth_param_label(pp[first]), synth_param_label(pp[first + 1]), synth_param_label(pp[first + 2]), synth_param_label(pp[first + 3]));
         return;

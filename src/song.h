@@ -90,6 +90,7 @@ enum { P_M1, P_M2, P_M3, P_M4, P_M5, P_M6, P_M7, P_M8,   /* engine macros */
        NPARAMS };
 
 /* the mixer strip: a preset never touches these */
+int param_reaches(int t, int k);         /* synth.c: does it change the channel's sound? */
 static inline int param_mixer(int k) { return (k >= P_VOL && k <= P_COMP) || k == P_EQMID || k == P_DUCK; }
 
 typedef struct {

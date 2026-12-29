@@ -353,6 +353,8 @@ static void autosave_tick(double t) {
 }
 
 void edit_tick(double t) {
+    { int see = g_ui.tab == TAB_SYNTH && is_wave_track(g_ui.track) ? g_ui.track : -1;      /* the scope */
+      if (atomic_exchange(&g_play.scope_track, see) != see) atomic_store(&g_play.scope_live, 0); }
     if (g_aud.track >= 0 && t >= g_aud.off_at) { cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 }); g_aud.track = -1; }
     if (g_render_at > 0 && t >= g_render_at) { g_render_at = 0; if (g_ui.clip >= 0) audio_clip_render(g_ui.clip); g_ui.dirty = 1; }
     atomic_store(&g_play.cur_track, g_ui.track);

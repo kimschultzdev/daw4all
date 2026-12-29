@@ -30,6 +30,7 @@ uint8_t *mix_ref(int ch, int row) {
     if (ch == MIX_MASTER) return row == 0 ? &s->comp : row == 6 ? &s->master_vol : NULL;
     return NULL;
 }
+static int mix_row_of(int k) { for (int i = 0; i < MIX_ROWS; i++) if (MIX_ROW_PARAM[i] == k) return i; return 0; }
 static int mix_default(int ch, int row) {
     static const uint8_t CH[MIX_ROWS] = { [1] = 0, [2] = 18, [3] = 64, [4] = 64, [5] = 64, [6] = 80, [11] = 64 };
     if (ch >= 0) return CH[row];

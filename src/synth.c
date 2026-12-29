@@ -476,12 +476,20 @@ static const int8_t PANEL_SA[7][2][6] = {
     { { P_M1 + SA_TUNE, P_M1 + SA_LENGTH, P_M1 + SA_TONE, P_M1 + SA_GAIN, -1, -1 } }, { { P_M1 + SA_TUNE, P_M1 + SA_START, P_M1 + SA_LENGTH, P_M1 + SA_REVERSE, P_M1 + SA_MODE, -1 } },
     { { P_ATK, P_DEC, P_SUS, P_REL, -1, -1 } }, { { P_M1 + SA_TONE, P_M1 + SA_GAIN, P_M1 + SA_VELOCITY, P_PAN, -1, -1 } },
     { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+/* WAVE4ALL: the sound's own eight controls, then what the channel does with it. Nothing else reaches the
+ * engine, so nothing else is shown. The three cells below are buttons. */
+static const int8_t PANEL_WAVE[7][2][6] = {
+    { { P_M1, P_M2, P_M3, P_M4, -1, -1 } }, { { P_M5, P_M6, P_M7, P_M8, -1, -1 } },
+    { { P_VOL, P_PAN, P_SENDA, P_SENDB, -1, -1 } }, { { P_EQLO, P_EQMID, P_EQHI, P_COMP, -1, -1 } },
+    { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+/* does setting k of channel t reach the sound? WAVE4ALL takes eight, the rest of its sound is in the preset */
+int param_reaches(int t, int k) { return !is_wave_track(t) || k <= P_M8 || param_mixer(k); }
 int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA; }
 static int ui_sa(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine == ENG_SA; }
 static int panel_n(const int8_t *p) { int n = 0; while (n < 6 && p[n] >= 0 && (n < 4 || p[n])) n++; return n; }
 /* step = how often A was pressed: the page it shows and the first of the four knobs under the sticks */
 int synth_panel(int panel, int step, int out[6], int *first) {
-    const int8_t (*p)[6] = (ui_sa() ? PANEL_SA : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
+    const int8_t (*p)[6] = (ui_sa() ? PANEL_SA : ui_wave() ? PANEL_WAVE : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
     const int n0 = panel_n(p[0]), two = ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
     step = ((step % (w0 + w1)) + w0 + w1) % (w0 + w1);
     const int page = step >= w0;
@@ -494,7 +502,9 @@ const char *synth_param_label(int k) {
         [P_LEVEL1] = "LVL1", [P_LEVEL2] = "LVL2", [P_DETUNE] = "DETUNE", [P_DRIVE] = "DRIVE", [P_LFO_RATE] = "RATE", [P_LFO_AMT] = "AMT", [P_LFO_DEST] = "DEST", [P_NOISE] = "NOISE",
         [P_ATK] = "ATTACK", [P_DEC] = "DECAY", [P_SUS] = "SUSTAIN", [P_REL] = "RELEASE", [P_VOL] = "LEVEL", [P_PITCH2] = "PITCH2", [P_FDEC] = "F.DEC", [P_VELF] = "VELF", [P_SUB] = "SUB", [P_WIDTH] = "WIDTH",
         [P_FATK] = "F.ATT", [P_FDCY] = "F.DEC", [P_FSUS] = "F.SUS", [P_FREL] = "F.REL", [P_LFO2_RATE] = "RATE", [P_LFO2_AMT] = "AMT", [P_LFO2_DEST] = "DEST", [P_LFO2_SHAPE] = "SHAPE", [P_LFO_SHAPE] = "SHAPE",
-        [P_FKEY] = "KEY", [P_ADEPTH] = "DEPTH", [P_FCURVE] = "CURVE", [P_FM] = "FM", [P_FTYPE] = "TYPE", [P_CHORUS] = "CHORUS", [P_GLIDE] = "GLIDE", [P_LSYNC] = "SYNC", [P_PENV] = "PITCH", [P_POSENV] = "POS" };
+        [P_FKEY] = "KEY", [P_ADEPTH] = "DEPTH", [P_FCURVE] = "CURVE", [P_FM] = "FM", [P_FTYPE] = "TYPE", [P_CHORUS] = "CHORUS", [P_GLIDE] = "GLIDE", [P_LSYNC] = "SYNC", [P_PENV] = "PITCH", [P_POSENV] = "POS",
+        [P_SENDA] = "SEND A", [P_SENDB] = "SEND B", [P_EQLO] = "LOW", [P_EQMID] = "MID", [P_EQHI] = "HIGH", [P_COMP] = "COMP", [P_DUCK] = "DUCK" };
+    if (k <= P_M8 && k >= P_M1 && ui_wave()) return wave_knob_name(g_ui.track, k);
     if (k == P_PAN) return "PAN";
     if (ui_sa() && k >= P_M1 && k <= P_M8) return sa_macros[k - P_M1];
     return (unsigned)k < NPARAMS && N[k] ? N[k] : "";
@@ -505,6 +515,8 @@ const char *synth_param_text(const Track *tr, int k, char *b, int n) {
     static const char *DEST[3] = { "FILT", "PITCH", "WT" }, *SHAPE[4] = { "SIN", "TRI", "SQR", "SAW" }, *DEST6[6] = { "FILT", "PITCH", "WT", "LEVEL", "PAN", "FM" }, *SHAPE5[5] = { "SIN", "TRI", "SQR", "SAW", "RND" };
     if (k == P_PAN) { if (v == 64) return "CENTRE"; snprintf(b, n, "%s %d", v < 64 ? "L" : "R", abs(v - 64) * 100 / 63); return b; }
     if (tr->engine == ENG_SA && k <= P_M8) return plugin_knob_text(ENG_SA, k - P_M1, v, b, n);
+    if (k <= P_M8 && tr->engine <= ENG_PLUCK && ui_wave()) { wave_knob_text(g_ui.track, k, v, b, n); return b; }
+    if (k == P_EQLO || k == P_EQHI || k == P_EQMID) { if (v == 64) return "0dB"; snprintf(b, n, "%+.1fdB", 24.08f * (x - .5f)); return b; }
     switch (k) {
     case P_M5: { float hz = knob_hz(x); snprintf(b, n, hz >= 1000 ? "%.1fk" : "%.0fHz", hz >= 1000 ? hz / 1000 : hz); return b; }
     case P_ATK: case P_DEC: case P_REL: case P_FATK: case P_FDCY: case P_FREL: snprintf(b, n, "%.0fms", knob_time(x) * 1000); return b;

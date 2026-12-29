@@ -86,6 +86,7 @@ const char *PARAM_NAME[NPARAMS] = {
 const char *track_param(int t, int k) {
     if ((unsigned)k >= NPARAMS) return "?";
     if (k < 8 && g_song.tr[t].engine == ENG_SA) return sa_macros[k];
+    if (k < 8 && is_wave_track(t)) return wave_knob_name(t, k);
     return PARAM_NAME[k];
 }
 const PickCat *matrix_categories(int kind, int *n) {
@@ -99,6 +100,11 @@ const PickCat *matrix_categories(int kind, int *n) {
     };
     if (kind == 1) { *n = MOD_PICK_CAT_N; return g_mod_pick; }
     if (g_song.tr[g_ui.track].engine == ENG_SA) { *n = sizeof sa / sizeof *sa; return sa; }
+    if (is_wave_track(g_ui.track)) {                       /* the sound's own names, and only what reaches it */
+        static PickItem own[8]; static PickCat w[2]; for (int k = 0; k < 8; k++) own[k] = (PickItem){ wave_knob_name(g_ui.track, k), (uint8_t)k };
+        w[0] = (PickCat){ "SOUND", own, 8 }; w[1] = (PickCat){ "MIXER", PAR_MIX_ITEMS, 9 };
+        *n = 2; return w;
+    }
     *n = PARAM_PICK_CAT_N;
     return g_param_pick;
 }

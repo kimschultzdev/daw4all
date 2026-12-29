@@ -11,6 +11,8 @@
 - PERFORM: 12 live effects, one per stick direction, each with a setting; L3 / R3 hold a stick; LAUNCH from NOW to 4 BARS; LOOP, RECORD and PADS on the page; up to 64 clips per channel instead of 8.
 - MATRIX: starts with one row; a route for every source on every setting. The lists now include filter type, FM, chorus, glide, LFO sync and the pitch and position envelopes.
 - SYNTH: LITE and SAMPLE4ALL pages with panels, pictures drawn from the settings, and four knobs on the sticks. SAMPLE4ALL has a PAN and edits the whole kit or one pad.
+- WAVE4ALL: a page of its own. Up to now it showed 33 settings of which only the sound's eight controls and the mixer strip did anything. The MATRIX and the sticks offer only those too.
+- WAVE4ALL: 143 controls in 51 sounds did nothing, because their module was off in the sound or the table had one frame. Now turning them switches the module on; POSITION of a one-frame table is OSC SYNC. Channels saved before 1.3.4 keep their sound until you pick one again.
 - GEN: GATE from 10 to 200 % for MELODY, ALEATORIC, PARTICLES and HARMONY (chords and bass apart).
 - Songs: up to 1024 clips (was 160) with 512 notes each (was 192). Undo, autosave and playback cost what the song uses.
 - SETTINGS > THEME: UI SIZE in percent instead of three steps, SPLIT VIEW, KEYBOARD, and 12 themes: NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA. Themes come from `src/ui/themes.json` and must pass a contrast check.

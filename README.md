@@ -22,7 +22,7 @@ other size the handheld reports (landscape or portrait).
   flanger, phaser, drive, bit crush, gated reverb, resonator, auto pan and LFO filter.
 - **PERFORM:** choose the live effect on each stick direction, hold a stick with L3 / R3, set when clips launch, loop and pads on screen.
 - **MATRIX** starts with one row and takes as many routes as there are sources and settings.
-- **SYNTH:** new page for LITE with every setting, new page for SAMPLE4ALL with pads, waveform, envelope and tone.
+- **SYNTH:** new pages for LITE, SAMPLE4ALL and WAVE4ALL. On WAVE4ALL every control you see now changes the sound.
 - **GEN:** GATE for MELODY, ALEATORIC, PARTICLES and HARMONY.
 - **Lighter:** the demo song needs 44 % fewer CPU instructions than in 1.3.1, with the new sound engine included.
 - **Bigger songs:** up to 1024 clips of 512 notes each. A small song still costs as little as before.
