@@ -37,7 +37,7 @@
 #define NLANES       2           /* automation lanes per clip (the two stick axes) */
 #define LANE_EMPTY   255
 #define MAX_SAMPLES  48          /* loaded audio files */
-#define NSCENES      8           /* PERFORM slots per track */
+#define NSCENES      64          /* PERFORM slots per track */
 
 /* ---- instruments ------------------------------------------------------------
  * The main engine is the wavetable synthesizer (WAVETABLE). The names SYNTH,
@@ -212,6 +212,8 @@ void synth_sa_snapshot(int t, const Track *tr);
 enum { NMARKNAME = 9 };
 extern const char *MARK_NAME[NMARKNAME];
 
+enum { NLAUNCHQ = 5 };
+extern const int LAUNCH_TICKS[NLAUNCHQ]; extern const char *const LAUNCH_NAME[NLAUNCHQ];
 enum { REC_NOTES, REC_MIX, REC_INPUT };
 typedef struct {
     char    name[32];
@@ -227,6 +229,8 @@ typedef struct {
                                           * had until 1.3.4 */
     uint8_t rec_src;
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
+    uint8_t live_fx[8], live_set[8];     /* PERFORM: the effect on each stick direction and its setting (live.h) */
+    uint8_t launch_q;                    /* PERFORM: when a launched clip starts (LAUNCH_TICKS) */
     uint8_t duck_src;                    /* 1.25: the channel DUCK follows, + 1 (0 = the first drum kit, else channel 1) */
     uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
     int32_t mark_t[MAX_MARKS];

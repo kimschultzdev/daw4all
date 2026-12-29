@@ -188,13 +188,14 @@ static void draw_layer_hud(SDL_Rect b) {
         } else text_r(F_SEMI, S_SM, right_x + colw, foot, DIM, "RELEASE R2 TO CLOSE");
     } else if (kind == 2) {
         int colw = (w - 3 * pad) / 2;
-        text_fit(F_BOLD, S_SM, x + pad, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  DELAY / REVERB");
-        text_fit(F_BOLD, S_SM, x + pad + colw + pad, cy, colw, TEXT, "RIGHT STICK  \xC2\xB7  FILTER / ECHO / ROLL");
+        text_fit(F_BOLD, S_SM, x + pad, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  SENDS");
+        text_fit(F_BOLD, S_SM, x + pad + colw + pad, cy, colw, TEXT, "RIGHT STICK  \xC2\xB7  LIVE EFFECTS");
         int yy = cy + lh + u / 2;
-        text(F_SEMI, S_SM, x + pad, yy, DIM, "send A  =  delay");
-        text(F_SEMI, S_SM, x + pad, yy + lh, DIM, "send B  =  reverb");
-        text(F_SEMI, S_SM, x + pad + colw + pad, yy, DIM, "vertical  =  HPF / LPF");
-        text(F_SEMI, S_SM, x + pad + colw + pad, yy + lh, DIM, "left / right  =  roll / echo");
+        char v[64];
+        snprintf(v, sizeof v, "right  =  %s", FX_NAME[g_song.fx_type[0]]); text(F_SEMI, S_SM, x + pad, yy, DIM, v);
+        snprintf(v, sizeof v, "up  =  %s", FX_NAME[g_song.fx_type[1]]); text(F_SEMI, S_SM, x + pad, yy + lh, DIM, v);
+        snprintf(v, sizeof v, "up / down  =  %s / %s", LIVE_NAME[g_song.live_fx[6]], LIVE_NAME[g_song.live_fx[7]]); text_fit(F_SEMI, S_SM, x + pad + colw + pad, yy, colw, DIM, v);
+        snprintf(v, sizeof v, "left / right  =  %s / %s", LIVE_NAME[g_song.live_fx[4]], LIVE_NAME[g_song.live_fx[5]]); text_fit(F_SEMI, S_SM, x + pad + colw + pad, yy + lh, colw, DIM, v);
     }
 }
 

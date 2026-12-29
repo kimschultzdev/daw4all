@@ -17,6 +17,7 @@
  * between song_lock() / song_unlock() (see song.h). */
 #include "daw.h"
 #include "fx.h"
+#include "live.h"
 #include "wave.h"
 #include "midiclock.h"
 #include <dirent.h>

@@ -308,6 +308,11 @@ static void draw_hints(void) {
             break;
         }
         case TAB_PERFORM:
+            if (!g_ui.pads && g_ui.perf_zone == 2) {
+                int ty = g_song.live_fx[g_ui.perf_fx]; a = "next effect"; bb = "default"; xx = "off"; yy = "hold stick"; ha = ty == LIVE_OFF ? "effect" : "effect / setting";
+                break;
+            }
+            if (!g_ui.pads && g_ui.perf_zone == 1) { a = g_ui.perf_side == 2 ? "next" : "on / off"; ha = g_ui.perf_side == 1 ? NULL : g_ui.perf_side == 0 ? "move / length" : "change"; break; }
             if (!g_ui.pads) { a = "launch"; bb = "stop"; xx = "scene"; yy = "arrange"; }
             else x = hint_chip(x,cy,ch,"D-PAD + ABXY",track_kit(&g_song.tr[g_ui.track]) ? "drums" : "notes",DIM);
             x = hint_chip(x,cy,ch,BN[B_R2],track_kit(&g_song.tr[g_ui.track]) ? "bank" : "octave",DIM);

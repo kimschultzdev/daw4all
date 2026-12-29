@@ -9,6 +9,7 @@
  * lock), which is held only for the pointer swap itself. */
 #include "daw.h"
 #include "fx.h"
+#include "live.h"
 #include "project.h"
 #include "wave.h"
 #include <math.h>
@@ -250,6 +251,8 @@ static void samples_free(void) {
     for (int i = 0; i < MAX_SAMPLES; i++) { free(g_samples[i].data); free(g_samples[i].peaks); memset(&g_samples[i], 0, sizeof g_samples[i]); }
 }
 
+const int LAUNCH_TICKS[NLAUNCHQ] = { 0, TPB, BAR_TICKS, 2 * BAR_TICKS, 4 * BAR_TICKS };
+const char *const LAUNCH_NAME[NLAUNCHQ] = { "NOW", "NEXT BEAT", "NEXT BAR", "2 BARS", "4 BARS" };
 static void song_defaults(Song *s) {
     memset(s, 0, sizeof *s);
     snprintf(s->name, sizeof s->name, "SONG");
@@ -258,6 +261,7 @@ static void song_defaults(Song *s) {
     s->master_vol = 100; s->dly_time = 40; s->dly_fb = 50; s->rev_size = 80; s->rev_damp = 60; s->comp = 30;
     s->ret_a = 100; s->ret_b = 100;
     s->fx_type[0] = FX_DELAY; s->fx_type[1] = FX_REVERB; s->fx_p3[0] = 64; s->fx_p3[1] = 0;
+    live_defaults(s->live_fx, s->live_set); s->launch_q = 2;
     static const struct { const char *n; int e, p; } T[MAX_TRACKS] = {
         { "SUB", ENG_BASS, 0 }, { "BASS", ENG_BASS, 5 }, { "LEAD", ENG_LEAD, 0 }, { "PAD", ENG_PAD, 0 },
         { "PLUCK", ENG_PLUCK, 0 }, { "KEYS", ENG_KEYS, 0 }, { "SYNTH", ENG_SYNTH, 6 }, { "AUDIO", ENG_SAMPLER, 0 },
@@ -812,8 +816,10 @@ int song_save(const char *path) {
     if (!f) return -1;
     const Song *s = &g_song;
     fprintf(f, "daw4all 1.2\nname %s\nbpm %.3f\nkey %d %d\nloop %d %d %d\ntracks %d\n", s->name, s->bpm, s->key, s->scale, s->loop_start, s->loop_len, s->loop_on, s->track_count);
-    fprintf(f, "master %d %d %d %d %d %d %d %d %d %d %d %d %d\n", s->master_vol, s->dly_time, s->dly_fb, s->rev_size, s->rev_damp, s->comp, s->rec_src, s->ret_a, s->ret_b,
+    fprintf(f, "master %d %d %d %d %d %d %d %d %d %d %d %d %d", s->master_vol, s->dly_time, s->dly_fb, s->rev_size, s->rev_damp, s->comp, s->rec_src, s->ret_a, s->ret_b,
             s->fx_type[0], s->fx_type[1], s->fx_p3[0], s->fx_p3[1]);        /* older versions read the first nine */
+    for (int k = 0; k < 8; k++) fprintf(f, " %d %d", s->live_fx[k], s->live_set[k]);
+    fprintf(f, " %d\n", s->launch_q);
     if (s->swing > 50) fprintf(f, "swing %d\n", s->swing);
     if (s->duck_src) fprintf(f, "duck %d\n", s->duck_src);
     for (int m = 0; m < s->mark_n && m < MAX_MARKS; m++) fprintf(f, "mark %d %d\n", s->mark_t[m], s->mark_name[m]);
@@ -927,7 +933,7 @@ static int project_parse(FILE *f, Project *pr) {
         if (!*line) continue;
         if (end) return -1;
         if (!strcmp(line, "end")) { end = 1; continue; }
-        int a[24] = {0}, fx[4]; float x[10]; static char str[1200]; char extra; int used = 0;
+        int a[24] = {0}; float x[10]; static char str[1200]; char extra; int used = 0;
         /* Refuse oversized integer tokens before scanf can narrow them. Names,
          * filenames, hex lanes and generator blobs are not decimal fields. */
         if (strncmp(line, "name ", 5) && strncmp(line, "gen4all ", 8)) {
@@ -966,10 +972,14 @@ static int project_parse(FILE *f, Project *pr) {
             tr->preset = tr->engine == ENG_SA ? clampi(a[2], 0, SA_PRESETS-1) : a[2]; tr->mute = a[3]; tr->solo = a[4];
             tr->stick_p[0] = a[5]; tr->stick_p[1] = a[6]; snprintf(tr->name, sizeof tr->name, "%s", str);
         }
-        else if ((a[9] = sscanf(line, "master %d %d %d %d %d %d %d %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5], &a[6], &a[7], &a[8], &fx[0], &fx[1], &fx[2], &fx[3])) >= 6) {
-            s->master_vol = a[0]; s->dly_time = a[1]; s->dly_fb = a[2]; s->rev_size = a[3]; s->rev_damp = a[4]; s->comp = a[5]; s->rec_src = (unsigned)a[6] < 3 ? a[6] : 0;
-            if (a[9] >= 9) { s->ret_a = a[7]; s->ret_b = a[8]; }
-            if (a[9] >= 13) for (int k = 0; k < 2; k++) { s->fx_type[k] = (uint8_t)((unsigned)fx[k] < NFX ? fx[k] : k); s->fx_p3[k] = (uint8_t)clampi(fx[2 + k], 0, 127); }
+        else if (!strncmp(line, "master ", 7)) {
+            int v[40], n = 0; char *p = line + 7, *e;
+            while (n < 40) { long x = strtol(p, &e, 10); if (e == p) break; v[n++] = clampi((int)x, 0, 127); p = e; }
+            if (n < 6) continue;
+            s->master_vol = v[0]; s->dly_time = v[1]; s->dly_fb = v[2]; s->rev_size = v[3]; s->rev_damp = v[4]; s->comp = v[5]; if (n > 6) s->rec_src = v[6] < 3 ? v[6] : 0;
+            if (n >= 9) { s->ret_a = v[7]; s->ret_b = v[8]; }
+            if (n >= 13) for (int k = 0; k < 2; k++) { s->fx_type[k] = v[9 + k] < NFX ? v[9 + k] : k; s->fx_p3[k] = v[11 + k]; }      /* 1.3.4 */
+            if (n >= 30) { for (int k = 0; k < 8; k++) { s->live_fx[k] = v[13 + 2 * k] < NLIVE ? v[13 + 2 * k] : LIVE_OFF; s->live_set[k] = v[14 + 2 * k]; } s->launch_q = v[29] < NLAUNCHQ ? v[29] : 2; }
         } else if (!strncmp(line, "tp ", 3)) {
             char *p = line + 3; int t = (int)strtol(p, &p, 10);
             if (t < 0 || t >= MAX_TRACKS) continue;

@@ -125,7 +125,9 @@ extern const char *LAYER_NAME[NLAYERS];
     X(PRESET_NEXT, "Next preset",                0) \
     X(INSTRUMENT,  "Open synth",                 0) \
     X(PADS,        "Open performance pads",      0) \
-    X(PANIC,       "Stop all voices",            0)
+    X(PANIC,       "Stop all voices",            0) \
+    X(HOLD_LEFT,   "Hold left stick",            0) \
+    X(HOLD_RIGHT,  "Hold right stick",           0)
 /* new actions go at the END: midi.conf stores action numbers */
 #define X_ENUM(id, name, rep) ACT_##id,
 enum { ACTIONS(X_ENUM) NACT };
@@ -184,6 +186,7 @@ typedef struct {
     _Atomic int      peak[NMETERS];   /* x1000, highest since the UI last took it; [MAX_TRACKS] = master, then FX A and FX B */
     _Atomic int      ln_mode[MAX_TRACKS], ln_pend[MAX_TRACKS];
     _Atomic int      stick[4];     /* left x, y, right x, y: -1000..1000 */
+    _Atomic int      live[4];      /* the same, or where PERFORM holds them after L3 / R3 */
     _Atomic int      stick_edit;   /* 1: SYNTH tab, both sticks turn the selected knob (audio must not also move stick_p) */
     _Atomic int      fx_layer;     /* 1: ARRANGE L2 (both sticks), 2: PERFORM (right only) */
     _Atomic int      zoom_layer;   /* 1: SELECT zoom/loop; 2: R2 grid, suppress stick modulation */
@@ -244,6 +247,8 @@ int  midi_out_drain_log(FILE *f);
 int  undo_steps(int redo);                          /* steps available to undo / redo */
 void layer_status(int layer, char *buf, int n);    /* 1.25: the bottom bar while SELECT / START is held */
 void mix_log(void);
+int  perform_note(int pad);                        /* the note a pad plays: up the song's scale */
+void live_set_fx(int slot, int type);
 int  mix_fit(void);                                /* channel strips that fit beside FX A, FX B and MASTER */
 int  mix_rows(int ch, int out[13]);                /* the rows of a strip, top to bottom */
 uint8_t *mix_ref(int ch, int row);
@@ -324,6 +329,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
        UI_CTL_DESKTOP_SETTINGS = 3101,
        UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
+       UI_CTL_LIVE_BASE = 3300, UI_CTL_PERF_SIDE_BASE = 3320, UI_CTL_PERF_PAD_BASE = 3330, UI_CTL_CLIP_BASE = 10000,
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
@@ -356,6 +362,9 @@ typedef struct {
     int    step, pitch, roll_zoom, roll_pitch_zoom, roll_scroll, pitch_top, lane, note_len, note_vel, cut_field;
     /* SYNTH / MIX / PERFORM cursors */
     int    syn_row, syn_col, mix_ch, mix_row, perf_col, pads, pad_oct;
+    int    perf_zone;        /* PERFORM: 0 the clips, 1 the cells beside them, 2 the stick effects */
+    int    perf_side, perf_fx, perf_top, perf_left;   /* cell; stick direction (live.h); first channel and column shown */
+    int    hold[2], hold_v[4];   /* L3 / R3: this stick stays where it was */
     int    quad_on;          /* 1.25: the sticks turn the four knobs of the group under the cursor */
     int    syn_panel;        /* instrument surface: focused panel 0-6 */
     int    syn_knob_bank;    /* how often A moved the four sticks on inside the panel (synth_panel) */

@@ -85,7 +85,8 @@ static void channel_action(int a) {
     case ACT_AUDITION: audition(t, track_note(t), 105); break;
     case ACT_PRESET_PREV: case ACT_PRESET_NEXT: step_preset(t, a == ACT_PRESET_NEXT ? 1 : -1); break;
     case ACT_INSTRUMENT: g_ui.tab = TAB_SYNTH; g_ui.syn_row = g_ui.syn_col = 0; break;
-    case ACT_PADS: g_ui.tab = TAB_PERFORM; g_ui.pads = 1; g_ui.sa_bank = g_ui.sa_pad / 8; break;
+    case ACT_HOLD_LEFT: case ACT_HOLD_RIGHT: live_hold(a == ACT_HOLD_RIGHT); break;
+    case ACT_PADS: g_ui.tab = TAB_PERFORM; g_ui.pads = 1; g_ui.perf_zone = 0; g_ui.sa_bank = g_ui.sa_pad / 8; break;
     }
 }
 
@@ -93,7 +94,7 @@ void do_action(int a) {
     g_ui.dirty = 1;
     if (a == ACT_PANIC) { cmd_send((Cmd){ CMD_PANIC }); ui_toast("All voices off"); return; }
     if (g_ui.mat_pick) { matrix_pick_action(a); return; }
-    if (a >= ACT_ARM && a <= ACT_PADS) { if (!g_ui.overlay) channel_action(a); return; }
+    if ((a >= ACT_ARM && a <= ACT_PADS) || a == ACT_HOLD_LEFT || a == ACT_HOLD_RIGHT) { if (!g_ui.overlay) channel_action(a); return; }
     if (g_ui.overlay && (a == ACT_UNDO || a == ACT_REDO || a == ACT_SETTINGS)) {
         if (a == ACT_SETTINGS && g_ui.overlay == OV_SETTINGS) {
             if (g_ui.set_page == SET_PAD) mapping_save(g_data);

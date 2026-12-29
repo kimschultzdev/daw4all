@@ -357,6 +357,7 @@ void edit_tick(double t) {
     if (g_render_at > 0 && t >= g_render_at) { g_render_at = 0; if (g_ui.clip >= 0) audio_clip_render(g_ui.clip); g_ui.dirty = 1; }
     atomic_store(&g_play.cur_track, g_ui.track);
     atomic_store(&g_play.fx_layer, pad_fx() ? 1 : g_ui.tab == TAB_PERFORM && !g_ui.overlay ? 2 : 0);
+    live_sticks();
     stick_grid(t);
     stick_zoom_loop(t);
     int bits = 0;

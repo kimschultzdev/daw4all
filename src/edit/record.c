@@ -157,8 +157,7 @@ static void rec_sticks(void) {
     /* No stick matrix? Keep the two assignable left-stick parameters working. */
     if (wrote == 0) {
         for (int a = 0; a < NLANES; a++) {
-            int v = atomic_load(&g_play.stick[a]);
-            if (a == 1) v = -v;
+            int v = stick_channel(a);
             if (v > -60 && v < 60) continue;
             int k = tr->stick_p[a];
             if (k >= NPARAMS) continue;

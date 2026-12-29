@@ -135,6 +135,10 @@ int pad_action_for(int layer, int b) {
         if (b == B_L2 && base == ACT_ZOOM_OUT) return ACT_COPY;
         if (b == B_R2 && base == ACT_ZOOM_IN) return ACT_PASTE;
     }
+    if (layer == LAYER_PLAIN && !g_ui.overlay && g_ui.tab == TAB_PERFORM) {      /* up / down already change the channel there */
+        if (b == B_L3 && base == ACT_TRACK_PREV) return ACT_HOLD_LEFT;
+        if (b == B_R3 && base == ACT_TRACK_NEXT) return ACT_HOLD_RIGHT;
+    }
     if (layer != LAYER_EDIT || g_ui.overlay) return base;
     static const int select_factory[B_COUNT] = {
         [B_A]=ACT_DUPLICATE, [B_B]=ACT_DELETE, [B_X]=ACT_REDO, [B_Y]=ACT_UNDO,
@@ -272,7 +276,7 @@ void pad_press(int b, double t) {
     g_pad.action[b] = a;
     g_pad.rep_next[b] = t + REP_DELAY;
     if (a == ACT_OK && l == LAYER_PLAIN && !g_ui.overlay && !g_ui.mat_pick &&
-        (g_ui.tab == TAB_MIX || g_ui.tab == TAB_MATRIX || g_ui.tab == TAB_ARRANGE ||
+        ((g_ui.tab == TAB_PERFORM && g_ui.perf_zone) || g_ui.tab == TAB_MIX || g_ui.tab == TAB_MATRIX || g_ui.tab == TAB_ARRANGE ||
          g_ui.tab == TAB_ROLL || g_ui.tab == TAB_SYNTH || g_ui.tab == TAB_GEN)) {
         g_pad.pending_ok[b] = 1;
         return;

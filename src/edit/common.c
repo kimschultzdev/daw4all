@@ -26,6 +26,12 @@ static int g_rec_quant;      /* recorded note starts: 0 = 1/16, 1 = 1/32, 2 = of
 static const char *REC_Q_NAME[3] = { "1/16", "1/32", "OFF  (as played)" };
 
 /* the button mapped to A ("Select / place") held down: d-pad changes values */
+/* the left stick as the channel's two settings see it, up = positive: 0 where PERFORM has an effect there */
+static int stick_channel(int a) {
+    float v = atomic_load(&g_play.live[a]) / (a ? -1000.f : 1000.f);
+    if (g_ui.tab == TAB_PERFORM) v = live_channel_axis(g_song.live_fx, a, v);
+    return (int)(v * 1000);
+}
 int ok_held(void) {
     /* A tap is dispatched on release. A chord uses the latched action. */
     int a_down = 0, other = 0;

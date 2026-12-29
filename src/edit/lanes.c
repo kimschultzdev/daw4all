@@ -170,8 +170,7 @@ static void rec_env_sticks(int t, double tick) {
         k = ms->dst; val = clampi(tr->p[k] + v * ms->amount / 1000, 0, 127);
     }
     for (int a = 0; a < NLANES && k < 0; a++) {
-        int v = atomic_load(&g_play.stick[a]);
-        if (a == 1) v = -v;
+        int v = stick_channel(a);
         if ((v > -60 && v < 60) || tr->stick_p[a] >= NPARAMS) continue;
         k = tr->stick_p[a]; val = clampi(tr->p[k] + v * 64 / 1000, 0, 127);
     }
