@@ -102,7 +102,7 @@ if REF:
         check(f"{name} is as loud as the reference", abs(20 * math.log10(app / ref)) < 1, (app, ref))
 
 # the real start, not the test mode: window, audio and settings in their real places
-log, rc = run("", 6, test=False)
+log, rc = run("", 25 if RUN else 6, test=False)          # Wine on an emulated PC needs 7 s to its window
 text = (home / "log.txt").read_text(errors="replace") if (home / "log.txt").exists() else ""
 check("a normal start keeps running", rc is None, (rc, log[-300:], text[-500:]))
 check("it opens a window and audio", "video:" in text and "audio" in text, text[-600:])
