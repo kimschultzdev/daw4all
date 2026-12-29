@@ -207,9 +207,11 @@ static int font_init(void) {
     g_atlas_w = 1024; g_atlas_h = sum <= 90 ? 512 : sum <= 180 ? 1024 : 2048;
     if (sum > 180) g_atlas_w = 2048;
     if (D4A_CONSOLE && sum > 110) g_atlas_w = g_atlas_h = 2048;   /* docked, 1920x1080: the largest size fell out of 1024x1024 */
-    unsigned char *bmp = calloc((size_t)g_atlas_w * g_atlas_h, 1);
+    unsigned char *bmp; stbtt_pack_context pc; int full;
+again:                                                          /* a guess: when a glyph finds no room, the next size up */
+    full = 0;
+    bmp = calloc((size_t)g_atlas_w * g_atlas_h, 1);
     if (!bmp) return -1;
-    stbtt_pack_context pc;
     if (!stbtt_PackBegin(&pc, bmp, g_atlas_w, g_atlas_h, 0, 1, NULL)) { free(bmp); return -1; }
     stbtt_PackSetOversampling(&pc, 2, 1);
     const unsigned char *data[NFONTS] = { font_semibold, font_bold };
@@ -227,10 +229,12 @@ static int font_init(void) {
                 { px, 32, NULL, 224, fs->latin, 0, 0 }, { px, 0x2026, NULL, 1, fs->ell, 0, 0 },
                 { px, 0x2013, NULL, 2, fs->dash, 0, 0 },
                 { px, 0x2190, NULL, 6, fs->arrows, 0, 0 }, { px, 0x25B2, NULL, 15, fs->shapes, 0, 0 } };
-            if (!stbtt_PackFontRanges(&pc, data[f], 0, rg, 5)) d4a_log("ui: font atlas full (font %d size %d)", f, s);
+            if (!stbtt_PackFontRanges(&pc, data[f], 0, rg, 5)) full = 1;
         }
     }
     stbtt_PackEnd(&pc);
+    if (full && g_atlas_h < 4096) { if (g_atlas_h < g_atlas_w) g_atlas_h *= 2; else if (g_atlas_w < 2048) g_atlas_w *= 2; else g_atlas_h *= 2; free(bmp); goto again; }
+    if (full) d4a_log("ui: the font does not fit into %d x %d", g_atlas_w, g_atlas_h);
     Uint32 *px = malloc((size_t)g_atlas_w * g_atlas_h * 4);
     if (!px) { free(bmp); return -1; }
     for (int i = 0; i < g_atlas_w * g_atlas_h; i++) px[i] = ((Uint32)bmp[i] << 24) | 0xFFFFFF;

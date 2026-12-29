@@ -52,7 +52,9 @@ static void draw_strip(int ch, int x, int w) {
     mix_hit(ch, 15, x, top, w, h);                             /* anywhere on the strip selects it */
     text_fit(F_BOLD, S_SM, x + 4, top + 4, w - 8, TEXT, is_tr ? g_song.tr[ch].name : ch == MIX_FX_A ? "FX A" : is_fx ? "FX B" : "MASTER");
     int kr = w * 3 / 10; if (kr > u * 4 / 5) kr = u * 4 / 5;
-    int y0 = b.y + u * 3 / 2, step = kr * 2 + th + 1, y_pan = y0 + 7 * step, y_fad = y_pan + u + p + 4, y_ms = top + h - u * 5 / 4 - p, fh = y_ms - y_fad - th - p - 4;
+    int y0 = b.y + u * 3 / 2, y_ms = top + h - u * 5 / 4 - p, under = u + p + 4 + th + p + 4;
+    { int most = ((y_ms - y0 - under - h / 5) / 7 - th - 1) / 2; if (kr > most) kr = most < u / 3 ? u / 3 : most; }       /* a fader keeps a fifth of the strip */
+    int step = kr * 2 + th + 1, y_pan = y0 + 7 * step, y_fad = y_pan + u + p + 4, fh = y_ms - y_fad - th - p - 4;
     int rows[13], n = mix_rows(ch, rows), q[4], slot = 0;
     mix_quad_rows(ch, g_ui.mix_row, q);
     char s[48];

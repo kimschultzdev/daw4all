@@ -299,6 +299,11 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
     int bottom_h = h - top_h * 2 - gap * 3;
     int knob_h = u + 3 * th + p;
     if (bottom_h < u * 4) bottom_h = u * 4;
+    { int need = text_h(S_MD) + 2 * p + u * 4 / 3 + 3 * th + u / 5;      /* a big UI SIZE: title and knobs come first, the pictures shrink */
+      if (bottom_h < need) { bottom_h = need; top_h = (h - need - gap * 3) / 2; } }
+    const int bottom_top = text_h(S_MD) + p + p / 2, bottom_kr = (w - gap * 2) / 3 / 20 < u * 2 / 3 ? (w - gap * 2) / 3 / 20 : u * 2 / 3;
+    int bottom_gh = bottom_h * 27 / 100, room = bottom_h - 3 * th - p - 2 * bottom_kr - u / 5 - p - bottom_top;
+    if (room < bottom_gh && room < u) bottom_gh = room < u / 3 ? 0 : room;
     int col_w = (w - gap) / 2;
     int wt1 = (int)(tr->p[P_M1] / 127.f * (synth_table_count() - 1) + 0.5f);
     float cut = 30.f * powf(600.f, tr->p[P_M5] / 127.f);
@@ -403,7 +408,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
             int qx = bx + p, qy = by + p + text_h(S_MD) + p / 2, qw = bw - 2 * p;
             int par[6];
             synth_panel(4 + i, 0, par, NULL);
-            int gh = bottom_h * 27 / 100;
+            int gh = bottom_gh;
             float wav[128], amount = tr->p[par[1]] / 127.f;
             int sh = ui_lite() ? lite_shape(tr->p[par[3]] / 127.f) : tr->p[par[3]] * 4 / 128;
             for (int n = 0; n < 128; n++) {
@@ -412,14 +417,14 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
                 float z = sh == 4 ? RND[n / 16] : sh == 1 ? 1.f - 4.f * fabsf(phase - 0.5f) : sh == 2 ? (phase < 0.5f ? 1.f : -1.f) : sh == 3 ? 2.f * phase - 1.f : sinf(phase * 6.2831853f);
                 wav[n] = z * amount;
             }
-            hline(qx, qy + gh / 2, qw, LINE2);
-            for (int g = 1; g < 4; g++) vline(qx + qw * g / 4, qy, gh, alpha(LINE2, 130));
-            wave_plot(qx, qy, qw, gh, wav, 128, amount > 0.01f ? (i ? GREEN : cc) : DIM, 2);
+            if (gh) hline(qx, qy + gh / 2, qw, LINE2);
+            for (int g = 1; g < 4 && gh; g++) vline(qx + qw * g / 4, qy, gh, alpha(LINE2, 130));
+            if (gh) wave_plot(qx, qy, qw, gh, wav, 128, amount > 0.01f ? (i ? GREEN : cc) : DIM, 2);
             draw_four(qx, by, qw, bottom_h, 4 + i, tr, i ? GREEN : cc, panel_focus == 4 + i);
         } else if (ui_lite()) {                       /* VOICE: what one note does, and the chorus after all of them */
-            int qx = bx + p, qy = by + p + text_h(S_MD) + p / 2, qw = bw - 2 * p, gh = bottom_h * 27 / 100, n = lite_unison(tr->p[P_M8] / 127.f);
-            hline(qx, qy + gh, qw, LINE2);
-            for (int k = 0; k < n; k++) {             /* the unison copies: across = pan, height = level */
+            int qx = bx + p, qy = by + p + text_h(S_MD) + p / 2, qw = bw - 2 * p, gh = bottom_gh, n = lite_unison(tr->p[P_M8] / 127.f);
+            if (gh) hline(qx, qy + gh, qw, LINE2);
+            for (int k = 0; k < n && gh; k++) {             /* the unison copies: across = pan, height = level */
                 float s0 = n > 1 ? 2.f * k / (n - 1) - 1 : 0, pan = (n & 1 ? s0 : k & 1 ? -s0 : s0) * tr->p[P_WIDTH] / 127.f;
                 int x0 = qx + qw / 2 + (int)(pan * (qw / 2 - 6)), bh = gh * (60 + 34 * (1 - (int)(fabsf(s0) * 1.f))) / 100;
                 fill(x0 - 2, qy + gh - bh, 4, bh, mixc(cc, GREEN, .5f + .5f * s0));
