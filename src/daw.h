@@ -222,6 +222,9 @@ void midi_poll(void);
 const char *midi_status(void);
 int  midi_count(void);
 int  synth_active(void);   /* voices sounding now */
+int  synth_panel(int panel, int step, int out[6], int *first);   /* SYNTH page: a panel's settings; returns its number of steps */
+const char *synth_param_label(int k);
+const char *synth_param_text(const Track *tr, int k, char *b, int n);
 int  ui_lite(void);         /* the channel on screen plays the 1.3.4 LITE */
 int  synth_table_count(void);
 const char *synth_table_name(int table);
@@ -341,7 +344,7 @@ typedef struct {
     int    syn_row, syn_col, mix_ch, mix_row, perf_col, pads, pad_oct;
     int    quad_on;          /* 1.25: the sticks turn the four knobs of the group under the cursor */
     int    syn_panel;        /* instrument surface: focused panel 0-6 */
-    int    syn_knob_bank;    /* main instrument panels: 0 = knobs 1-4, 1 = knobs 2-5 */
+    int    syn_knob_bank;    /* how often A moved the four sticks on inside the panel (synth_panel) */
     int    sa_pad, sa_bank;
     int    sa_scope;         /* 1.25: SYNTH on a kit edits 0 = the channel (all pads), 1 = the selected pad */
     int    mix_bank;        /* first channel of the visible mixer bank */

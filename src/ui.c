@@ -11,6 +11,7 @@
  * (main.c), waveforms come from precomputed peak overviews, and text,
  * knobs and rings are batched into a handful of geometry calls a frame. */
 #include "daw.h"
+#include "lite/lite.h"
 #include "wave.h"
 #include "../third_party/stb_truetype.h"
 #include <math.h>

@@ -150,7 +150,7 @@ assert Ch("k1", 1).key() != Ch("k0", 1).key() and Ch("k2", 1).key() == Ch("k0", 
 print("MENU: opens on the sound, LITE beside WAVE4ALL, B restores, A = one undo step")
 
 # L2 / R2: eight at a time, stops at the ends
-ROWS = 12                                       # LITE sounds per category
+ROWS = 16                                       # LITE sounds per category
 s, end = taps(0.3, "X LEFT L2 RIGHT R2 A")      # BASS -> ALL keeps the sound (the 6th of BASS), then +8
 run(f"{start},0:engine=0,{s},{end:.2f}:save=@/page")
 assert (Ch("page", 1).engine, Ch("page", 1).preset) == divmod(ROWS + 5 + 8, ROWS), (Ch("page", 1).engine, Ch("page", 1).preset)

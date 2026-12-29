@@ -277,8 +277,9 @@ static void draw_hints(void) {
             break;
         case TAB_SYNTH: {
             int surface = g_ui.syn_row >= 2 && g_song.tr[g_ui.track].engine <= ENG_PLUCK;
-            a = surface && g_ui.syn_panel < 4 ? "knob bank" : g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen";
-            bb = surface ? "" : "reset";
+            int pp[6];
+            a = surface && synth_panel(g_ui.syn_panel, 0, pp, NULL) > 1 ? "next knobs" : g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen";
+            bb = surface ? "reset 4" : "reset";
             xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets";
             yy = "listen"; ha = surface ? NULL : "change";
             break;

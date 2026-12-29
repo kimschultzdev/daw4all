@@ -183,20 +183,6 @@ static double quad_dt(double *last, double t) {
     return dt < 0 ? 0 : dt > 0.05 ? 0.05 : dt;
 }
 
-/* panel-based stick mappings for the instrument surface */
-static void panel_stick_params(int panel, int out[6]) {
-    for (int i = 0; i < 6; i++) out[i] = -1;
-    switch (panel) {
-    case 0: out[0]=P_M1; out[1]=P_M2; out[2]=P_M3; out[3]=P_M4; out[4]=P_DETUNE; out[5]=P_LEVEL2; break;
-    case 1: out[0]=P_M5; out[1]=P_M6; out[2]=P_FDEC; out[3]=P_VELF; out[4]=P_DRIVE; out[5]=P_FKEY; break;
-    case 2: out[0]=P_ATK; out[1]=P_DEC; out[2]=P_SUS; out[3]=P_REL; out[4]=P_VOL; out[5]=P_ADEPTH; break;
-    case 3: out[0]=P_FATK;out[1]=P_FDCY;out[2]=P_FSUS;out[3]=P_FREL;out[4]=P_M7;out[5]=P_FCURVE;break;
-    case 4: out[0]=P_LFO_RATE;out[1]=P_LFO_AMT;out[2]=P_LFO_DEST;out[3]=P_LFO_SHAPE;break;
-    case 5: out[0]=P_LFO2_RATE;out[1]=P_LFO2_AMT;out[2]=P_LFO2_DEST;out[3]=P_LFO2_SHAPE;break;
-    default: break;
-    }
-}
-
 static void stick_knobs(double t) {
     static double last; static Quad q;
     double dt = quad_dt(&last, t);
@@ -211,10 +197,8 @@ static void stick_knobs(double t) {
     if (tr < 0 || tr >= MAX_TRACKS) return;
     float ax[4]; quad_axes(ax);
     if (inst_surf) {
-        /* Four axes edit a four-knob window over six controls; LFOs stay 1-4. */
-        int params[6];
-        panel_stick_params(g_ui.syn_panel, params);
-        int bank = g_ui.syn_panel < 4 ? g_ui.syn_knob_bank : 0;
+        int params[6], bank;                          /* four of the panel's settings: synth_panel */
+        synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, params, &bank);
         for (int i = 0; i < 4; i++) {
             int k = params[i + bank];
             if (k < 0) continue;

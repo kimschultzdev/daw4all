@@ -244,8 +244,9 @@ static void synth_action(int a) {
         return;
     }
     if (a == ACT_MENU) { audition(t, track_note(t), 100); return; }
-    if (a == ACT_OK && !held && e <= ENG_PLUCK && row >= 2 && g_ui.syn_panel < 4) {
-        g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % 3;
+    int pp[6], first, steps = e <= ENG_PLUCK && row >= 2 ? synth_panel(g_ui.syn_panel, 0, pp, &first) : 0;
+    if (a == ACT_OK && !held && steps > 1) {
+        g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % steps;
         g_ui.dirty = 1;
         return;
     }
@@ -273,7 +274,7 @@ static void synth_action(int a) {
     /* instrument surface panel navigation (e <= ENG_PLUCK, rows >= 2) */
     int inst_surf = e <= ENG_PLUCK && row >= 2;
     if (!held && inst_surf && (a == ACT_UP || a == ACT_DOWN || a == ACT_LEFT || a == ACT_RIGHT)) {
-        if (a == ACT_UP && row == 2) {
+        if (a == ACT_UP && g_ui.syn_panel < 2) {
             /* leaving the instrument surface upward */
             g_ui.syn_row = 1;
             g_ui.syn_col = 0;
@@ -281,6 +282,28 @@ static void synth_action(int a) {
             return;
         }
         panel_nav(a);
+        return;
+    }
+    if (inst_surf && held) {                              /* no sticks: hold A, left / right = first knob, up / down = second */
+        int k = pp[0], d = a == ACT_RIGHT || a == ACT_UP ? 1 : a == ACT_LEFT || a == ACT_DOWN ? -1 : 0;
+        synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
+        k = pp[first + (a == ACT_UP || a == ACT_DOWN)];
+        if (d && k >= 0) { undo_push(410 + k); set_param(t, k, clampi(tr->p[k] + d, 0, 127)); }
+        return;
+    }
+    if (inst_surf && a == ACT_BACK) {                     /* B: these four back to the preset's values */
+        synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
+        Track was = *tr; unsigned char kn[WAVE_KNOBS];
+        int wave = is_wave_track(t);
+        if (wave ? !wave_attach(t, wave_sound(tr), kn) : !tr->voice) return;      /* an old LITE channel: its preset is gone */
+        if (!wave) preset_apply(&was, e, tr->preset);
+        undo_push(0);
+        for (int i = 0; i < 4; i++) {
+            int k = pp[first + i];
+            if (k < 0 || k == P_VOL || (wave && k > P_M8)) continue;
+            set_param(t, k, wave ? kn[k - P_M1] : was.p[k]);
+        }
+        ui_toast("Back to the preset: %s %s %s %s", synth_param_label(pp[first]), synth_param_label(pp[first + 1]), synth_param_label(pp[first + 2]), synth_param_label(pp[first + 3]));
         return;
     }
     if (!held) {

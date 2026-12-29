@@ -46,7 +46,7 @@ static inline int wave_on(int t) { return g_teng[t] <= ENG_PLUCK && wave_live(t)
 /* ... one without plays LITE: the 1.3.4 synthesizer (src/lite), or in songs from before it the voice below */
 static inline int lite_on(int t) { return g_teng[t] <= ENG_PLUCK && g_tvoice[t] && !wave_live(t); }
 /* the channel on screen plays the 1.3.4 LITE */
-int ui_lite(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine <= ENG_PLUCK && g_song.tr[t].voice; }
+int ui_lite(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine <= ENG_PLUCK && g_song.tr[t].voice && !(g_song.tr[t].wave && wave_has(t)); }
 static int ui_wave(void) { int t = g_ui.track; return t >= 0 && t < MAX_TRACKS && is_wave_track(t); }
 int is_wave_track(int t) {
     return t >= 0 && t < g_song.track_count && g_song.tr[t].wave && g_song.tr[t].engine <= ENG_PLUCK && wave_has(t);
@@ -439,6 +439,66 @@ const char *plugin_knob_text(int e, int k, int v, char *b, int n) {
     case 7: snprintf(b, n, "x%d", 1 + v * 3 / 127); return b;
     default: snprintf(b, n, "%d", v); return b;
     }
+}
+
+/* ---- the SYNTH page ----
+ * Seven panels: oscillators, filter, amp envelope, filter envelope, LFO 1, LFO 2, voice. A panel shows
+ * six settings (the lower ones four), the sticks turn four of them, A moves on. The page and the
+ * buttons both ask here. */
+static const int8_t PANEL_OLD[7][2][6] = {
+    { { P_M1, P_M2, P_M3, P_M4, P_DETUNE, P_LEVEL2 } }, { { P_M5, P_M6, P_FDEC, P_VELF, P_DRIVE, P_FKEY } },
+    { { P_ATK, P_DEC, P_SUS, P_REL, P_VOL, P_ADEPTH } }, { { P_FATK, P_FDCY, P_FSUS, P_FREL, P_M7, P_FCURVE } },
+    { { P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_LFO_SHAPE, -1, -1 } }, { { P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+static const int8_t PANEL_LITE[7][2][6] = {
+    { { P_M1, P_M2, P_M3, P_M4, P_DETUNE, P_LEVEL2 }, { P_LEVEL1, P_PITCH2, P_M8, P_WIDTH, P_SUB, P_NOISE } },
+    { { P_M5, P_M6, P_FTYPE, P_VELF, P_DRIVE, P_FKEY } },
+    { { P_ATK, P_DEC, P_SUS, P_REL, P_VOL, P_ADEPTH } },
+    { { P_FATK, P_FDCY, P_FSUS, P_FREL, P_M7, P_FCURVE }, { P_M7, P_PENV, P_POSENV, P_FM, -1, -1 } },
+    { { P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_LFO_SHAPE, -1, -1 } }, { { P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, -1, -1 } },
+    { { P_FM, P_CHORUS, P_GLIDE, P_LSYNC, -1, -1 } } };
+static int panel_n(const int8_t *p) { int n = 0; while (n < 6 && p[n] >= 0 && (n < 4 || p[n])) n++; return n; }
+/* step = how often A was pressed: the page it shows and the first of the four knobs under the sticks */
+int synth_panel(int panel, int step, int out[6], int *first) {
+    const int8_t (*p)[6] = (ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
+    const int n0 = panel_n(p[0]), two = ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
+    step = ((step % (w0 + w1)) + w0 + w1) % (w0 + w1);
+    const int page = step >= w0;
+    for (int i = 0; i < 6; i++) out[i] = i < (page ? n1 : n0) ? p[page][i] : -1;
+    if (first) *first = page ? (step - w0) * (n1 - 4) : step;
+    return w0 + w1;
+}
+const char *synth_param_label(int k) {
+    static const char *N[NPARAMS] = { [P_M1] = "W1", [P_M2] = "POS1", [P_M3] = "W2", [P_M4] = "POS2", [P_M5] = "CUTOFF", [P_M6] = "RES", [P_M7] = "AMOUNT", [P_M8] = "UNISON",
+        [P_LEVEL1] = "LVL1", [P_LEVEL2] = "LVL2", [P_DETUNE] = "DETUNE", [P_DRIVE] = "DRIVE", [P_LFO_RATE] = "RATE", [P_LFO_AMT] = "AMT", [P_LFO_DEST] = "DEST", [P_NOISE] = "NOISE",
+        [P_ATK] = "ATTACK", [P_DEC] = "DECAY", [P_SUS] = "SUSTAIN", [P_REL] = "RELEASE", [P_VOL] = "LEVEL", [P_PITCH2] = "PITCH2", [P_FDEC] = "F.DEC", [P_VELF] = "VELF", [P_SUB] = "SUB", [P_WIDTH] = "WIDTH",
+        [P_FATK] = "F.ATT", [P_FDCY] = "F.DEC", [P_FSUS] = "F.SUS", [P_FREL] = "F.REL", [P_LFO2_RATE] = "RATE", [P_LFO2_AMT] = "AMT", [P_LFO2_DEST] = "DEST", [P_LFO2_SHAPE] = "SHAPE", [P_LFO_SHAPE] = "SHAPE",
+        [P_FKEY] = "KEY", [P_ADEPTH] = "DEPTH", [P_FCURVE] = "CURVE", [P_FM] = "FM", [P_FTYPE] = "TYPE", [P_CHORUS] = "CHORUS", [P_GLIDE] = "GLIDE", [P_LSYNC] = "SYNC", [P_PENV] = "PITCH", [P_POSENV] = "POS" };
+    return (unsigned)k < NPARAMS && N[k] ? N[k] : "";
+}
+/* a setting in its own unit, short enough for a knob */
+const char *synth_param_text(const Track *tr, int k, char *b, int n) {
+    const int v = tr->p[k], lite = ui_lite(); const float x = v / 127.f;
+    static const char *DEST[3] = { "FILT", "PITCH", "WT" }, *SHAPE[4] = { "SIN", "TRI", "SQR", "SAW" }, *DEST6[6] = { "FILT", "PITCH", "WT", "LEVEL", "PAN", "FM" }, *SHAPE5[5] = { "SIN", "TRI", "SQR", "SAW", "RND" };
+    switch (k) {
+    case P_M5: { float hz = knob_hz(x); snprintf(b, n, hz >= 1000 ? "%.1fk" : "%.0fHz", hz >= 1000 ? hz / 1000 : hz); return b; }
+    case P_ATK: case P_DEC: case P_REL: case P_FATK: case P_FDCY: case P_FREL: snprintf(b, n, "%.0fms", knob_time(x) * 1000); return b;
+    case P_LFO_DEST: case P_LFO2_DEST: return lite ? DEST6[lite_dest(x)] : DEST[v * 3 / 128];
+    case P_LFO_SHAPE: case P_LFO2_SHAPE: return lite ? SHAPE5[lite_shape(x)] : SHAPE[v * 4 / 128];
+    }
+    if (lite) switch (k) {
+    case P_FTYPE: return lite_filter_name[lite_filter(x)];
+    case P_M8: snprintf(b, n, "x%d", lite_unison(x)); return b;
+    case P_DETUNE: snprintf(b, n, "%.0fct", lite_detune_cents(x)); return b;
+    case P_PITCH2: snprintf(b, n, v == 64 || !v ? "0st" : "%+dst", v - 64); return b;
+    case P_PENV: snprintf(b, n, "+%.1fst", x * x * 48); return b;
+    case P_GLIDE: snprintf(b, n, v ? "%.0fms" : "OFF", 10 * exp2f(5.6f * x)); return b;
+    case P_LSYNC: return v > 63 ? "NOTES" : "Hz";
+    case P_LFO_RATE: case P_LFO2_RATE:
+        if (tr->p[P_LSYNC] > 63) return lite_step_name[lite_step(x)];
+        { float hz = .05f * exp2f(8.643856f * x); snprintf(b, n, hz < 1 ? "%.2fHz" : "%.1fHz", hz); return b; }
+    }
+    snprintf(b, n, "%d%%", v * 100 / 127);
+    return b;
 }
 
 int synth_render_lite(int t, float *out, int n);
