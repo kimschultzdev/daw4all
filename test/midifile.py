@@ -138,7 +138,7 @@ for bar in range(24):
     for s in range(4): ev += [(bar * 1920 + s * 480, [0x99, 36, 110]), (bar * 1920 + s * 480 + 60, [0x89, 36, 0])]
     if bar != 2:
         for s in range(8): ev += [(bar * 1920 + s * 240, [0x90, 48 + s, 80]), (bar * 1920 + s * 240 + 200, [0x80, 48 + s, 0])]
-for i in range(300): ev += [(2 * 1920 + i * 6, [0x90, 60 + i % 24, 70]), (2 * 1920 + i * 6 + 5, [0x80, 60 + i % 24, 0])]
+for i in range(620): ev += [(2 * 1920 + i * 3, [0x90, 60 + i % 24, 70]), (2 * 1920 + i * 3 + 2, [0x80, 60 + i % 24, 0])]
 data = trk(ev)
 open(D + "/type0.mid", "wb").write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(data)) + data)
 log = run("0:new,0.1:midiimport=%s/type0.mid,0.2:notes,0.3:save=%s/type0.d4a" % (D, D), demo="0")
@@ -155,10 +155,10 @@ per_clip = {}
 for l in open(D + "/type0.d4a"):
     if l.startswith("clip "): cur = l.split()[1]; per_clip[cur] = 0
     elif l.startswith("n "): per_clip[cur] += 1
-if max(per_clip.values()) > 192: fail("a clip with %d notes" % max(per_clip.values()))
+if max(per_clip.values()) > 512: fail("a clip with %d notes" % max(per_clip.values()))
 line = sum(1 for n in notes if n[0] not in kit_ch)
-print("type 0: %d clips (%s bars), %d drum hits, %d line notes (300 + 23 x 8 = 484, 108 over 192 in one bar dropped)" % (len(clips), lens, nk, line))
-if line != 484 - 108: fail("%d line notes kept, want %d" % (line, 484 - 108))
+print("type 0: %d clips (%s bars), %d drum hits, %d line notes (620 + 23 x 8 = 804, 108 over 512 in one bar dropped)" % (len(clips), lens, nk, line))
+if line != 804 - 108: fail("%d line notes kept, want %d" % (line, 804 - 108))
 if "128" not in open(D + "/type0.d4a").read().split("\n")[2]: fail("tempo not taken from the file: %s" % open(D + "/type0.d4a").read().split("\n")[2])
 
 print("midifile: OK" if not fails else "midifile: %d FAILED" % fails)

@@ -257,7 +257,7 @@ int gen_print(int t, int bars) {
     int32_t at = a;
     if (clip_in_bar_range(t, at, at + len) >= 0) {   /* taken: after the channel's last clip */
         int32_t end = 0;
-        for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].start + g_song.clip[i].len > end)
+        for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].start + g_song.clip[i].len > end)
             end = g_song.clip[i].start + g_song.clip[i].len;
         at = (end + BAR_TICKS - 1) / BAR_TICKS * BAR_TICKS;
     }

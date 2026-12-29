@@ -347,7 +347,7 @@ static void draw_arrange(void) {
         if (first > 0) text_r(F_SEMI, S_SM, b.x + hw - u / 2, ty0 + 1, FAINT, "\xE2\x86\x91");
         if (first + vis < n) text_r(F_SEMI, S_SM, b.x + hw - u / 2, b.y + b.h - text_h(S_SM) - 1, FAINT, "\xE2\x86\x93");
     }
-    for (int ci = 0; ci < MAX_CLIPS; ci++) {
+    for (int ci = 0; ci < g_song.clip_top; ci++) {
         const Clip *c = &g_song.clip[ci];
         if (!c->used || c->track < first || c->track >= first + vis) continue;
         int x = lx + (int)((double)(c->start - sb * BAR_TICKS) * bar_w / BAR_TICKS), w = (int)((double)c->len * bar_w / BAR_TICKS);

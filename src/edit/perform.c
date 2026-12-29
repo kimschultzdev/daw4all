@@ -5,7 +5,7 @@
 /* slots of a track = its clips in time order (up to NSCENES) */
 int perform_slots(int t, int out[NSCENES]) {
     int n = 0;
-    for (int i = 0; i < MAX_CLIPS && n < NSCENES; i++) if (g_song.clip[i].used && g_song.clip[i].track == t) out[n++] = i;
+    for (int i = 0; i < g_song.clip_top && n < NSCENES; i++) if (g_song.clip[i].used && g_song.clip[i].track == t) out[n++] = i;
     for (int i = 1; i < n; i++) { int x = out[i], j = i - 1; while (j >= 0 && g_song.clip[out[j]].start > g_song.clip[x].start) { out[j + 1] = out[j]; j--; } out[j + 1] = x; }
     return n;
 }

@@ -30,7 +30,7 @@ static int group_fits(const ArrGroup *set, int dt, int dr, int copy) {
         int track = c->track + dr;
         int64_t at = (int64_t)c->start + dt;
         if (track < 0 || track >= g_song.track_count || at < 0 || at >= 999 * BAR_TICKS || at + c->len > INT32_MAX) return 0;
-        for (int j = 0; j < MAX_CLIPS; j++) {
+        for (int j = 0; j < g_song.clip_top; j++) {
             const Clip *other = &g_song.clip[j];
             if (!other->used || other->track != track || (!copy && g_ui.arr_group[j])) continue;
             if (other->start < at + c->len && other->start + other->len > at) return 0;
@@ -60,7 +60,7 @@ static void group_duplicate(const ArrGroup *set) {
     int dt = set->end - set->start;
     if (!group_fits(set, dt, 0, 1)) { ui_toast("No room after group"); return; }
     for (int i = 0; i < MAX_CLIPS && n < set->count; i++)
-        if (!g_song.clip[i].used) slots[n++] = i;
+        if (i >= g_song.clip_top || !g_song.clip[i].used) slots[n++] = i;
     if (n < set->count) { ui_toast("Not enough free clips"); return; }
     undo_named(0, "Duplicate group");
     song_lock();
@@ -70,6 +70,7 @@ static void group_duplicate(const ArrGroup *set) {
         int id = slots[k];
         Clip *copy = &g_song.clip[id];
         *copy = g_song.clip[set->ids[k]];
+        if (id >= g_song.clip_top) g_song.clip_top = (uint16_t)(id + 1);
         copy->start += dt;
         copy->link = 0;
         g_ui.arr_group[id] = 1;
@@ -119,7 +120,7 @@ static void group_join(const ArrGroup *set) {
     out.region_start = out.nnotes = out.link = 0;
     memset(out.lane, LANE_EMPTY, sizeof out.lane);
     int lanes[NLANES] = {0};
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &g_song.clip[i];
         if (!c->used) continue;
         if (!g_ui.arr_group[i]) {
@@ -167,7 +168,7 @@ static int group_action(int a, int ci, int held) {
         g_ui.arr_sel_clip = -1;
     }
     ArrGroup set = { .anchor = -1, .start = INT32_MAX };
-    for (int i = 0; i < MAX_CLIPS; i++) if (g_ui.arr_group[i]) {
+    for (int i = 0; i < g_song.clip_top; i++) if (g_ui.arr_group[i]) {
         const Clip *c = &g_song.clip[i];
         if (!c->used) { g_ui.arr_group[i] = 0; continue; }
         set.ids[set.count++] = i;

@@ -35,7 +35,7 @@ static void arr_follow(void) {        /* the clip under the cursor is the one RO
 static int warp_clip(int ci, char *msg, int n);
 static int clip_fits(int track, int32_t start, int32_t len, int except) {
     if (start < 0 || len < STEP_TICKS || len > MAX_CLIP_BARS * BAR_TICKS) return 0;
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &g_song.clip[i];
         if (i != except && c->used && c->track == track && c->start < start + len && c->start + c->len > start) return 0;
     }
@@ -201,12 +201,12 @@ static int range_duplicate(void) {
     int32_t a = s->loop_start, L = s->loop_len, b = a + L;
     if (L <= 0) return 0;
     int used = 0, in = 0;
-    for (int i = 0; i < MAX_CLIPS; i++) if (s->clip[i].used) { used++; if (s->clip[i].start < b && s->clip[i].start + s->clip[i].len > a) in++; }
+    for (int i = 0; i < g_song.clip_top; i++) if (s->clip[i].used) { used++; if (s->clip[i].start < b && s->clip[i].start + s->clip[i].len > a) in++; }
     if (used + in * 2 + 8 > MAX_CLIPS) { ui_toast("Not enough room for more clips"); return 0; }
     undo_push(0);
     song_lock();
     for (int pass = 0; pass < 2; pass++)                 /* cut at the band's edges (a new right half may sit lower) */
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         Clip *c = &s->clip[i];
         if (!c->used) continue;
         for (int k = 0; k < 2; k++) {
@@ -215,7 +215,7 @@ static int range_duplicate(void) {
         }
     }
     int src[MAX_CLIPS], ns = 0;
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         Clip *c = &s->clip[i];
         if (!c->used) continue;
         if (c->start >= b) c->start += L;                 /* later material moves right */
@@ -242,7 +242,7 @@ static int range_duplicate(void) {
     s->loop_start = b;
     song_unlock();
     for (int k = 0; k < nm; k++) audio_clip_render(made[k]);
-    for (int i = 0; i < MAX_CLIPS; i++) if (s->clip[i].used && s->clip[i].kind != CLIP_MIDI) audio_clip_render(i);
+    for (int i = 0; i < g_song.clip_top; i++) if (s->clip[i].used && s->clip[i].kind != CLIP_MIDI) audio_clip_render(i);
     g_ui.dirty = 1;
     ui_toast("Bars %d-%d copied to %d-%d (%d clips)", a / BAR_TICKS + 1, b / BAR_TICKS, b / BAR_TICKS + 1, (b + L) / BAR_TICKS, nm);
     return 1;
@@ -304,12 +304,12 @@ static void clip_split_playhead(int selected_only) {
     if (off <= 0 || off >= c->len) { ui_toast("Split: the playhead is at the clip's edge"); return; }
     int g = c->link, ng = 0, cnt = 0;
     /* copies that play another window of the shared notes cannot take the same cut: this one leaves the group */
-    if (g) for (int i = 0; i < MAX_CLIPS; i++) {
+    if (g) for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *o = &g_song.clip[i];
         if (o->used && o->link == g && (o->region_start != c->region_start || o->len != c->len)) { g = 0; break; }
     }
     int leave = c->link && !g;
-    if (g) { for (int i = 0; i < MAX_CLIPS; i++) cnt += g_song.clip[i].used && g_song.clip[i].link == g; if (cnt > 1) ng = link_new_id(); }
+    if (g) { for (int i = 0; i < g_song.clip_top; i++) cnt += g_song.clip[i].used && g_song.clip[i].link == g; if (cnt > 1) ng = link_new_id(); }
     undo_named(0, "Split clip");
     if (c->kind == CLIP_AUDIO) audio_clip_render(ci);
     song_lock();
@@ -317,7 +317,7 @@ static void clip_split_playhead(int selected_only) {
     int ni = -1, n = 0;
     if (g && cnt > 1) {
         int list[MAX_CLIPS], m = 0;
-        for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].link == g) list[m++] = i;
+        for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].link == g) list[m++] = i;
         for (int k = 0; k < m; k++) { int r = clip_split_one(list[k], off, ng); if (r >= 0) n++; if (list[k] == ci) ni = r; }
     } else { ni = clip_split_one(ci, off, 0); n = ni >= 0; if (g && ni >= 0) g_song.clip[ni].link = 0; }
     song_unlock();

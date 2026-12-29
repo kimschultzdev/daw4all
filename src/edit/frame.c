@@ -269,7 +269,7 @@ static int erase_hits(const Clip *c, const Note *n, double x0, double x1) {   /*
 static void erase_notes(double x0, double x1) {
     for (int t = 0; t < g_song.track_count; t++) {
         if (!g_song.tr[t].armed) continue;
-        for (int ci = 0; ci < MAX_CLIPS; ci++) {
+        for (int ci = 0; ci < g_song.clip_top; ci++) {
             Clip *c = &g_song.clip[ci];
             if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
             if (c->start >= x1 || c->start + c->len <= x0) continue;
@@ -326,8 +326,8 @@ static void countin_tick(void) {
 static uint64_t song_hash(void) {
     const unsigned char *b = (const unsigned char *)&g_song;
     uint64_t h = 1469598103934665603ull;
-    for (size_t i = 0; i + 4 <= sizeof g_song; i += 4) {
-        uint32_t w; memcpy(&w, b + i, 4);
+    for (size_t i = 0, n = song_size(&g_song); i + 8 <= n; i += 8) {
+        uint64_t w; memcpy(&w, b + i, 8);
         h = (h ^ w) * 1099511628211ull;
     }
     for (int i = 0; i < MAX_SAMPLES; i++)
@@ -442,7 +442,7 @@ void demo_load_audio(void) {
         if (ci >= 0) g_song.clip[ci].sample = (int16_t)si;
     }
     song_unlock();
-    for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i);
+    for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i);
     d4a_log("demo audio: DEMO_LOOP.wav (CC0 placeholder) on %s", g_song.tr[t].name);
 }
 

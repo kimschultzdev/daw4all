@@ -173,6 +173,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/levels.py
 	python3 test/perform.py ./build/$(BIN).host
 	python3 test/matrix.py ./build/$(BIN).host
+	python3 test/limits.py ./build/$(BIN).host
 	python3 test/sample-page.py ./build/$(BIN).host
 	python3 test/mixer.py ./build/$(BIN).host
 	$(CC) -O2 -Ithird_party -o build/fxlab test/fxlab.c src/fx.c -lm && ./build/fxlab

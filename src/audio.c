@@ -254,7 +254,7 @@ static void sched_clip(int t, const Clip *c, double l0, double l1, double base, 
 static int first_clip[MAX_TRACKS], next_clip[MAX_CLIPS];
 static void index_clips(const Song *s) {
     for (int t = 0; t < MAX_TRACKS; t++) first_clip[t] = -1;
-    for (int i = MAX_CLIPS - 1; i >= 0; i--) {
+    for (int i = s->clip_top - 1; i >= 0; i--) {
         const Clip *c = &s->clip[i];
         if (!c->used || c->track >= s->track_count) continue;
         next_clip[i] = first_clip[c->track];

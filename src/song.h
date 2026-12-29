@@ -21,6 +21,7 @@
  * up from where scheduling stopped, so nothing is lost, only delayed by one
  * block (~1.5 ms). The audio thread never waits. */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "../third_party/sample4all/sample4all.h"
 
@@ -30,8 +31,10 @@
 #define BAR_TICKS    (TPB * 4)   /* 4/4 only */
 #define MAX_TRACKS   16
 #define NMETERS      (MAX_TRACKS + 3)       /* channels, master, FX A, FX B */
-#define MAX_CLIPS    160
-#define MAX_NOTES    192         /* per clip */
+/* Large on purpose: what a song costs in time and memory (undo, autosave, playback) depends on the
+ * clips it has (clip_top), not on these. */
+#define MAX_CLIPS    1024
+#define MAX_NOTES    512         /* per clip */
 #define MAX_CLIP_BARS 16
 #define MAX_STEPS    (MAX_CLIP_BARS * 16)   /* automation resolution: one point per 1/16 */
 #define NLANES       2           /* automation lanes per clip (the two stick axes) */
@@ -240,8 +243,10 @@ typedef struct {
     uint8_t mark_name[MAX_MARKS];        /* index into MARK_NAME */
     Envelope menv;                       /* master automation: param is MENV_* */
     Track   tr[MAX_TRACKS];
+    uint16_t clip_top;                   /* clips from here on are unused */
     Clip    clip[MAX_CLIPS];
 } Song;
+static inline size_t song_size(const Song *s) { return offsetof(Song, clip) + s->clip_top * sizeof(Clip); }   /* bytes that say something */
 
 /* the sample pool: decoded audio, float stereo at the engine's rate */
 typedef struct {

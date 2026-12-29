@@ -144,8 +144,9 @@ int clip_alloc(int track, int32_t start, int32_t len, int kind) {
     if (track < 0 || track >= g_song.track_count) return -1;
     for (int i = 0; i < MAX_CLIPS; i++) {
         Clip *c = &g_song.clip[i];
-        if (c->used) continue;
+        if (i < g_song.clip_top && c->used) continue;
         memset(c, 0, sizeof *c);
+        if (i >= g_song.clip_top) g_song.clip_top = (uint16_t)(i + 1);
         c->used = 1; c->track = (uint8_t)track; c->kind = (uint8_t)kind;
         c->start = start; c->len = len; c->source_len = len; c->sample = -1;
         c->lane_param[0] = g_song.tr[track].stick_p[0]; c->lane_param[1] = g_song.tr[track].stick_p[1];
@@ -157,18 +158,18 @@ int clip_alloc(int track, int32_t start, int32_t len, int kind) {
 }
 int32_t song_end(void) {
     int32_t end = 0;
-    for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].start + g_song.clip[i].len > end) end = g_song.clip[i].start + g_song.clip[i].len;
+    for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].start + g_song.clip[i].len > end) end = g_song.clip[i].start + g_song.clip[i].len;
     return end;
 }
 int clip_at(int track, int32_t tick) {
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &g_song.clip[i];
         if (c->used && c->track == track && tick >= c->start && tick < c->start + c->len) return i;
     }
     return -1;
 }
 int clip_in_bar_range(int track, int32_t t0, int32_t t1) {
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &g_song.clip[i];
         if (c->used && c->track == track && c->start < t1 && c->start + c->len > t0) return i;
     }
@@ -199,7 +200,7 @@ int song_delete_track(int t) {
     if (t < 0 || t >= g_song.track_count || g_song.track_count <= 1) return -1;
     audio_lock();
     song_lock();
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         Clip *c = &g_song.clip[i];
         if (!c->used) continue;
         if (c->track == t) {
@@ -222,7 +223,7 @@ int song_move_track(int t, int dir) {
     if (to < 0 || to >= g_song.track_count) return t;
     song_lock();
     Track tmp = g_song.tr[t]; g_song.tr[t] = g_song.tr[to]; g_song.tr[to] = tmp;
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         Clip *c = &g_song.clip[i];
         if (!c->used) continue;
         if (c->track == t) c->track = (uint8_t)to;
@@ -254,7 +255,8 @@ static void samples_free(void) {
 const int LAUNCH_TICKS[NLAUNCHQ] = { 0, TPB, BAR_TICKS, 2 * BAR_TICKS, 4 * BAR_TICKS };
 const char *const LAUNCH_NAME[NLAUNCHQ] = { "NOW", "NEXT BEAT", "NEXT BAR", "2 BARS", "4 BARS" };
 static void song_defaults(Song *s) {
-    memset(s, 0, sizeof *s);
+    for (int i = 0; i < s->clip_top; i++) s->clip[i].used = 0;
+    memset(s, 0, offsetof(Song, clip));
     snprintf(s->name, sizeof s->name, "SONG");
     s->bpm = 124; s->key = 9; s->scale = 0;
     s->loop_start = 0; s->loop_len = 4 * BAR_TICKS;
@@ -357,14 +359,28 @@ void mod_remove(Track *tr, int i) {
 }
 
 /* ---- undo --------------------------------------------------------------------- */
-#define UNDO_N 64                      /* steps each way: 2 x 64 x ~277 KB = ~34 MB */
-static Song *g_undo, *g_redo;
+#define UNDO_N 64                      /* steps each way; one takes as much memory as the song is long */
+static Song **g_undo, **g_redo; static size_t *g_undo_cap, *g_redo_cap;
+/* the song as it is now into a step; 0 = no memory: the step is left out */
+static int snap_take(Song **slot, size_t *cap) {
+    int top = g_song.clip_top;
+    while (top && !g_song.clip[top - 1].used) top--;
+    size_t need = offsetof(Song, clip) + (size_t)top * sizeof(Clip);
+    if (*cap < need || *cap > need * 4) {
+        Song *n = realloc(*slot, need + 8 * sizeof(Clip));
+        if (!n) return 0;
+        *slot = n; *cap = need + 8 * sizeof(Clip);
+    }
+    memcpy(*slot, &g_song, need);
+    (*slot)->clip_top = (uint16_t)top;
+    return 1;
+}
 static const char *u_label[UNDO_N], *r_label[UNDO_N];
 static int u_top, u_n, r_top, r_n;
 static int u_key; static double u_t;
 void undo_init(void) {
-    g_undo = malloc(sizeof(Song) * UNDO_N);
-    g_redo = malloc(sizeof(Song) * UNDO_N);
+    g_undo = calloc(UNDO_N, sizeof *g_undo); g_undo_cap = calloc(UNDO_N, sizeof *g_undo_cap);
+    g_redo = calloc(UNDO_N, sizeof *g_redo); g_redo_cap = calloc(UNDO_N, sizeof *g_redo_cap);
 }
 /* 1.25: the channel DUCK listens to */
 int duck_source(const Song *s) {
@@ -379,8 +395,9 @@ static const char *tname(const Song *s, int t) { return t >= 0 && t < MAX_TRACKS
 static void song_diff(const Song *a, const Song *b, char *o, int n) {
     if (a->track_count != b->track_count) { snprintf(o, n, a->track_count < b->track_count ? "CHANNEL ADDED" : "CHANNEL DELETED"); return; }
     int nc = 0, first = -1, kind = 0;                        /* 1 added 2 deleted 3 moved 4 notes 5 lanes 6 audio */
-    for (int i = 0; i < MAX_CLIPS; i++) {
-        const Clip *x = &a->clip[i], *y = &b->clip[i];
+    static const Clip none;
+    for (int i = 0; i < a->clip_top || i < b->clip_top; i++) {
+        const Clip *x = i < a->clip_top ? &a->clip[i] : &none, *y = i < b->clip_top ? &b->clip[i] : &none;
         int k = 0;
         if (x->used != y->used) k = y->used ? 1 : 2;
         else if (!x->used) continue;
@@ -393,7 +410,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
     }
     if (nc) {
         static const char *K[] = { "", "CLIP ADDED", "CLIP DELETED", "CLIP MOVED", "NOTES", "LANE", "CLIP EDIT" };
-        const Clip *c = b->clip[first].used ? &b->clip[first] : &a->clip[first];
+        const Clip *c = first < b->clip_top && b->clip[first].used ? &b->clip[first] : &a->clip[first];
         if (nc > 1) snprintf(o, n, "%s +%d CLIPS", K[kind], nc - 1);
         else snprintf(o, n, "%s  %s", K[kind], tname(b, c->track));
         return;
@@ -422,12 +439,12 @@ int undo_describe(int redo, int k, char *o, int n) {
     const char *label = (redo ? r_label : u_label)[((redo ? r_top : u_top) + UNDO_N - 1 - k) % UNDO_N];
     if (label) { snprintf(o, n, "%s", label); return 1; }
     if (!redo) {
-        const Song *before = &g_undo[(u_top + UNDO_N - 1 - k) % UNDO_N];
-        const Song *after = k ? &g_undo[(u_top + UNDO_N - k) % UNDO_N] : &g_song;
+        const Song *before = g_undo[(u_top + UNDO_N - 1 - k) % UNDO_N];
+        const Song *after = k ? g_undo[(u_top + UNDO_N - k) % UNDO_N] : &g_song;
         song_diff(before, after, o, n);
     } else {
-        const Song *after = &g_redo[(r_top + UNDO_N - 1 - k) % UNDO_N];
-        const Song *before = k ? &g_redo[(r_top + UNDO_N - k) % UNDO_N] : &g_song;
+        const Song *after = g_redo[(r_top + UNDO_N - 1 - k) % UNDO_N];
+        const Song *before = k ? g_redo[(r_top + UNDO_N - k) % UNDO_N] : &g_song;
         song_diff(before, after, o, n);
     }
     return 1;
@@ -436,37 +453,43 @@ void undo_push(int key) { undo_named(key, NULL); }
 /* one step back to `before` on channel t: for a menu that previews on the live channel */
 void undo_push_track(int t, const Track *before) {
     if (!g_undo) return;
+    int had = u_top;
     undo_push(0);
-    g_undo[(u_top + UNDO_N - 1) % UNDO_N].tr[t] = *before;
+    if (u_top != had) g_undo[(u_top + UNDO_N - 1) % UNDO_N]->tr[t] = *before;
 }
 void undo_named(int key, const char *label) {
     if (!g_undo) return;
     double t = now_seconds();
     if (key && key == u_key && t - u_t < 0.6) { u_t = t; return; }   /* a held button = one step */
     u_key = key; u_t = t;
+    if (!snap_take(&g_undo[u_top], &g_undo_cap[u_top])) return;
     u_label[u_top] = label;
-    memcpy(&g_undo[u_top], &g_song, sizeof g_song);
     u_top = (u_top + 1) % UNDO_N; if (u_n < UNDO_N) u_n++;
     r_n = 0;
 }
-static int swap_in(Song *from_stack, int *top, int *n, Song *to_stack, int *ttop, int *tn) {
-    if (!*n) return 0;
+/* another state of the song becomes the song; clips it does not have are marked unused */
+static void song_put(const Song *n) {           /* with the song locked */
+    int had = g_song.clip_top;
+    memcpy(&g_song, n, song_size(n));
+    for (int i = n->clip_top; i < had; i++) g_song.clip[i].used = 0;
+}
+static int swap_in(Song **from_stack, int *top, int *n, Song **to_stack, size_t *to_cap, int *ttop, int *tn) {
+    if (!*n || !snap_take(&to_stack[*ttop], &to_cap[*ttop])) return 0;
     int src = (*top + UNDO_N - 1) % UNDO_N;
     if (from_stack == g_undo) r_label[*ttop] = u_label[src];
     else u_label[*ttop] = r_label[src];
-    memcpy(&to_stack[*ttop], &g_song, sizeof g_song);
     *ttop = (*ttop + 1) % UNDO_N; if (*tn < UNDO_N) (*tn)++;
     *top = (*top + UNDO_N - 1) % UNDO_N; (*n)--;
     song_lock();
-    memcpy(&g_song, &from_stack[*top], sizeof g_song);
+    song_put(from_stack[*top]);
     song_unlock();
     u_key = 0;
     audio_clips_refresh();
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
     return 1;
 }
-int undo(void) { return g_undo && swap_in(g_undo, &u_top, &u_n, g_redo, &r_top, &r_n); }
-int redo(void) { return g_redo && swap_in(g_redo, &r_top, &r_n, g_undo, &u_top, &u_n); }
+int undo(void) { return g_undo && swap_in(g_undo, &u_top, &u_n, g_redo, g_redo_cap, &r_top, &r_n); }
+int redo(void) { return g_redo && swap_in(g_redo, &r_top, &r_n, g_undo, g_undo_cap, &u_top, &u_n); }
 
 /* ---- samples ---------------------------------------------------------------------- */
 float *dsp_resample(const float *in, int n, double speed, int *out_n);   /* dsp.cpp */
@@ -759,7 +782,7 @@ void audio_clip_render(int ci) {
     audio_unlock();
     free(old); free(oldp);
 }
-void audio_clips_refresh(void) { for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i); else if (g_cache[i].data) audio_clip_render(i); }
+void audio_clips_refresh(void) { for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i); else if (g_cache[i].data) audio_clip_render(i); }
 
 void audio_clip_normalise(int ci) {          /* sets GAIN so the trimmed peak is -0.5 dB */
     Clip *c = &g_song.clip[ci];
@@ -863,7 +886,7 @@ int song_save(const char *path) {
                 if (tr->sa_pp[k][q]) fprintf(f, "sapad %d %d %d %d\n", t, k, q, tr->sa_pp[k][q] - 1);
     }
     for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].path[0]) fprintf(f, "sample %d %s\n", i, g_samples[i].path);
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &s->clip[i];
         if (!c->used) continue;
         fprintf(f, "clip %d %d %d %d %d %d\n", i, c->track, c->kind, c->start, c->len, c->sample);
@@ -1057,6 +1080,7 @@ static int project_parse(FILE *f, Project *pr) {
                 (unsigned)a[3] > 100000000 || a[4] <= 0 || a[4] > MAX_CLIP_BARS * BAR_TICKS / tk ||
                 a[5] < -1 || a[5] >= MAX_SAMPLES) return -1;
             memset(c, 0, sizeof *c);
+            if (a[0] >= s->clip_top) s->clip_top = (uint16_t)(a[0] + 1);
             c->used = 1; c->track = a[1]; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->source_len = c->len; c->sample = (int16_t)a[5];
             memset(c->lane, LANE_EMPTY, sizeof c->lane);
             c->ed.end = 1; c->ed.stretch = 1;
@@ -1108,7 +1132,7 @@ static int project_parse(FILE *f, Project *pr) {
                 int slot = s->tr[t].sa_slot[preset][k];
                 if (slot && !pr->path[slot - 1][0]) return -1;
             }
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < s->clip_top; i++) {
         Clip *cl = &s->clip[i];
         if (!cl->used) continue;
         if (cl->track >= s->track_count || (cl->sample >= 0 && !pr->path[cl->sample][0])) return -1;
@@ -1166,7 +1190,7 @@ int song_load(const char *path) {
     audio_lock(); song_lock();
     synth_all_off(1);
     caches_free(); samples_free();
-    g_song = pr->song;
+    song_put(&pr->song);
     g_wave_legacy = pr->wave_legacy;
     u_top = u_n = r_top = r_n = u_key = 0;
     if (pr->gen[0]) gen_read(pr->gen);

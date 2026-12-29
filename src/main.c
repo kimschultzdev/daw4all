@@ -319,7 +319,7 @@ static void run_cmd(char *c) {
     else if (IS("theme")) { extern void theme_set(int); theme_set(atoi(v)); }
     else if (IS("pad"))   { g_ui.sa_pad = clampi(atoi(v), 0, SA_PADS - 1); g_ui.sa_bank = g_ui.sa_pad / 8; }
     else if (IS("held"))  { extern int synth_held(void); d4a_log("test: held %d", synth_held()); }
-    else if (IS("notes")) { int nn = 0, nc = 0; for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_MIDI) { nc++; nn += g_song.clip[i].nnotes; }
+    else if (IS("notes")) { int nn = 0, nc = 0; for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_MIDI) { nc++; nn += g_song.clip[i].nnotes; }
                             d4a_log("test: notes %d in %d clips, %d channels, %.2f BPM", nn, nc, g_song.track_count, g_song.bpm); }
     else if (IS("midiclock")) atomic_store(&g_midi_clock, clampi(atoi(v), MCLK_OFF, MCLK_FOLLOW));
     else if (IS("extclock")) { g_xbpm = atof(v); g_xnext = g_vt; }
