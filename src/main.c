@@ -296,6 +296,7 @@ static void run_cmd(char *c) {
     else if (IS("strips")) mix_log();
     else if (IS("launched")) d4a_log("test: launched %d pending %d at %.0f", atomic_load(&g_play.ln_mode[g_ui.track]), atomic_load(&g_play.ln_pend[g_ui.track]), atomic_load(&g_play.tick_x1000) / 1000.0);
     else if (IS("tracks")) d4a_log("tracks: %d", g_song.track_count);
+    else if (IS("undopush")) undo_push(0);
     else if (IS("new"))   { song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; }
     else if (IS("sample")) { int si = sample_load(v); if (si >= 0) { song_lock(); int ci = clip_alloc(g_ui.track, g_ui.bar * BAR_TICKS, 2 * BAR_TICKS, CLIP_AUDIO); if (ci >= 0) g_song.clip[ci].sample = (int16_t)si; song_unlock(); if (ci >= 0) { audio_clip_render(ci); g_ui.clip = ci; } } }
     else if (IS("sampler")) { if (sample_load(v) >= 0) { song_lock(); track_set_engine(g_ui.track, ENG_SAMPLER, 0); song_unlock(); g_ui.dirty = 1; } }

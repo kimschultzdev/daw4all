@@ -322,6 +322,9 @@ int  gen_print(int t, int bars);    /* clip index, -1 bad track, -2 nothing play
 void gen_write(FILE *f);
 uint32_t gen_hash(void);
 void gen_read(const char *hex);
+void gen_reset(void);          /* every engine as in a new song */
+void gen_keep(uint32_t id);    /* put the state away under a song number, and get it back */
+void gen_restore(uint32_t id);
 
 /* ---- UI state (main thread only) ------------------------------------------ */
 enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
@@ -331,7 +334,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_DESKTOP_SETTINGS = 3101,
        UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
        UI_CTL_LIVE_BASE = 3300, UI_CTL_PERF_SIDE_BASE = 3320, UI_CTL_PERF_PAD_BASE = 3330, UI_CTL_CLIP_BASE = 10000,
-       UI_CTL_MATRIX_BASE = 5000,            /* + (row on screen) * 4 + column */
+       UI_CTL_GEN_SET_BASE = 3400, UI_CTL_MATRIX_BASE = 5000,            /* + (row on screen) * 4 + column */
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"

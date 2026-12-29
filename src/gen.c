@@ -139,8 +139,20 @@ static uint8_t g_open_vel[MAX_TRACKS][128];
 static double g_open_abs[MAX_TRACKS][128];
 static uint32_t g_toast_seen;
 
+/* The engines' patterns, knobs and switches live outside the song (undo does not copy them), so a song
+ * carries a number for them: NEW keeps the old ones under it and starts from the fresh state, and
+ * undoing NEW gets them back. */
+static uint8_t g_fresh[16384]; static int g_fresh_n;
+static struct { uint32_t id; int n; uint8_t b[16384]; } g_kept[3];
+void gen_keep(uint32_t id) { gen_lock(); g_kept[id % 3].n = gc_save(g_kept[id % 3].b, sizeof g_kept[0].b); gen_unlock(); g_kept[id % 3].id = id; }
+void gen_reset(void) { gen_lock(); gc_load(g_fresh, g_fresh_n); gen_unlock(); }
+void gen_restore(uint32_t id) {
+    if (g_kept[id % 3].id != id || !g_kept[id % 3].n) { gen_reset(); return; }
+    gen_lock(); gc_load(g_kept[id % 3].b, g_kept[id % 3].n); gen_unlock();
+}
 void gen_init(void) {
     gc_init(on_note);
+    g_fresh_n = gc_save(g_fresh, sizeof g_fresh);
     for (int t = 0; t < MAX_TRACKS; t++) for (int n = 0; n < 128; n++) g_open[t][n] = -1;
     atomic_store(&g_ready, 1);
 }

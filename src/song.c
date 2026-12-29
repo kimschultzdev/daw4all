@@ -280,9 +280,13 @@ void song_new(void) {
     song_lock();
     synth_all_off(1);
     caches_free(); samples_free();
+    gen_keep(g_song.gen_id);
+    static uint32_t id;
     song_defaults(&g_song);
+    g_song.gen_id = ++id;
     song_unlock();
     audio_unlock();
+    gen_reset();
     g_wave_legacy = 0;
     for (int t = 0; t < MAX_TRACKS; t++) wave_detach(t);
     for (int t = 0; t < g_song.track_count; t++) wave_new_channel(t);
@@ -480,9 +484,11 @@ static int swap_in(Song **from_stack, int *top, int *n, Song **to_stack, size_t 
     else u_label[*ttop] = r_label[src];
     *ttop = (*ttop + 1) % UNDO_N; if (*tn < UNDO_N) (*tn)++;
     *top = (*top + UNDO_N - 1) % UNDO_N; (*n)--;
+    uint32_t gen = g_song.gen_id;
     song_lock();
     song_put(from_stack[*top]);
     song_unlock();
+    if (g_song.gen_id != gen) { gen_keep(gen); gen_restore(g_song.gen_id); }
     u_key = 0;
     audio_clips_refresh();
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
@@ -1193,7 +1199,7 @@ int song_load(const char *path) {
     song_put(&pr->song);
     g_wave_legacy = pr->wave_legacy;
     u_top = u_n = r_top = r_n = u_key = 0;
-    if (pr->gen[0]) gen_read(pr->gen);
+    if (pr->gen[0]) gen_read(pr->gen); else gen_reset();
     for (int i = 0; i < MAX_SAMPLES; i++) if (pr->path[i][0]) {
         strcpy(g_samples[i].path, pr->path[i]);
         snprintf(g_samples[i].name, sizeof g_samples[i].name, "OFFLINE %.30s", base_name(pr->path[i]));

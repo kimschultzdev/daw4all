@@ -243,6 +243,7 @@ typedef struct {
     uint8_t mark_name[MAX_MARKS];        /* index into MARK_NAME */
     Envelope menv;                       /* master automation: param is MENV_* */
     Track   tr[MAX_TRACKS];
+    uint32_t gen_id;                     /* which GEN state belongs to it (gen_keep): not saved */
     uint16_t clip_top;                   /* clips from here on are unused */
     Clip    clip[MAX_CLIPS];
 } Song;

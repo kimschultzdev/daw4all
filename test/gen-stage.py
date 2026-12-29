@@ -190,8 +190,8 @@ for i in range(1, 6):
     check(f"PARTICLES physics {i} plays on that clock", b > 10, b)
 
 # ---- the settings of the other five ----------------------------------------------------------
-BOXES = {PARTICLES: ["PHYSICS", "PARTICLE", "RANGE"], HARMONY: ["VOICING", "CHORD LENGTH", "BASS PATTERN"],
-         MELODY: ["STYLE", "PHRASE LENGTH"], ALEATORIC: ["ALGORITHM", "STEP RATE"], BREAKBEAT: ["LOOP LENGTH"]}
+BOXES = {PARTICLES: ["PHYSICS", "PARTICLE", "RANGE", "GATE"], HARMONY: ["VOICING", "CHORD LENGTH", "BASS PATTERN", "CHORD GATE", "BASS GATE"],
+         MELODY: ["STYLE", "PHRASE LENGTH", "GATE"], ALEATORIC: ["ALGORITHM", "STEP RATE", "GATE"], BREAKBEAT: ["LOOP LENGTH"]}
 for m, boxes in BOXES.items():
     s = states(seq(m, "genstate"))
     check(f"{NAMES[m]} shows {', '.join(boxes)}", s and list(s[0]["sets"]) == boxes, s)
