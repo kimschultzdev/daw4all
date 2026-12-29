@@ -167,7 +167,8 @@ static void step_plugin(int t, int d) {
         const Track *l = &last[t][to];
         n.engine = l->engine; n.preset = l->preset; n.wave = l->wave; n.wsound = l->wsound;
         memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
-        for (int k = 0; k < NPARAMS; k++) if (k < P_VOL || k > P_COMP) if (k != P_EQMID && k != P_DUCK) n.p[k] = l->p[k];   /* the mixer strip stays */
+        for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) n.p[k] = l->p[k];   /* the mixer strip stays */
+        n.voice = l->voice;
         memcpy(n.stick_p, l->stick_p, sizeof n.stick_p);
         if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), NULL)) return;
     } else {

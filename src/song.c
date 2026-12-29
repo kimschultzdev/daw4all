@@ -75,7 +75,8 @@ const char *PARAM_NAME[NPARAMS] = {
     "VOLUME", "PAN", "SEND A", "SEND B", "EQ LOW", "EQ HIGH", "COMP",
     "OSC 2 PITCH", "FILTER DECAY", "VEL > FILTER", "SUB", "WIDTH", "EQ MID", "DUCK",
     "F.ATTACK", "F.DECAY", "F.SUSTAIN", "F.RELEASE", "LFO2 RATE", "LFO2 AMT", "LFO2 DEST", "LFO2 SHAPE", "LFO SHAPE",
-    "KEY TRACK", "AMP DEPTH", "F. CURVE" };
+    "KEY TRACK", "AMP DEPTH", "F. CURVE",
+    "FM", "FILTER TYPE", "CHORUS", "GLIDE", "LFO SYNC", "ENV > PITCH", "ENV > POSITION" };
 
 const char *track_param(int t, int k) {
     if ((unsigned)k >= NPARAMS) return "?";
@@ -178,7 +179,7 @@ static void init_track(Track *tr, const char *name, int engine, int preset) {
     set_engine(tr, engine, preset);
     tr->p[P_VOL] = 80;   /* 1.25: -4 dB headroom by default */ tr->p[P_PAN] = 64; tr->p[P_SENDA] = 0; tr->p[P_SENDB] = 18;
     tr->p[P_EQLO] = 64; tr->p[P_EQHI] = 64; tr->p[P_EQMID] = 64;
-    tr->p[P_FKEY] = 64; tr->p[P_ADEPTH] = 127; tr->p[P_FCURVE] = 64;
+    if (engine > ENG_PLUCK) { tr->p[P_FKEY] = 64; tr->p[P_ADEPTH] = 127; tr->p[P_FCURVE] = 64; }   /* a LITE preset has its own */
 }
 
 int song_add_track(void) {
@@ -817,13 +818,13 @@ int song_save(const char *path) {
     for (int t = 0; t < s->track_count; t++) {
         const Track *tr = &s->tr[t];
         fprintf(f, "track %d %d %d %d %d %d %d %s\ntp %d", t, tr->engine, tr->preset, tr->mute, tr->solo, tr->stick_p[0], tr->stick_p[1], tr->name, t);
-        int nparams = NPARAMS;
-        if (!tr->p[P_LFO2_DEST] && !tr->p[P_LFO2_SHAPE] && !tr->p[P_LFO_SHAPE] &&
+        int nparams = tr->voice ? NPARAMS : P_FCURVE + 1;
+        if (!tr->voice && !tr->p[P_LFO2_DEST] && !tr->p[P_LFO2_SHAPE] && !tr->p[P_LFO_SHAPE] &&
             tr->p[P_FKEY] == 64 && tr->p[P_ADEPTH] == 127 && tr->p[P_FCURVE] == 64) nparams = P_LFO2_DEST;
         for (int k = 0; k < nparams; k++) fprintf(f, " %d", tr->p[k]);
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < MAX_MODS; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
-        fprintf(f, "\narm %d %d %d", t, tr->armed, tr->auto_write);
+        fprintf(f, "\narm %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice);      /* older versions read the first three */
         /* The WAVE4ALL sound goes in by NAME, after the fields older versions read. The third number
          * is its place in the bundled list, so those versions still play the same sound. */
         const char *ws = tr->wmiss[0] ? tr->wmiss : tr->wsound || tr->wave ? wave_preset_name(wave_sound(tr)) : "";
@@ -887,6 +888,21 @@ typedef struct {
     int wave_legacy;                     /* no channel says whether it is WAVE4ALL (before 1.3) */
 } Project;
 
+/* What a song from before 1.3.4 leaves out has always come from the default channels of its time:
+ * their settings, frozen, so those songs keep their sound whatever today's presets are. */
+static void old_defaults(Song *s) {
+    static const uint8_t P[9][P_FCURVE + 1] = {
+    { 11,64,0,0,70,0,10,0,26,0,0,14,60,0,0,0,0,70,120,58,80,64,0,18,64,64,0,0,0,0,13,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 74,50,32,60,56,55,40,0,38,25,6,50,72,70,0,0,0,70,110,58,80,64,0,18,64,64,0,52,0,0,19,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 32,80,32,60,92,25,40,32,44,23,20,12,84,6,64,0,0,80,105,70,80,64,0,18,64,64,0,64,0,50,0,40,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 32,50,21,70,62,12,30,64,31,29,40,0,30,14,0,8,88,100,110,104,80,64,0,18,64,64,0,64,0,0,0,110,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 11,64,21,64,80,5,40,0,30,10,0,4,60,0,0,0,0,92,0,90,80,64,0,18,64,64,0,76,74,50,0,30,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 84,25,11,64,80,8,35,32,29,39,12,0,80,6,0,0,0,100,40,90,80,64,0,18,64,64,0,64,95,70,0,50,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 32,60,42,60,60,60,20,32,14,10,18,30,70,90,0,0,0,70,120,60,80,64,0,18,64,64,0,52,0,0,5,40,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 0,0,64,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,127,10,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
+    { 32,64,0,0,90,10,30,0,34,0,20,0,60,0,0,0,0,70,110,60,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 } };
+    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].voice = 0; }
+}
 static int project_parse(FILE *f, Project *pr) {
     static char line[40000];
     if (!fgets(line, sizeof line, f)) return -1;
@@ -896,6 +912,7 @@ static int project_parse(FILE *f, Project *pr) {
     const int tk = legacy ? TPB / FILE1_TPB : 1;
     Song *s = &pr->song;
     song_defaults(s);
+    old_defaults(s);
     s->track_count = 8;
     Clip *c = NULL;
     int end = 0, tempo = 0, tracks = 0, rows = 0, declared = 0;
@@ -967,7 +984,8 @@ static int project_parse(FILE *f, Project *pr) {
         } else if (!strncmp(line, "arm ", 4)) {
             char *p = line + 4; int t = (int)strtol(p, &p, 10);
             if (t >= 0 && t < MAX_TRACKS) {
-                int ar = (int)strtol(p, &p, 10), aw = (int)strtol(p, &p, 10);
+                int ar = (int)strtol(p, &p, 10), aw = (int)strtol(p, &p, 10), vo = (int)strtol(p, &p, 10);
+                s->tr[t].voice = vo == 1;                 /* not there = a song from before 1.3.4 */
                 s->tr[t].armed = ar ? 1 : 0;
                 s->tr[t].auto_write = aw ? 1 : 0;
             }

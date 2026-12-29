@@ -58,14 +58,15 @@ int g_rate = 44100;
 
 /* synth.c */
 extern float g_tp[MAX_TRACKS][NPARAMS];
-extern int   g_teng[MAX_TRACKS];
+extern int   g_teng[MAX_TRACKS], g_tvoice[MAX_TRACKS];
 void synth_init(int rate);
 void synth_note_on(int t, int note, int vel, int delay, int gate);
 void synth_note_off(int t, int note);
 void synth_all_off(int hard);
 int  synth_render_track(int t, float *l, float *r, int n);
-int  synth_render_wave(int t, float *l, float *r, int n);
-int  synth_wave_on(int t);
+int  synth_render_job(int t, float *l, float *r, int n);
+int  synth_job_on(int t);
+int  synth_job_heavy(void);
 int  synth_active(void);
 void synth_midi_tick(int n);
 
@@ -382,7 +383,8 @@ static uint64_t sm_mask(int engine, int wave) {
         static const uint8_t ALWAYS[] = { P_LEVEL1, P_LEVEL2, P_DETUNE, P_DRIVE, P_LFO_RATE, P_LFO_AMT, P_NOISE,
                                           P_VOL, P_PAN, P_SENDA, P_SENDB, P_EQLO, P_EQHI, P_COMP, P_EQMID, P_DUCK,
                                           P_FATK, P_FDCY, P_FSUS, P_FREL, P_FKEY, P_ADEPTH, P_FCURVE,
-                                          P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, P_LFO_SHAPE };
+                                          P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, P_LFO_SHAPE,
+                                          P_FM, P_CHORUS };
         for (unsigned i = 0; i < sizeof ALWAYS; i++) all |= 1ull << ALWAYS[i];
         for (int e = 0; e < NENGINES; e++) {
             uint64_t m = all;
@@ -430,7 +432,7 @@ static void update_params(int locked, int n) {
     for (int t = 0; t < s->track_count; t++) {
         const Track *tr = &s->tr[t];
         mix_state.muted[t] = tr->mute || (any_solo && !tr->solo);
-        g_teng[t] = tr->engine;
+        g_teng[t] = tr->engine; g_tvoice[t] = tr->voice;
         if (tr->engine == ENG_SA) synth_sa_snapshot(t, tr);
         for (int k = 0; k < NPARAMS; k++) g_tp[t][k] = tr->p[k] * (1.f / 127);
         if (E.playing && tr->env.n && tr->env.param < NPARAMS)   /* channel lane; clip lanes below win */
@@ -526,7 +528,7 @@ static int job_take(void) {               /* one job, if there is one */
     int t = J.track[k & 255];             /* the job is ours: track, n and fp stay put until it is done */
     fp_set(J.fp);
     memset(wbuf[t], 0, sizeof wbuf[t]);
-    wvoices[t] = synth_render_wave(t, wbuf[t][0], wbuf[t][1], J.n);
+    wvoices[t] = synth_render_job(t, wbuf[t][0], wbuf[t][1], J.n);
     atomic_fetch_add_explicit(&J.done, 1, memory_order_release);
     return 1;
 }
@@ -578,7 +580,7 @@ static void jobs_open(void) {
 /* every channel's sound for this segment -> tbuf, tvoices */
 static void render_tracks(int tracks, int n) {
     int jobs = 0;
-    for (int t = 0; t < tracks; t++) if (synth_wave_on(t)) J.track[jobs++] = t;
+    for (int t = 0; t < tracks; t++) if (synth_job_on(t)) J.track[jobs++] = t;
     if (jobs) {
         J.n = n; J.fp = fp_get();
         atomic_store_explicit(&J.done, 0, memory_order_relaxed);
@@ -928,9 +930,9 @@ void audio_render(float *out, int frames) {
     } else g_x_wait = 0;
     /* The WAVE4ALL engine does a fixed amount of work per segment, so 128 frames cost a third less
      * than 64. A song without it keeps 64, and sounds exactly as it always did. */
-    int wave = 0, blk = 64;
-    for (int t = 0; t < MAX_TRACKS; t++) wave |= synth_wave_on(t);
-    if (wave) { blk = BLK; jobs_open(); }
+    int jobs = 0, blk = 64;
+    for (int t = 0; t < MAX_TRACKS; t++) jobs |= synth_job_on(t) || (g_tvoice[t] && g_teng[t] <= ENG_PLUCK);
+    if (jobs) { blk = BLK; if (synth_job_heavy()) jobs_open(); }
     int done = 0;
     while (done < frames) {
         int n = frames - done < blk ? frames - done : blk;
@@ -1029,7 +1031,7 @@ void audio_render(float *out, int frames) {
         if (E.playing) E.tick = t1;
         done += n;
     }
-    if (wave) jobs_close();
+    if (jobs) jobs_close();
     if (g_clk_on && (cmode != MCLK_SEND || !E.playing)) { midi_out_rt(0xFC, 0); g_clk_on = 0; g_clk_reloc = 0; }
     /* publish to the UI */
     for (int t = 0; t <= MAX_TRACKS; t++) {

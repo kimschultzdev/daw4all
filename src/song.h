@@ -75,7 +75,18 @@ enum { P_M1, P_M2, P_M3, P_M4, P_M5, P_M6, P_M7, P_M8,   /* engine macros */
        P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, /* LFO 2 */
        P_LFO_SHAPE,                                  /* LFO 1 waveform */
        P_FKEY, P_ADEPTH, P_FCURVE,
+       /* 1.3.4, LITE only: 0 = off / as before */
+       P_FM,                                             /* oscillator 2 bends the phase of oscillator 1 */
+       P_FTYPE,                                          /* filter type (lite_filter_name) */
+       P_CHORUS,                                         /* stereo chorus on the whole channel */
+       P_GLIDE,                                          /* slide between held notes, 12 ms .. 0.5 s */
+       P_LSYNC,                                          /* LFO rates in note lengths instead of Hz */
+       P_PENV,                                           /* the filter envelope raises the pitch, up to 4 octaves */
+       P_POSENV,                                         /* the filter envelope moves POSITION 1 and 2 */
        NPARAMS };
+
+/* the mixer strip: a preset never touches these */
+static inline int param_mixer(int k) { return (k >= P_VOL && k <= P_COMP) || k == P_EQMID || k == P_DUCK; }
 
 typedef struct {
     uint16_t t, len;                     /* audible source ticks; scheduler and editors use these */
@@ -169,6 +180,7 @@ enum { SAP_ATK = 8, SAP_PAN = 12, SA_PP = 13 };   /* per-pad settings of a sampl
 typedef struct {
     char    name[12];
     uint8_t engine, preset;
+    uint8_t voice;                       /* LITE: 1 = the 1.3.4 synthesizer (src/lite), 0 = the one older songs were made with */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
     uint8_t armed;                       /* record-enabled channel */

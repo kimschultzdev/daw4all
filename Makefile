@@ -24,7 +24,7 @@ ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
 S4A_DIR  = third_party/seq4all
 SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = src/console.h src/project.h third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c)
+HDR = src/console.h src/project.h third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_SRC  = src/gen_core.c $(wildcard $(S4A_DIR)/core/*.c) $(wildcard $(S4A_DIR)/ui/*.c)
@@ -44,6 +44,9 @@ PFFFT_DEF = -I$(W4_DIR)/pffft -O3 -DPFFFT_ENABLE_NEON -Wno-\#pragma-messages
 # clip tools: audio-resampler (C) + Signalsmith Stretch (C++ headers)
 RS_SRC    = third_party/audio-resampler/resampler.c third_party/audio-resampler/extrapolator.c
 DSP_CXX   = -O2 -std=c++17 -fno-math-errno -Ithird_party
+# WAVE4ALL LITE, the built-in synthesizer
+LITE_SRC  = $(wildcard src/lite/*.h) src/lite/lite.cpp src/song.h
+LITE_CXX  = -O3 -std=c++17 -fno-math-errno -fno-trapping-math -fno-exceptions -fno-rtti -Wall -Wextra
 
 CFLAGS  ?= -O2
 CFLAGS  += -std=gnu11 -fno-math-errno -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers
@@ -80,7 +83,7 @@ LINK_INC_ARM = -DD4A_LINK=1 -Ithird_party/link/include -Ithird_party/asio/includ
 HOST_OBJ = $(patsubst third_party/sample4all/%.c,build/host/sa/%.o,$(SRC:src/%.c=build/host/%.o))
 S4A_HOST = $(patsubst %.c,build/host/s4a/%.o,$(notdir $(S4A_SRC)))
 RS_HOST  = $(patsubst %.c,build/host/rs/%.o,$(notdir $(RS_SRC)))
-EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o
+EXTRA_HOST = $(S4A_HOST) $(RS_HOST) build/host/wave.o build/host/wavetables.o build/host/vital.o build/host/pffft.o build/host/dsp.o build/host/lite.o
 vpath %.c $(S4A_DIR)/core $(S4A_DIR)/ui third_party/audio-resampler src
 
 .PHONY: host console-sim switch test shots desktop-shot aarch64 port sd clean regressions perf ubsan verify ui-input-test sample-index-test ui-config-test device-registry-test
@@ -113,6 +116,12 @@ build/host/wavetables.o: $(W4_DIR)/wavetables.cpp $(W4_DIR)/wavetables.h
 build/host/wave.o: src/wave.cpp src/wave.h
 	@mkdir -p build/host
 	$(CXX) $(W4_CXX) $(VITAL_DEF) $(VITAL_INC) -c $< -o $@
+build/host/lite.o: $(LITE_SRC)
+	@mkdir -p build/host
+	$(CXX) $(LITE_CXX) -c src/lite/lite.cpp -o $@
+# the sounds: edit presets.json
+src/lite/presets.h: src/lite/presets.json tools/lite-presets.py
+	python3 tools/lite-presets.py
 build/host/dsp.o: src/dsp.cpp
 	@mkdir -p build/host
 	$(CXX) $(DSP_CXX) -c $< -o $@
@@ -297,7 +306,7 @@ build/link.aarch64.o: src/link.cpp $(HDR)
 	$(ZIG_CXX) $(CXXFLAGS) $(LINK_INC_ARM) $(ARM_CFLAGS) -c $< -o $@
 S4A_ARM = $(patsubst %.c,$(ARM_BUILD)/s4a/%.o,$(notdir $(S4A_SRC)))
 RS_ARM  = $(patsubst %.c,$(ARM_BUILD)/rs/%.o,$(notdir $(RS_SRC)))
-EXTRA_ARM = $(S4A_ARM) $(RS_ARM) $(ARM_BUILD)/wave.o $(ARM_BUILD)/wavetables.o $(ARM_BUILD)/vital.o $(ARM_BUILD)/pffft.o $(ARM_BUILD)/dsp.o
+EXTRA_ARM = $(S4A_ARM) $(RS_ARM) $(ARM_BUILD)/wave.o $(ARM_BUILD)/wavetables.o $(ARM_BUILD)/vital.o $(ARM_BUILD)/pffft.o $(ARM_BUILD)/dsp.o $(ARM_BUILD)/lite.o
 $(ARM_BUILD)/s4a/%.o: %.c $(S4A_HDR)
 	@mkdir -p $(ARM_BUILD)/s4a
 	$(ZIG_CC) $(S4A_FLAGS) -c $< -o $@
@@ -316,6 +325,9 @@ $(ARM_BUILD)/wavetables.o: $(W4_DIR)/wavetables.cpp $(W4_DIR)/wavetables.h
 $(ARM_BUILD)/wave.o: src/wave.cpp src/wave.h
 	@mkdir -p $(ARM_BUILD)
 	$(ZIG_CXX) $(W4_CXX) $(VITAL_DEF) $(VITAL_INC) -c $< -o $@
+$(ARM_BUILD)/lite.o: $(LITE_SRC)
+	@mkdir -p $(ARM_BUILD)
+	$(ZIG_CXX) $(LITE_CXX) -c src/lite/lite.cpp -o $@
 $(ARM_BUILD)/dsp.o: src/dsp.cpp
 	@mkdir -p $(ARM_BUILD)
 	$(ZIG_CXX) $(DSP_CXX) -c $< -o $@

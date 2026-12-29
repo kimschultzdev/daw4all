@@ -222,6 +222,7 @@ void midi_poll(void);
 const char *midi_status(void);
 int  midi_count(void);
 int  synth_active(void);   /* voices sounding now */
+int  ui_lite(void);         /* the channel on screen plays the 1.3.4 LITE */
 int  synth_table_count(void);
 const char *synth_table_name(int table);
 void synth_wave_shape(int table, float pos, float *out, int n);   /* one cycle, -1..1 */
