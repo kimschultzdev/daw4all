@@ -14,10 +14,10 @@ FILES
 CONTROLS
   Made for a gamepad: Xbox, PlayStation and most USB pads. Buttons go by position,
   like the handheld: right = A, bottom = B, top = X, left = Y, Back = SELECT.
-  Keyboard: Z = A, X = B, S = X, A = Y, Q / W = L1 / R1, 1 / 2 = L2 / R2,
-  3 / 4 = L3 / R3, arrows = D-pad, Enter or Space = START, Shift = SELECT,
-  Tab = FN, Esc quits (the song is saved). The two sticks need a gamepad.
-  The mouse works for tabs, knobs and lists. Full list: CONTROLS.md
+  Mouse and keyboard work as in other DAWs: click, drag and wheel, Space plays,
+  Ctrl+Z undoes, Ctrl+S saves, F1 to F7 open the pages. H lists every shortcut.
+  SETTINGS > THEME > KEYBOARD brings back the button layout of 1.3 (Z = A, X = B).
+  Ctrl+Q quits; the song is saved. Full list: CONTROLS.md
 
 NOT IN THIS VERSION
   MIDI ports. MIDI files can be imported and exported.

@@ -34,6 +34,8 @@ miss += [t for t in J["themes"] if t.upper() not in up] + [p for p in J["pages"]
 keys = up[up.index("## MOUSE AND KEYBOARD"):]
 miss += [k["does"] for k in J["keyboard"] if not all(w in keys for w in re.findall(r"\w+", k["keys"].upper()) if len(w) > 1 or w.isalpha())]
 assert not miss, f"CONTROLS.md does not name {miss}"
+for f in (ROOT / "platform").glob("*/README-*.txt"):                    # packed into the downloads
+    t = f.read_text(); assert "H lists every shortcut" in t and "Keyboard: Z = A" not in t, f"{f.name} describes another keyboard layout"
 for f in ["README.md", *(str(p.relative_to(ROOT)) for p in (ROOT / "docs").glob("*.md")), "port/daw4all/CONTROLS.md"]:
     for link in re.findall(r"\]\((?!https?:|#|mailto:)([^)#]+)", (ROOT / f).read_text()): assert ((ROOT / f).parent / link).exists(), f"{f}: no {link}"
 print("CONTROLS.md names every page, effect, engine, theme and shortcut; links lead somewhere"); print("DOCS OK")
