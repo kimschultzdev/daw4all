@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.3.0"
+#define D4A_VERSION "1.3.1"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -203,6 +203,7 @@ typedef struct { int type; int i, j, k; double d; } Cmd;   /* i = track, j = not
 int  cmd_send(Cmd c);           /* 0 = queue full (dropped) */
 
 int  audio_init(int rate, int block, int open_device);
+int  audio_cores(void);        /* cores the sound may use (D4A_CORES overrides; 1 on consoles, where it is untested) */
 void audio_render(float *out, int frames);   /* interleaved stereo, the whole engine */
 void audio_close(void);
 void audio_lock(void);          /* blocks the audio callback (file loads, sample swaps) */

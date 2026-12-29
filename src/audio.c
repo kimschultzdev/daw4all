@@ -29,16 +29,28 @@
 #include "midiclock.h"
 #include <math.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sched.h>
+#endif
 
 #if defined(__aarch64__)
 /* flush denormals to zero: decaying filters / reverbs otherwise hit slow
  * denormal maths on ARM cores and the CPU load jumps in quiet passages */
 static void ftz_on(void) { uint64_t r; __asm__ volatile("mrs %0, fpcr" : "=r"(r)); r |= 1 << 24; __asm__ volatile("msr fpcr, %0" ::"r"(r)); }
+static uint64_t fp_get(void) { uint64_t r; __asm__ volatile("mrs %0, fpcr" : "=r"(r)); return r; }
+static void fp_set(uint64_t r) { __asm__ volatile("msr fpcr, %0" ::"r"(r)); }
+static void cpu_pause(void) { __asm__ volatile("yield"); }
 #elif defined(__x86_64__) || defined(__i386__)
 #include <xmmintrin.h>
 static void ftz_on(void) { _mm_setcsr(_mm_getcsr() | 0x8040); }
+static uint64_t fp_get(void) { return _mm_getcsr() & ~0x3Fu; }      /* without the sticky error flags */
+static void fp_set(uint64_t r) { _mm_setcsr((unsigned)r); }
+static void cpu_pause(void) { _mm_pause(); }
 #else
 static void ftz_on(void) {}
+static uint64_t fp_get(void) { return 0; }
+static void fp_set(uint64_t r) { (void)r; }
+static void cpu_pause(void) {}
 #endif
 
 PlayState g_play;
@@ -52,6 +64,8 @@ void synth_note_on(int t, int note, int vel, int delay, int gate);
 void synth_note_off(int t, int note);
 void synth_all_off(int hard);
 int  synth_render_track(int t, float *l, float *r, int n);
+int  synth_render_wave(int t, float *l, float *r, int n);
+int  synth_wave_on(int t);
 int  synth_active(void);
 void synth_midi_tick(int n);
 
@@ -87,7 +101,7 @@ typedef struct {
 static MixState mix_state;
 
 /* ---- engine state (audio thread only) -------------------------------------- */
-#define BLK 64
+#define BLK 128              /* longest segment. Songs without a WAVE4ALL channel use 64, see audio_render */
 typedef struct { int mode, clip; double t0; int pend, pend_clip; double pend_at; } Launch;   /* PERFORM state per track */
 typedef struct { int ci; int32_t start, len; double launch_t0; int launched; } AudioPlay;
 static double g_link_beat0, g_link_tick0;
@@ -476,18 +490,124 @@ static void update_params(int locked, int n) {
 }
 
 /* ---- the render loop ---------------------------------------------------------- */
-static float tbuf[2][BLK], abuf[2][BLK], mix[2][BLK], snda[2][BLK], sndb[2][BLK];
+static float abuf[2][BLK], mix[2][BLK], snda[2][BLK], sndb[2][BLK];
 
 static inline float soft(float x) { return x > 1.5f ? 1 : x < -1.5f ? -1 : x - x * x * x * (4.f / 27); }
 
+/* ---- WAVE4ALL channels on more than one core ------------------------------------
+ * One engine costs up to a whole core of the R36, so each channel's engine is a job. The audio
+ * thread renders everything else, takes jobs too, waits for the rest and mixes in channel order:
+ * the result is the same whichever thread did what. Helpers sleep between callbacks and poll
+ * inside one, because a segment is over before a sleeping thread would wake up. */
+static float tbuf[MAX_TRACKS][2][BLK], wbuf[MAX_TRACKS][2][BLK];
+static int   tvoices[MAX_TRACKS], wvoices[MAX_TRACKS];
+static struct {
+    SDL_sem *wake;
+    SDL_Thread *th[2];
+    int helpers, n, track[MAX_TRACKS];
+    uint64_t fp;                          /* the audio thread's float mode, so helpers round alike */
+    atomic_int open, done, quit;
+    atomic_uint ticket;                   /* segment number << 16 | jobs << 8 | next job */
+} J;
+
+int audio_cores(void) {
+    static int n;
+    if (!n) {
+        const char *e = getenv("D4A_CORES");
+        n = e ? atoi(e) : D4A_CONSOLE ? 1 : SDL_GetCPUCount();
+        if (n < 1) n = 1;
+    }
+    return n;
+}
+static int job_take(void) {               /* one job, if there is one */
+    unsigned k = atomic_load_explicit(&J.ticket, memory_order_acquire);
+    if ((k & 255) >= (k >> 8 & 255)) return 0;
+    if (!atomic_compare_exchange_strong_explicit(&J.ticket, &k, k + 1, memory_order_acq_rel, memory_order_relaxed)) return 1;
+    int t = J.track[k & 255];             /* the job is ours: track, n and fp stay put until it is done */
+    fp_set(J.fp);
+    memset(wbuf[t], 0, sizeof wbuf[t]);
+    wvoices[t] = synth_render_wave(t, wbuf[t][0], wbuf[t][1], J.n);
+    atomic_fetch_add_explicit(&J.done, 1, memory_order_release);
+    return 1;
+}
+static void jobs_close(void) { atomic_store_explicit(&J.open, 0, memory_order_release); }
+static void job_idle(int *spins) {
+    if (++*spins < 64) cpu_pause(); else {                         /* let the screen have the core if it wants it */
+        *spins = 0;
+#ifdef _WIN32
+        SDL_Delay(0);
+#else
+        sched_yield();
+#endif
+    }
+}
+static int job_thread(void *u) {
+    (void)u;
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
+    for (;;) {
+        SDL_SemWait(J.wake);
+        if (atomic_load_explicit(&J.quit, memory_order_acquire)) return 0;
+        for (int spins = 0; atomic_load_explicit(&J.open, memory_order_acquire); ) {
+            if ((atomic_load_explicit(&J.ticket, memory_order_acquire) & 255) < (atomic_load_explicit(&J.ticket, memory_order_acquire) >> 8 & 255)) {
+                if (job_take()) spins = 0;
+            } else job_idle(&spins);
+        }
+    }
+}
+/* before SDL_Quit, which forgets its threads: a helper must not call SDL while the process is torn down */
+static void jobs_quit(void) {
+    atomic_store_explicit(&J.quit, 1, memory_order_release);
+    jobs_close();
+    for (int i = 0; i < J.helpers; i++) SDL_SemPost(J.wake);
+    for (int i = 0; i < J.helpers; i++) SDL_WaitThread(J.th[i], NULL);
+    J.helpers = 0;
+}
+static void jobs_init(void) {
+    if (J.wake) return;
+    J.wake = SDL_CreateSemaphore(0);
+    int want = audio_cores() >= 4 ? 2 : audio_cores() - 1;      /* on four cores: one stays free for the screen */
+    for (int i = 0; J.wake && i < want; i++) {
+        if (!(J.th[i] = SDL_CreateThread(job_thread, "wave", NULL))) break;
+        J.helpers++;
+    }
+}
+static void jobs_open(void) {
+    atomic_store_explicit(&J.open, 1, memory_order_release);
+    for (int i = 0; i < J.helpers; i++) SDL_SemPost(J.wake);
+}
+/* every channel's sound for this segment -> tbuf, tvoices */
+static void render_tracks(int tracks, int n) {
+    int jobs = 0;
+    for (int t = 0; t < tracks; t++) if (synth_wave_on(t)) J.track[jobs++] = t;
+    if (jobs) {
+        J.n = n; J.fp = fp_get();
+        atomic_store_explicit(&J.done, 0, memory_order_relaxed);
+        unsigned seg = atomic_load_explicit(&J.ticket, memory_order_relaxed) >> 16;
+        atomic_store_explicit(&J.ticket, (seg + 1) << 16 | (unsigned)jobs << 8, memory_order_release);
+    }
+    for (int t = 0; t < tracks; t++) {
+        memset(tbuf[t][0], 0, sizeof(float) * n); memset(tbuf[t][1], 0, sizeof(float) * n);
+        tvoices[t] = synth_render_track(t, tbuf[t][0], tbuf[t][1], n);
+    }
+    if (!jobs) return;
+    while (job_take()) {}
+    for (int spins = 0; atomic_load_explicit(&J.done, memory_order_acquire) < jobs; ) job_idle(&spins);
+    for (int j = 0; j < jobs; j++) {
+        int t = J.track[j];
+        if (!wvoices[t]) continue;
+        for (int c = 0; c < 2; c++) for (int i = 0; i < n; i++) tbuf[t][c][i] += wbuf[t][c][i];
+        tvoices[t] = 1;
+    }
+}
+
 static void render_seg(float *out, int n) {
     const MixState *s = &mix_state;
+    render_tracks(s->track_count, n);
     memset(mix, 0, sizeof mix); memset(snda, 0, sizeof snda); memset(sndb, 0, sizeof sndb);
     int duck_src = s->duck_src;
     float duck_pk = 0;
     for (int t = 0; t < s->track_count; t++) {
-        memset(tbuf[0], 0, sizeof(float) * n); memset(tbuf[1], 0, sizeof(float) * n);
-        int voices = synth_render_track(t, tbuf[0], tbuf[1], n);
+        int voices = tvoices[t];
         int have_audio = 0;
         /* audio clip: copy from its rendered cache (trim / pitch / stretch already baked in) */
         AudioPlay *ap = &E.ap[t];
@@ -545,8 +665,8 @@ static void render_seg(float *out, int n) {
         float ddg = (dg1 - dg0) / n;
         float *stem = g_stem_on && g_stem[t] ? g_stem[t] + 2 * g_stem_off : NULL;
         for (int i = 0; i < n; i++) {
-            float x0 = tbuf[0][i] + (have_audio ? abuf[0][i] : 0);
-            float x1 = tbuf[1][i] + (have_audio ? abuf[1][i] : 0);
+            float x0 = tbuf[t][0][i] + (have_audio ? abuf[0][i] : 0);
+            float x1 = tbuf[t][1][i] + (have_audio ? abuf[1][i] : 0);
             *el0 += (x0 - *el0) * kl; *eh0 += (x0 - *eh0) * kh;
             *el1 += (x1 - *el1) * kl; *eh1 += (x1 - *eh1) * kh;
             float y0 = x0 + gl * *el0 + gh * (x0 - *eh0);
@@ -806,9 +926,14 @@ void audio_render(float *out, int frames) {
             if (E.tick - E.sched > TPB) E.sched = E.tick;   /* very late: skip, don't burst */
         }
     } else g_x_wait = 0;
+    /* The WAVE4ALL engine does a fixed amount of work per segment, so 128 frames cost a third less
+     * than 64. A song without it keeps 64, and sounds exactly as it always did. */
+    int wave = 0, blk = 64;
+    for (int t = 0; t < MAX_TRACKS; t++) wave |= synth_wave_on(t);
+    if (wave) { blk = BLK; jobs_open(); }
     int done = 0;
     while (done < frames) {
-        int n = frames - done < BLK ? frames - done : BLK;
+        int n = frames - done < blk ? frames - done : blk;
         const Song *s = &g_song;
         midi_out_frame0(heard0 + done / (double)g_rate, g_rate);   /* before anything below queues MIDI */
         int locked = song_trylock();
@@ -904,6 +1029,7 @@ void audio_render(float *out, int frames) {
         if (E.playing) E.tick = t1;
         done += n;
     }
+    if (wave) jobs_close();
     if (g_clk_on && (cmode != MCLK_SEND || !E.playing)) { midi_out_rt(0xFC, 0); g_clk_on = 0; g_clk_reloc = 0; }
     /* publish to the UI */
     for (int t = 0; t <= MAX_TRACKS; t++) {
@@ -1004,6 +1130,7 @@ void audio_offline_end(int metronome) {
 
 int audio_init(int rate, int block, int open_device) {
     g_rate = rate;
+    jobs_init();
     E.metronome = 0; E.lim_gain = 1;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ap[t].ci = -1; }
     set_tempo(120);
@@ -1028,4 +1155,5 @@ void audio_close(void) {
     if (g_cap) SDL_CloseAudioDevice(g_cap);
     if (g_dev) SDL_CloseAudioDevice(g_dev);
     g_dev = g_cap = 0;
+    jobs_quit();
 }

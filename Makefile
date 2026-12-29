@@ -17,7 +17,7 @@
 # (Signalsmith Stretch + audio-resampler for clips). seq4all's engines (third_party/seq4all)
 # are C11 and drive the GEN channels through src/gen_core.c.
 
-VERSION = 1.3.0
+VERSION = 1.3.1
 BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
@@ -158,7 +158,9 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/arrange-select-move.py ./build/$(BIN).host
 	python3 test/arrange-grid.py ./build/$(BIN).host
 	python3 test/arrange-grid-layer.py ./build/$(BIN).host
+	python3 test/sounds.py
 	python3 test/preset-menu.py ./build/$(BIN).host
+	python3 test/cores.py ./build/$(BIN).host
 	python3 test/arrange-group.py ./build/$(BIN).host
 	python3 test/projects.py ./build/$(BIN).host
 	python3 test/arrange-select-r2.py ./build/$(BIN).host

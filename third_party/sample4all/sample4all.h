@@ -3,8 +3,8 @@
 #pragma once
 #include <stdint.h>
 
-enum { SA_PADS = 16, SA_KITS = 3, SA_PRESETS = 14 };
-/* presets 0-2 and 7-13 are drum kits, 3-6 pitched instruments (1.25 added the kits after
+enum { SA_PADS = 16, SA_KITS = 3, SA_PRESETS = 22 };
+/* presets 0-2 and 7-21 are drum kits, 3-6 pitched instruments (1.25 added the kits after
  * the instruments so songs keep their preset numbers) */
 static inline int sa_kit(int p) { return p < SA_KITS || p >= 7; }
 enum { SA_TUNE, SA_START, SA_LENGTH, SA_REVERSE, SA_TONE, SA_GAIN, SA_VELOCITY, SA_MODE };
@@ -25,6 +25,9 @@ typedef struct {
     int frames, channels, rate;
 } SaSource;
 void sa_init(void);                          /* once before audio starts */
+/* sa_init in parts: sa_plan once, then sa_work on as many threads as you like; ready when all of them return */
+void sa_plan(void);
+void sa_work(void);
 SaSource sa_factory(int preset, int pad);
 typedef struct {
     double pos, step, inverse;

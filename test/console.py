@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 
+SOUNDS = len(list((Path(__file__).resolve().parent.parent / "port/daw4all/wave").glob("*.w4p")))
+
 BIN = Path(sys.argv[1] if len(sys.argv) > 1 else "./build/daw4all.console").resolve()
 root = Path(tempfile.mkdtemp(prefix="console-", dir="build"))
 home = root / "daw4all"
@@ -41,7 +43,7 @@ try:
     log = run("0:new")
     check("first launch makes the folders", all((home / d).is_dir() for d in ("data", "data/projects", "data/recordings", "samples", "midi")), list(home.rglob("*")))
     check("first launch copies the samples and the guide", all((home / f).stat().st_size > 1000 for f in ("samples/PLUCK.wav", "samples/DEMO_LOOP.wav", "CONTROLS.md")))
-    check("the presets inside the app are found", re.search(r"wave: 5\d presets", log), log[-300:])
+    check("the presets inside the app are found", f"wave: {SOUNDS} presets" in log, log[-300:])
     (home / "samples/PLUCK.wav").write_bytes(b"mine")
     run("0:new")
     check("a sample the user changed is left alone", (home / "samples/PLUCK.wav").read_bytes() == b"mine")

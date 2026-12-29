@@ -176,7 +176,7 @@ three minutes and share the 48-file project pool. Playback through sample4all
 mixes stereo sources to mono before channel pan and FX.
 
 ## SYNTH · wave4all, LITE and other instruments
-Each channel has its own plugin: **WAVE4ALL** (the full wave4all engine with its 51 sounds: richer,
+Each channel has its own plugin: **WAVE4ALL** (the full wave4all engine with its 87 sounds: richer,
 much heavier), **WAVE4ALL LITE** (light, works on every channel), **SAMPLE4ALL**, **SAMPLER** or
 **MIDI**. The song remembers it. On WAVE4ALL the 8 knobs are the preset's PLAY knobs.
 
@@ -207,7 +207,7 @@ Rows: instrument · preset · eight macro knobs · envelope · left-stick assign
 - The envelope is a **picture**: d-pad down to the ENVELOPE row, left/right picks
   ATTACK / DECAY / SUSTAIN / RELEASE, and either stick (or hold A + d-pad) turns it. The
   selected stage is highlighted.
-- LITE has 48 level-matched presets. The parameter picker has 5 extra
+- LITE has 72 level-matched presets. The parameter picker has 5 extra
   voice controls: OSC 2 PITCH (interval), FILTER DECAY, VEL > FILTER (FILTER), SUB, WIDTH (OSCILLATOR).
 - Knobs: WAVE 1 · POSITION 1 · WAVE 2 · POSITION 2 · CUTOFF · RESONANCE · ENV AMOUNT ·
   UNISON, then ATTACK · DECAY · SUSTAIN · RELEASE. The stick strip sets which two

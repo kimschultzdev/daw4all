@@ -497,10 +497,12 @@ int main(int argc, char **argv) {
             double wall = (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
             d4a_log("bench: %.1f s audio in %.2f s (%.1fx realtime), max %d voices", (double)frames / g_rate, wall, (double)frames / g_rate / wall, maxv);
             free(buf);
+            audio_close();
             SDL_Quit();
             return 0;
         }
         int rc = test_main(lw, lh);
+        audio_close();
         SDL_Quit();
         return rc;
     }
@@ -554,7 +556,7 @@ int main(int argc, char **argv) {
     layout_compute(lw, lh);
     Uint32 wf = SDL_WINDOW_SHOWN | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Window *win = SDL_CreateWindow("daw4all", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, pw, ph, wf);
-    if (!win) { d4a_log("window: %s", SDL_GetError()); return 1; }
+    if (!win) { d4a_log("window: %s", SDL_GetError()); audio_close(); return 1; }
 #ifdef __ANDROID__
     /* the window starts smaller than the display, until Android hides its bars */
     SDL_GetWindowSize(win, &pw, &ph);
@@ -565,14 +567,14 @@ int main(int argc, char **argv) {
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     g_main_r = r;
     g_export_progress = export_progress;
-    if (!r) { d4a_log("renderer: %s", SDL_GetError()); return 1; }
+    if (!r) { d4a_log("renderer: %s", SDL_GetError()); audio_close(); return 1; }
     SDL_RendererInfo ri; SDL_GetRendererInfo(r, &ri);
     d4a_log("video: %s, renderer %s, screen %dx%d, layout %dx%d (unit %d)", SDL_GetCurrentVideoDriver(), ri.name, pw, ph, lw, lh, g_lay.u);
     SDL_RenderSetLogicalSize(r, lw, lh);
     SDL_ShowWindow(win);
     SDL_RaiseWindow(win);
     SDL_ShowCursor(full ? SDL_DISABLE : SDL_ENABLE);
-    if (ui_init(r) != 0) { d4a_log("ui init failed"); return 1; }
+    if (ui_init(r) != 0) { d4a_log("ui init failed"); audio_close(); return 1; }
     if (!D4A_CONSOLE) SDL_StartTextInput();   /* there it opens the on-screen keyboard */
 
     if (!native)

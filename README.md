@@ -13,6 +13,14 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
+## 1.3.1
+
+- **68 new sounds** for house, techno, hard techno, gabber, Brazilian funk, trap, bass music, synthwave, chiptune and ambient: 36 for WAVE4ALL, 24 for WAVE4ALL LITE and 8 drum kits. Songs you already have sound the same.
+- **WAVE4ALL plays about 3 times faster on the R36.** Its channels now run on several CPU cores: the demo song with 3 WAVE4ALL channels went from 0.6x to 1.8x real time.
+- **Faster start:** the drum kits are built on all cores, 1.1 seconds instead of 2.3 on the R36 Ultra, with 8 more kits.
+- **Fixed:** 18 LITE sounds sent their LFO to the filter instead of the pitch or the wavetable. VIBRATO LEAD has vibrato now. This changes newly picked sounds only.
+- The new WAVE4ALL sounds follow how hard you play, and some move with the tempo: pumping pads, gates and an arpeggio.
+
 ## 1.3.0
 
 - **ARRANGE:** L1/R1 switch tabs immediately. Tap L2 to copy and R2 to paste. Hold R2 for the editing grid: left stick sets division and fixed/adaptive mode, right stick sets triplets and snapping. SELECT + L1 splits at the playhead; SELECT + R1 crops to the loop. SELECT + R2 is free.
@@ -70,8 +78,8 @@ The first numbered release. Highlights:
   markers, duplicate a bar range, quantise / humanise, piano roll with
   velocity and legato tools, audio editing with chop to pads, 64 undo steps
   with a history view.
-- **Sound:** a light wavetable synth (LITE, 48 presets) and wave4all (WAVE),
-  sample4all with 10 drum kits and 4 pitched instruments (per-pad settings),
+- **Sound:** a light wavetable synth (LITE, 72 presets) and wave4all (WAVE),
+  sample4all with 18 drum kits and 4 pitched instruments (per-pad settings),
   a sampler and MIDI OUT. seq4all's generators (GEN) play any channel and
   PRINT what they played into clips.
 - **Mix:** compressor, ducking, 3-band EQ, two sends (delay, reverb), master
@@ -101,7 +109,7 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
 - one LFO (cutoff, pitch or wavetable position), unison up to four voices,
   noise, detune;
 - 20 voices in one shared pool, stolen oldest-first, so the CPU has a ceiling;
-- 48 presets in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. The preset menu
+- 72 presets in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. The preset menu
   is PLUGIN | CATEGORY | PRESET and loads as you browse;
 - 8 SAMPLER presets (ONE SHOT, LOOP, REVERSE, ...) play the loaded sample pool; a
   small PLUCK.wav ships in `samples/` so the bank works on a fresh install;
@@ -120,7 +128,7 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
   Each has its own picture, drawn from the running engine. **A** enters it: steps are
   edited in the STEP SEQUENCER, and the other engines' extra settings are there too.
   **PRINT** turns what they played into a MIDI clip you can edit in ROLL.
-- **WAVE4ALL**: the full **wave4all** sound engine with its 51 sounds, chosen per
+- **WAVE4ALL**: the full **wave4all** sound engine with its 87 sounds, chosen per
   channel in the preset menu. WAVE4ALL LITE stays the default; WAVE4ALL is heavier
   and runs on at most WAVE4ALL CHANNELS channels (SETTINGS > SONG, default 3).
 - **WARP**: a loop dropped in ARRANGE that reads as 1/2/4/8/16 bars near the song
@@ -180,17 +188,17 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.3.0-PortMaster.zip
+make port      # dist/daw4all-1.3.1-PortMaster.zip
 ```
 
 Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
 
 ```sh
-make windows   # dist/daw4all-1.3.0-Windows-x64.zip
-make macos     # dist/daw4all-1.3.0-macOS-AppleSilicon.zip and -Intel.zip
-make linux     # dist/daw4all-1.3.0-Linux-x86_64.tar.gz
-make android   # dist/daw4all-1.3.0-Android.apk (once before: make android-tools, 4.3 GB)
-make switch    # dist/daw4all-1.3.0-Switch.nro (Docker)
+make windows   # dist/daw4all-1.3.1-Windows-x64.zip
+make macos     # dist/daw4all-1.3.1-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.3.1-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.3.1-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.3.1-Switch.nro (Docker)
 ```
 
 ## Controls

@@ -155,7 +155,8 @@ is always in frames; convert with `E.spt`.
 
 ## Audio engine
 
-- Device block 512 frames; engine renders in `BLK` (64-frame) sub-blocks. All
+- Device block 512 frames; the engine renders 64-frame segments, or 128 (`BLK`) when a WAVE4ALL channel is on.
+  WAVE4ALL channels are jobs for helper threads (`render_tracks` in `src/audio.c`); `D4A_CORES=1` turns that off. All
   timing/automation/FX is evaluated per sub-block, so note starts are accurate.
 - `update_params()`: song value -> automation lane -> left-stick assignment ->
   matrix. Result is normalized `g_tp[track][param]` (0..1).

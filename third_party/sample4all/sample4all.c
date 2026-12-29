@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "sample4all.h"
 #include <math.h>
+#include <stdatomic.h>
 
 const char *const sa_macros[] = { "TUNE", "START", "LENGTH", "REVERSE", "TONE", "GAIN", "VELOCITY", "MODE" };
 const SaPreset sa_presets[] = {
@@ -20,7 +21,16 @@ const SaPreset sa_presets[] = {
     { "TECHNO STEEL",   {64, 0, 127, 0, 127,  82,  92,  0}, {0,  0,127, 16} },
     { "TRAP CRISP",     {64, 0, 127, 0, 124,  84, 108,  0}, {0,  0,127, 28} },
     { "ACOUSTIC ROOM",  {64, 0, 127, 0, 108,  88, 120,  0}, {0,  0,127, 26} },
-    { "HAND PERC",      {64, 0, 127, 0, 115,  88, 116,  0}, {0,  0,127, 20} }
+    { "HAND PERC",      {64, 0, 127, 0, 115,  88, 116,  0}, {0,  0,127, 20} },
+    /* 1.3.1 kits */
+    { "BAILE FUNK", {64, 0, 127, 0, 124,  84, 104, 0}, {0, 0,127, 18} },
+    { "DEEP HOUSE", {64, 0, 127, 0, 116,  86, 108, 0}, {0, 0,127, 22} },
+    { "TECHNO RUMBLE", {64, 0, 127, 0, 118,  84,  96, 0}, {0, 0,127, 28} },
+    { "SYNTHWAVE", {64, 0, 127, 0, 120,  84, 104, 0}, {0, 0,127, 26} },
+    { "CHIPTUNE", {64, 0, 127, 0, 127,  82,  90, 0}, {0, 0,127, 12} },
+    { "SOFT", {64, 0, 127, 0,  78,  94, 120, 0}, {0, 0,127, 24} },
+    { "GABBER", {64, 0, 127, 0, 122,  80,  84, 0}, {0, 0,127, 20} },
+    { "HARD TECHNO", {64, 0, 127, 0, 124,  82,  90, 0}, {0, 0,127, 22} }
 };
 /* Two banks of eight. D-pad plays hats against face-button kick/snare. */
 const uint8_t sa_notes[] = { 42,46,39,37, 38,36,45,49, 51,70,54,56, 47,50,63,75 };
@@ -47,7 +57,7 @@ float sa_tune(float v) {
 #define RATE 24000
 #define TAU 6.28318530718f
 static const int ms[SA_PADS] = { 110,510,310,115,340,630,500,1100, 880,180,230,320,420,380,370,130 };
-static float pcm[RATE * 96];
+static float pcm[RATE * 140];      /* seconds of audio; sa_init() stops when it is full, so test/ checks the last pad */
 static SaSource sources[SA_PRESETS][SA_PADS];
 
 static float drum(int kit, int note, float t, float noise, float high) {
@@ -91,7 +101,7 @@ typedef struct {
     float drive, len;                                                       /* saturation, length scale */
     int   crush;                                                            /* bits, 0 = clean */
 } KitDef;
-static const KitDef KITS[7] = {
+static const KitDef KITS[SA_PRESETS - 7] = {
     /* 808 BOOM: long sub kick, soft snare, sizzly metal hats, deep toms, the cowbell */
     { 47, 3.0f, 18, 1.6f, .05f, 1.5f,  205, 28, 16, .40f, .25f,  14, .45f,  1.0f, 50,  9, .16f, .16f, .9f, .78f, 6.5f, 1.0f, 1.5f, 1.0f, 0 },
     /* 909 PUNCH: fast-dropping punchy kick, noisy snare, bright open hats */
@@ -105,7 +115,23 @@ static const KitDef KITS[7] = {
     /* ACOUSTIC ROOM: woody kick with a beater, snare wires, airy hats, open toms */
     { 64, 2.5f, 60, 11.0f, .38f, .50f,  208, 30, 9.0f, .62f, .30f,  12, .45f,  .9f, 46,  7, .04f, .42f, .8f, 1.0f, 8.5f, 1.0f, 1.15f, 1.1f, 0 },
     /* HAND PERC: soft kick, rim-like snare, shakers, tuned congas and bongos */
-    { 60, 2.0f, 40, 12.0f, .12f, .40f,  330, 40, 30, .28f, .20f,  20, .35f,  .95f, 70, 14, .03f, .40f, 1.2f, 1.25f, 10, 1.15f, 1.0f, .9f, 0 }
+    { 60, 2.0f, 40, 12.0f, .12f, .40f,  330, 40, 30, .28f, .20f,  20, .35f,  .95f, 70, 14, .03f, .40f, 1.2f, 1.25f, 10, 1.15f, 1.0f, .9f, 0 },
+    /* BAILE FUNK: short hard kick, cracking snare, high tuned congas */
+    { 55, 6.0f, 42, 7.0f, .35f, .45f,  245, 36, 26, .46f, .42f,  20, .55f,  1.2f, 90, 13, .06f, .34f, 1.1f, 1.25f, 11, 1.25f, 2.0f, .95f, 0 },
+    /* DEEP HOUSE: round kick, wide clap, airy open hat */
+    { 54, 5.5f, 40, 7.0f, .24f, .50f,  200, 26, 18, .52f, .34f,  13, .50f,  1.1f, 64,  9, .05f, .34f, 1.0f, 1.0f, 9, 1.0f, 1.25f, 1.0f, 0 },
+    /* TECHNO RUMBLE: long driven kick with a low tail, dry metal hats */
+    { 46, 5.0f, 30, 2.4f, .16f, 1.2f,  215, 34, 26, .44f, .36f,  22, .45f,  1.4f, 92, 13, .14f, .20f, 1.2f, .85f, 8, 1.2f, 2.6f, 1.0f, 0 },
+    /* SYNTHWAVE: big snare, long clap, deep ringing toms */
+    { 57, 4.2f, 36, 8.0f, .28f, .50f,  182, 16, 7.5f, .66f, .30f,  8, .40f,  1.0f, 60,  9, .10f, .28f, .8f, .90f, 5, 1.0f, 1.5f, 1.15f, 0 },
+    /* CHIPTUNE: 5-bit drums, short and bright */
+    { 62, 7.0f, 34, 11.0f, .10f, .35f,  300, 40, 20, .60f, .10f,  20, .30f,  1.5f, 80, 16, .20f, .25f, 1.3f, 1.3f, 11, 1.5f, 1.2f, .80f, 5 },
+    /* SOFT: no clicks, muted tops, for ambient tracks */
+    { 52, 2.4f, 22, 8.0f, .03f, .50f,  190, 30, 20, .26f, .08f,  18, .15f,  .8f, 70, 14, .03f, .16f, 1.0f, .90f, 10, .85f, 1.0f, 1.0f, 0 },
+    /* GABBER: long clipped kick with a hard attack, everything into distortion */
+    { 50, 11.0f, 52, 3.4f, .45f, .75f,  210, 30, 24, .40f, .30f,  18, .45f,  1.25f, 95, 14, .03f, .14f, 1.3f, 1.0f, 9, 1.2f, 7.0f, .95f, 0 },
+    /* HARD TECHNO: driven kick with a tail, short snare, steel hats */
+    { 47, 8.0f, 46, 2.9f, .38f, .95f,  222, 34, 28, .42f, .34f,  21, .50f,  1.45f, 100, 13, .035f, .22f, 1.2f, .90f, 9, 1.3f, 4.2f, 1.0f, 0 }
 };
 static float drum_kit(const KitDef *d, int note, float t, float noise, float high) {
     float ph = TAU * t;
@@ -154,32 +180,55 @@ static float instrument(int p, float t) {
     default: return .23f*(sinf(.996f*a)+sinf(1.004f*a)+sinf(a)) + .15f*sinf(2*a)+.08f*sinf(3*a);
     }
 }
-void sa_init(void) {
+/* The bank is rendered in jobs, one per sound, so several threads can share the work. The noise is
+ * one long random sequence: each job starts it where a single thread would have been by then. */
+static struct { int p, k, at; uint32_t seed; } jobs[SA_PRESETS * SA_PADS];
+static int njobs;
+static atomic_int next_job;
+static uint32_t seed_skip(uint32_t seed, uint32_t n) {      /* n steps of seed * a + c */
+    uint32_t a = 1664525u, c = 1013904223u;
+    for (; n; n >>= 1) { if (n & 1) seed = seed * a + c; c *= a + 1; a *= a; }
+    return seed;
+}
+void sa_plan(void) {
     uint32_t seed = 302199;
     int used = 0;
+    njobs = 0;
+    atomic_store(&next_job, 0);
     for (int p = 0; p < SA_PRESETS; p++) {
         const KitDef *kd = p >= 7 ? &KITS[p - 7] : 0;
         for (int k = 0; k < (sa_kit(p) ? SA_PADS : 1); k++) {
             int len_ms = !sa_kit(p) ? 1800 : !kd ? ms[k] : sa_notes[k] == 36 ? (int)(kd->kick_len * 1000) : (int)(ms[k] * kd->len);
             int n = RATE * len_ms / 1000;
             if (n > (int)(sizeof pcm / sizeof *pcm) - used) return;
-            float prev = 0;
             sources[p][k] = (SaSource){ pcm + used, n, 1, RATE };
-            for (int i = 0; i < n; i++) {
-                seed = seed * 1664525u + 1013904223u;
-                float noise = (seed >> 8) * (1.f / 8388608.f) - 1.f, t = i / (float)RATE;
-                float v = kd ? drum_kit(kd, sa_notes[k], t, noise, noise - prev) : p < SA_KITS ? drum(p, sa_notes[k], t, noise, noise - prev) : instrument(p, t);
-                prev = noise;
-                if (p == 1) v = roundf(v * 100) * .01f;
-                if (kd) {
-                    if (kd->drive > 1.01f) v = tanhf(v * kd->drive) / tanhf(kd->drive) * .92f;
-                    if (kd->crush) { float q = (float)(1 << (kd->crush - 1)); v = roundf(v * q) / q; }
-                }
-                pcm[used++] = v * fminf(1, (n - 1 - i) / (sa_kit(p) ? 240.f : 3600.f));
-            }
+            jobs[njobs].p = p; jobs[njobs].k = k; jobs[njobs].at = used; jobs[njobs++].seed = seed;
+            used += n;
+            seed = seed_skip(seed, (uint32_t)n);
         }
     }
 }
+void sa_work(void) {
+    for (int j; (j = atomic_fetch_add(&next_job, 1)) < njobs; ) {
+        int p = jobs[j].p, k = jobs[j].k, n = sources[p][k].frames;
+        const KitDef *kd = p >= 7 ? &KITS[p - 7] : 0;
+        uint32_t seed = jobs[j].seed;
+        float *out = pcm + jobs[j].at, prev = 0;
+        for (int i = 0; i < n; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            float noise = (seed >> 8) * (1.f / 8388608.f) - 1.f, t = i / (float)RATE;
+            float v = kd ? drum_kit(kd, sa_notes[k], t, noise, noise - prev) : p < SA_KITS ? drum(p, sa_notes[k], t, noise, noise - prev) : instrument(p, t);
+            prev = noise;
+            if (p == 1) v = roundf(v * 100) * .01f;
+            if (kd) {
+                if (kd->drive > 1.01f) v = tanhf(v * kd->drive) / tanhf(kd->drive) * .92f;
+                if (kd->crush) { float q = (float)(1 << (kd->crush - 1)); v = roundf(v * q) / q; }
+            }
+            out[i] = v * fminf(1, (n - 1 - i) / (sa_kit(p) ? 240.f : 3600.f));
+        }
+    }
+}
+void sa_init(void) { sa_plan(); sa_work(); }
 SaSource sa_factory(int p, int k) {
     if (p < 0 || p >= SA_PRESETS || k < 0 || k >= SA_PADS) return (SaSource){0};
     return sources[p][sa_kit(p) ? k : 0];

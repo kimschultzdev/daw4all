@@ -15,6 +15,8 @@ import sys
 import tempfile
 import wave
 
+SOUNDS = len(list((Path(__file__).resolve().parent.parent / "port/daw4all/wave").glob("*.w4p")))
+
 BIN = Path(sys.argv[1]).resolve()
 REF = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 RUN = os.environ.get("RUNNER", "").split()          # for example: wine64
@@ -52,7 +54,7 @@ def run(script, seconds=1, program=BIN, test=True, **env):
 
 log, rc = run("0:new")
 check("starts", rc == 0, (rc, log[-600:]))
-check("finds its 51 WAVE4ALL sounds", re.search(r"wave: 51 presets", log), log[-600:])
+check(f"finds its {SOUNDS} WAVE4ALL sounds", f"wave: {SOUNDS} presets" in log, log[-600:])
 check("puts the samples in Music/daw4all", all((home / "samples" / f).is_file() for f in ("PLUCK.wav", "DEMO_LOOP.wav")), list(user.rglob("*"))[:20])
 check("puts the guide there too", (home / "CONTROLS.md").is_file())
 check("leaves the current folder alone", not list((user / "elsewhere").iterdir()), list((user / "elsewhere").iterdir()))

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 · 68 new sounds
+
+- WAVE4ALL: 36 new sounds. 808 FOLD, 808 GLIDE, ALARM, ANTHEM LEAD, AUTOMOTIVO LEAD, BOLHA PLUCK, BOWED STRING, CHIP ARP, CHIP TRIANGLE BASS, CHORUS POLY KEYS, FELT KEYS, FM HOUSE BASS, FORMANT BASS, FUNK FLUTE, GABBER KICK, GABBER STAB, GATED SAWS, HARD ACID, HARD SEQUENCE, HARDCORE HOOVER, INDUSTRIAL HIT, LOW BRASS SWELL, MELODIC TECHNO PLUCK, MINOR CHORD STAB, NEON LEAD, NEURO BASS, OUTRUN BASS, OVERTONE DRONE, POWER CHORD STAB, PUMP PAD, REVERSE BASS, ROLLING BASS, RUMBLE BASS, SCREECH LEAD, SHEPARD RISER, SMEAR PAD.
+- WAVE4ALL LITE: 24 new sounds, 4 at the end of each bank. SYNTH: PWM SYNTH, DETUNE STAB, GATED SYNTH, HOOVER SAW. BASS: 808 LONG, RUMBLE, FM BASS, HARD BASS. KEYS: DUB CHORD, CHIP KEYS, TREMOLO KEYS, HARD STAB. PAD: SLOW SWEEP PAD, TAPE PAD, FORMANT DRIFT, INDUSTRIAL PAD. LEAD: FUNK LEAD, PWM LEAD, WHISTLE LEAD, SCREECH. PLUCK: TECHNO PLUCK, CHIP PLUCK, WOOD PLUCK, METAL PLUCK. LITE presets can now set the filter envelope, LFO 2 and both LFO shapes.
+- sample4all: 8 new kits. BAILE FUNK, DEEP HOUSE, TECHNO RUMBLE, SYNTHWAVE, CHIPTUNE, SOFT, GABBER, HARD TECHNO.
+- WAVE4ALL channels are rendered on up to three CPU cores, in segments of 128 frames instead of 64. Demo song on the R36 Ultra: 1 channel 0.8x to 1.8x real time, 3 channels 0.6x to 1.8x. The number of cores does not change the sound (`test/cores.py`). Songs without a WAVE4ALL channel keep 64 frames and stay bit-identical. Consoles still use one core.
+- Start: sample4all builds its bank on all cores. R36 Ultra: 2.3 s to 1.1 s, with 8 more kits. The samples are identical.
+- Fixed: 18 LITE presets stored their LFO target on the wrong scale, so vibrato and wavetable movement went to the filter: DREAM BRASS, ORGAN, SWEEP, REESE, LOFI KEYS, ORGAN KEYS, STRINGS, GLASS PAD, SWEEP PAD, CHOIR, SHIMMER, SAW LEAD, SQUARE LEAD, SYNC LEAD, SUPERSAW LEAD, SINE LEAD, VIBRATO LEAD, OCTAVE LEAD.
+- Songs save their own knob values, so older songs sound the same. Only sounds picked from now on have the corrected LFO.
+
 ## 1.3.0 · Arrangement editing and project safety
 
 - L1/R1 switch tabs immediately. Hold L2 for FX; hold R2 for the two-stick editing grid: fixed or adaptive divisions, triplets and snap off/on. Copy releases the selection and previews valid or blocked destinations. B cancels the preview.
