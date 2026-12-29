@@ -17,13 +17,13 @@
 # (Signalsmith Stretch + audio-resampler for clips). seq4all's engines (third_party/seq4all)
 # are C11 and drive the GEN channels through src/gen_core.c.
 
-VERSION = 1.3.1
+VERSION = 1.3.4
 BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
 S4A_DIR  = third_party/seq4all
-SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
+SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c src/docs.c
 HDR = src/console.h src/project.h third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/ui/themes.h src/fx.h src/live.h
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
@@ -176,6 +176,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/gen-gate.py ./build/$(BIN).host
 	python3 test/limits.py ./build/$(BIN).host
 	python3 test/mouse-keys.py ./build/$(BIN).host
+	python3 test/docs.py ./build/$(BIN).host
 	python3 tools/themes.py --check
 	python3 test/sample-page.py ./build/$(BIN).host
 	python3 test/mixer.py ./build/$(BIN).host
@@ -278,6 +279,10 @@ ubsan:
 
 # Screens for Kim: every tab at 720x720 (R36 Ultra) and 640x480 (R36S & co.)
 SHOT_RES = 720x720 640x480
+# docs/daw4all.json, written by the program from its own tables
+docs-json: host
+	D4A_TEST=1 D4A_DEMO=0 D4A_SECONDS=1 D4A_DATA=build/docs D4A_SCRIPT="0:new,0.1:docs=docs/daw4all.json" ./build/$(BIN).host
+
 shots: build/$(BIN).host
 	mkdir -p shots
 	@for r in $(SHOT_RES); do \

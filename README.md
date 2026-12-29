@@ -13,13 +13,24 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.3.1
+## 1.3.4
 
-- **68 new sounds** for house, techno, hard techno, gabber, Brazilian funk, trap, bass music, synthwave, chiptune and ambient: 36 for WAVE4ALL, 24 for WAVE4ALL LITE and 8 drum kits. Songs you already have sound the same.
-- **WAVE4ALL plays about 3 times faster on the R36.** Its channels now run on several CPU cores: the demo song with 3 WAVE4ALL channels went from 0.6x to 1.8x real time.
-- **Faster start:** the drum kits are built on all cores, 1.1 seconds instead of 2.3 on the R36 Ultra, with 8 more kits.
-- **Fixed:** 18 LITE sounds sent their LFO to the filter instead of the pitch or the wavetable. VIBRATO LEAD has vibrato now. This changes newly picked sounds only.
-- The new WAVE4ALL sounds follow how hard you play, and some move with the tempo: pumping pads, gates and an arpeggio.
+- **New WAVE4ALL LITE sound engine.** 24 wavetables, a 24 dB ladder filter with 9 types, FM, two envelopes, two LFOs, chorus and
+  glide, and 96 new or remade sounds. Songs you already have keep the old voice and sound the same.
+- **Good levels from the start.** Every sound sets its own level, so channels no longer clip at the default fader.
+- **MIX:** all channels have the same width and scroll. **FX A and FX B hold any of 12 effects**: delay, reverb, tape delay, chorus,
+  flanger, phaser, drive, bit crush, gated reverb, resonator, auto pan and LFO filter.
+- **PERFORM:** choose the live effect on each stick direction, hold a stick with L3 / R3, set when clips launch, loop and pads on screen.
+- **MATRIX** starts with one row and takes as many routes as there are sources and settings.
+- **SYNTH:** new page for LITE with every setting, new page for SAMPLE4ALL with pads, waveform, envelope and tone.
+- **GEN:** GATE for MELODY, ALEATORIC, PARTICLES and HARMONY.
+- **Lighter:** the demo song needs 44 % fewer CPU instructions than in 1.3.1, with the new sound engine included.
+- **Bigger songs:** up to 1024 clips of 512 notes each. A small song still costs as little as before.
+- **Screens:** UI SIZE in percent, two pages at once on big screens, and 12 more themes (20).
+- **Mouse and keyboard** work like in other DAWs. The gamepad stays the main way to play it.
+- **Fixed:** WAVE4ALL could not be chosen with left/right on the instrument name. NEW kept the previous song's GEN patterns.
+- From 1.3.1, which had no download of its own: 36 WAVE4ALL sounds and 8 drum kits (gabber, hard techno, baile funk, deep house and more),
+  WAVE4ALL on several CPU cores, and a faster start.
 
 ## 1.3.0
 
@@ -99,27 +110,18 @@ current channel. Hold any of them to see the bindings. Start with the
 
 ## The synthesizer
 
-The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
+WAVE4ALL LITE is the built-in synth, written for the small cores of the R36 (Cortex-A35):
 
-- two wavetable oscillators with 12 shapes, four morph frames each and one
-  band-limited version per octave (no aliasing, no FFT on the audio thread);
-- one state-variable filter with resonance, envelope amount, key tracking and
-  drive;
-- one ADSR shared by the amplifier and the filter;
-- one LFO (cutoff, pitch or wavetable position), unison up to four voices,
-  noise, detune;
-- 20 voices in one shared pool, stolen oldest-first, so the CPU has a ceiling;
-- 72 presets in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. The preset menu
-  is PLUGIN | CATEGORY | PRESET and loads as you browse;
-- 8 SAMPLER presets (ONE SHOT, LOOP, REVERSE, ...) play the loaded sample pool; a
-  small PLUCK.wav ships in `samples/` so the bank works on a fresh install;
-- both analog sticks turn the selected knob, and the SYNTH tab draws the
-  wavetable (current frame + morph range) and the filter response. SAMPLER shows
-  the sample waveform instead; MIDI OUT shows channel / transpose / ports;
-- the envelope is a picture, not four knobs: pick ATTACK / DECAY / SUSTAIN /
-  RELEASE and turn it with either stick;
-- the launch demo includes a CC0 placeholder audio loop (DEMO_LOOP.wav) on the
-  AUDIO channel.
+- two wavetable oscillators, 24 tables with a position to move through, band-limited per octave, up to 8 unison copies, sub, noise and FM;
+- a zero-delay ladder filter with saturation, run at twice the sample rate: LP, BP and HP with 12 or 24 dB, notch, phaser and LP + dry;
+- an envelope for the level and one for the filter, which can also move pitch and wavetable position; two LFOs with six targets, in Hz or note lengths;
+- chorus and glide;
+- voices of all channels are rendered four at a time, on every core but one, and the oldest one makes room when the limit is reached
+  (32 on the R36, 96 to 240 on computers);
+- 96 sounds in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. They live in [`src/lite/presets.json`](src/lite/presets.json).
+
+SAMPLER plays the song's audio files with 8 starting points (ONE SHOT, LOOP, REVERSE, ...). SAMPLE4ALL has 18 drum kits and
+4 sampled instruments. MIDI sends the notes out.
 
 ## GEN, WAVE and WARP
 
@@ -147,31 +149,23 @@ The SYNTH tab is a compact wavetable engine written for the Cortex-A35:
   **SELECT + L3** resets zoom (fit and default horizontal zoom); **SELECT + R3** turns the
   loop on/off. The loop band and its handles are always visible.
 - **SELECT + R2** stays unassigned.
-- **Channel arm + automation**: every mixer strip has R (arm), M, S and A
-  buttons. R arms the channel for recording; A adds a stick-to-parameter
-  automation slot to the MATRIX and enables auto-write (X does the same). Arm a
-  channel, press REC (hold START + A), play: the stick writes the lane.
-- **MATRIX tab**: a per-channel list of modulation slots. Sources: track LFO,
-  both stick axes, mod wheel and the face/shoulder buttons while held.
-  Destinations: every channel parameter. A adds/picks, B clears, d-pad selects;
-  **X and Y open categorised SOURCE / DESTINATION pickers**, L2/R2 change AMOUNT.
-- **FX layer in ARRANGE**: hold L2. The sticks become live FX: left X delay
-  send, left Y reverb send, right stick filter / echo / beat roll. Without
-  L2 the sticks do not touch the master FX.
+- **Channel arm + automation**: every mixer strip has R (arm), M, S and A buttons. R arms the channel for recording; A adds a
+  stick-to-setting route to the MATRIX and records its moves (X does the same). Arm a channel, press REC (START + A), play:
+  the stick writes the lane.
+- **MATRIX tab**: a list of routes per channel, as long as you need. Sources: the LFO, both sticks, mod wheel and the buttons
+  while held. Destinations: every setting of the channel.
+- **FX layer in ARRANGE**: hold L2. The left stick throws the mix into FX A and FX B, the right stick plays the
+  effects chosen on PERFORM. Without L2 the sticks do not touch the master.
 - With REC armed, stick movements from MATRIX stick slots are recorded into the
   clip's automation lanes, so they play back without the stick held.
 - **Quick automation**: MIX > pick a channel > press **A** on the AUTO button
   (or X). It adds `STICK L X -> CUTOFF` to the MATRIX, arms the channel and turns
   REC on; play over a MIDI clip and move the stick. MATRIX/MIX show ARMED / AUTO.
-- The MIX view shows a bank of up to 8 channels plus FX A, FX B and MASTER;
-  **L2 / R2** switch banks, **X** enables automation. Add a channel with X in the ARRANGE header column.
+- **MIX** shows every channel at the same width, with FX A, FX B and MASTER in place on the right. It scrolls with
+  the selection; **L2 / R2** jump a screen. The **+** strip adds a channel.
 
-There are **no effects in the synth**. Delay and reverb are the mixer's FX A and
-FX B sends, with their own return levels and strips. A track can also be a
-SAMPLER (the loaded sample pool) or MIDI OUT (its notes go to the MIDI ports).
-
-LITE is the compact built-in synth. WAVE uses the **wave4all** integration of
-Matt Tytel's Vital engine (GPL-3.0-or-later).
+FX A and FX B are the song's two return effects, 12 to choose from, each with its own strip and return level.
+WAVE4ALL uses the **wave4all** integration of Matt Tytel's Vital engine (GPL-3.0-or-later).
 
 ## Build
 
@@ -188,17 +182,17 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.3.1-PortMaster.zip
+make port      # dist/daw4all-1.3.4-PortMaster.zip
 ```
 
 Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
 
 ```sh
-make windows   # dist/daw4all-1.3.1-Windows-x64.zip
-make macos     # dist/daw4all-1.3.1-macOS-AppleSilicon.zip and -Intel.zip
-make linux     # dist/daw4all-1.3.1-Linux-x86_64.tar.gz
-make android   # dist/daw4all-1.3.1-Android.apk (once before: make android-tools, 4.3 GB)
-make switch    # dist/daw4all-1.3.1-Switch.nro (Docker)
+make windows   # dist/daw4all-1.3.4-Windows-x64.zip
+make macos     # dist/daw4all-1.3.4-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.3.4-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.3.4-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.3.4-Switch.nro (Docker)
 ```
 
 ## Controls
@@ -218,8 +212,8 @@ see that layer. Full reference: [`port/daw4all/CONTROLS.md`](port/daw4all/CONTRO
   repeats the last length. Audio CUT — left stick is the fast edit, right stick the
   precise edit. **MIX**: A on a strip arms/disarms the channel.
 - **hold L2 in ARRANGE**: the sticks become the live FX layer (left = delay/reverb sends, right = filter / echo / beat roll).
-- **SETTINGS > THEME**: DAW DARK, MIDNIGHT, FOREST, MONO, SUNSET. The theme changes
-  every panel, text and track colour and is saved on the device.
+- **SETTINGS > THEME**: 20 themes, UI SIZE from 50 %, split view, and the keyboard layout.
+- **Computer:** mouse and keyboard work as in other DAWs. Press **H** for the list of shortcuts.
 - **SELECT + START**: quit.
 
 **SETTINGS** is tabbed (L1/R1): **SONG** (save/load/tempo/key), **RECORD**
@@ -231,8 +225,12 @@ turns REC on; SETTINGS > RECORD is where to check or change it. On the R36 these
 
 ## For developers
 
-See [docs/DEVELOPING.md](docs/DEVELOPING.md) for the source map, threading rules,
-audio engine, theme system, save format, testing, benchmarking and packaging.
+- [docs/DEVELOPING.md](docs/DEVELOPING.md): source map, threading rules, audio engine, themes, testing, benchmarking, packaging.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the parts work together.
+- [docs/daw4all.json](docs/daw4all.json): every sound, setting, effect, action, button, shortcut, theme and limit, for programs.
+  The app writes it from its own tables.
+- [docs/song-format.json](docs/song-format.json): every line of a `.d4a` song.
+
 `make test`, `D4A_PLUGTEST=1` and `D4A_TEST=1 D4A_BENCH=5 D4A_DEMO=1` are the
 quick health checks.
 

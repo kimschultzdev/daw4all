@@ -1,0 +1,210 @@
+{
+  "name": "daw4all song",
+  "file": "*.d4a",
+  "encoding": "UTF-8 text, one record per line, fields separated by spaces",
+  "rules": [
+    "Write lines in this order. Every line starts with its tag.",
+    "Times are in ticks: 96 per beat, 384 per bar.",
+    "A program that reads songs should take the fields it knows and ignore more at the end of a line: that is how new versions add things.",
+    "An unknown tag makes daw4all refuse the file, so do not invent any.",
+    "Numbers of settings, sounds, effects and sources never change meaning; new ones are added at the end. Their names are in daw4all.json."
+  ],
+  "lines": [
+    {
+      "tag": "daw4all",
+      "count": "one",
+      "fields": ["format"],
+      "about": "First line. 1.2 counts 96 ticks per beat; 1.1 (development builds) counted 24.",
+      "example": "daw4all 1.2"
+    },
+    {"tag": "name", "count": "one", "fields": ["text"], "about": "Song title, to the end of the line."},
+    {"tag": "bpm", "count": "one", "fields": ["number"], "about": "Tempo.", "example": "bpm 124.000"},
+    {
+      "tag": "key",
+      "count": "one",
+      "fields": ["root 0..11 from C", "scale"],
+      "about": "Key of the song and of the GEN engines."
+    },
+    {"tag": "loop", "count": "one", "fields": ["start tick", "length in ticks", "on"], "about": "Loop."},
+    {"tag": "tracks", "count": "one", "fields": ["count"], "about": "Channels, 1..16."},
+    {
+      "tag": "master",
+      "count": "one",
+      "fields": ["level", "FX A setting 1", "FX A setting 2", "FX B setting 1", "FX B setting 2", "compressor", "record source", "FX A return", "FX B return"],
+      "about": "Master strip and return channels. With the default effects the FX A settings are delay time and feedback, the FX B settings reverb size and damping.",
+      "added_later": [
+        {
+          "since": "1.3.4",
+          "fields": [
+            "FX A effect",
+            "FX B effect",
+            "FX A setting 3",
+            "FX B setting 3",
+            "8 x live effect + its setting (left stick left, right, up, down, then the right stick)",
+            "launch time"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "swing",
+      "count": "none or one",
+      "fields": ["percent 51..75"],
+      "about": "Swing of the song, only when it is on."
+    },
+    {
+      "tag": "duck",
+      "count": "none or one",
+      "fields": ["channel + 1"],
+      "about": "DUCK source, only when one was chosen."
+    },
+    {
+      "tag": "mark",
+      "count": "any",
+      "fields": ["tick", "name number"],
+      "about": "Song marker: INTRO, VERSE, PRE, CHORUS, BREAK, DROP, BRIDGE, OUTRO, END."
+    },
+    {
+      "tag": "menv",
+      "count": "none or one",
+      "fields": ["what: 0 volume, 1 FX A return, 2 FX B return", "points"],
+      "about": "Automation lane of the master.",
+      "then_repeats": ["tick:value"]
+    },
+    {
+      "tag": "track",
+      "count": "per channel",
+      "fields": ["channel", "bank", "sound in the bank", "mute", "solo", "left stick X setting", "left stick Y setting", "name"],
+      "about": "Starts a channel. Banks: SYNTH 0, BASS 1, KEYS 2, PAD 3, LEAD 4, PLUCK 5, SAMPLER 6, MIDI OUT 7, SAMPLE4ALL 8."
+    },
+    {
+      "tag": "tp",
+      "count": "per channel",
+      "fields": ["channel"],
+      "about": "Every setting of the channel, 0..127, in the order of channel_settings numbers in daw4all.json. Settings missing at the end keep their defaults.",
+      "then_repeats": ["value"]
+    },
+    {
+      "tag": "mods",
+      "count": "per channel",
+      "fields": ["channel"],
+      "about": "MATRIX routes.",
+      "then_repeats": ["source", "destination setting", "amount -127..127"]
+    },
+    {
+      "tag": "arm",
+      "count": "per channel",
+      "fields": ["channel", "armed for recording", "writes automation"],
+      "about": "Recording state and voice.",
+      "added_later": [{"since": "1.3.4", "fields": ["LITE voice: 0 before 1.3.4, 1 the new one", "level trim of the sound, 0 = none"]}]
+    },
+    {
+      "tag": "gen",
+      "count": "per channel",
+      "fields": ["channel", "GEN engine, 0 = off", "part", "place in the 1.2 list of WAVE4ALL sounds", "octave"],
+      "about": "Generator and instrument of the channel.",
+      "added_later": [{"since": "1.3", "fields": ["1 = WAVE4ALL, 0 = LITE", "WAVE4ALL sound by name, to the end of the line"]}]
+    },
+    {
+      "tag": "chswing",
+      "count": "per channel, optional",
+      "fields": ["channel", "percent"],
+      "about": "Swing of one channel when it differs from the song."
+    },
+    {
+      "tag": "env",
+      "count": "per channel, optional",
+      "fields": ["channel", "setting", "points"],
+      "about": "Automation lane of a channel over the whole song.",
+      "then_repeats": ["tick:value"]
+    },
+    {
+      "tag": "sample4all",
+      "count": "any",
+      "fields": ["channel", "kit", "pad", "audio file number"],
+      "about": "Own sample on a pad."
+    },
+    {
+      "tag": "sapad",
+      "count": "any",
+      "fields": ["channel", "pad", "setting", "value"],
+      "about": "Own setting of one pad."
+    },
+    {
+      "tag": "sample",
+      "count": "any",
+      "fields": ["number", "path"],
+      "about": "Audio file used by clips and samplers. Missing files can be relinked in the app."
+    },
+    {
+      "tag": "clip",
+      "count": "any",
+      "fields": ["number", "channel", "kind: 0 notes, 1 audio", "start tick", "length in ticks", "audio file number"],
+      "about": "Starts a clip; the lines up to the next clip belong to it. Tracks and channels count from 0."
+    },
+    {
+      "tag": "source",
+      "count": "per clip, optional",
+      "fields": ["clip", "ticks"],
+      "about": "Notes reach this far, longer than the clip shows.",
+      "since": "1.3"
+    },
+    {
+      "tag": "region",
+      "count": "per clip, optional",
+      "fields": ["clip", "first tick shown", "length"],
+      "about": "PLAY WINDOW of a clip that does not start at its first tick.",
+      "since": "1.3"
+    },
+    {
+      "tag": "link",
+      "count": "per clip, optional",
+      "fields": ["group"],
+      "about": "Linked copies share a group: editing one edits all."
+    },
+    {
+      "tag": "ed",
+      "count": "per clip",
+      "fields": ["start 0..1", "end 0..1", "gain dB", "fade in s", "fade out s", "semitones", "cents", "key lock", "reverse", "stretch"],
+      "about": "Audio edit of the clip. The file on disk never changes."
+    },
+    {
+      "tag": "lanes",
+      "count": "per clip",
+      "fields": ["setting of lane A", "setting of lane B"],
+      "about": "What the clip's two automation lanes move."
+    },
+    {
+      "tag": "lane",
+      "count": "per clip, optional",
+      "fields": ["0 or 1", "hex"],
+      "about": "Automation of the clip: two hex digits per 1/16, ff = nothing there."
+    },
+    {
+      "tag": "n",
+      "count": "any",
+      "fields": ["tick", "length in ticks", "MIDI pitch", "velocity"],
+      "about": "A note, counted from the start of the clip's notes.",
+      "example": "n 0 24 60 100"
+    },
+    {
+      "tag": "nq",
+      "count": "any",
+      "fields": ["note number in the clip", "quantise mode", "original tick", "original length", "original velocity"],
+      "about": "What the note was before QUANTISE, so OFF brings it back.",
+      "since": "1.3"
+    },
+    {
+      "tag": "gen4all",
+      "count": "none or one",
+      "fields": ["hex"],
+      "about": "State of the GEN engines, in seq4all's own format."
+    },
+    {
+      "tag": "end",
+      "count": "one",
+      "fields": [],
+      "about": "Last line. A file without it was cut short and is refused."
+    }
+  ]
+}

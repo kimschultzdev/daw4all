@@ -1,6 +1,28 @@
 # Changelog
 
+## 1.3.4
+
+- LITE: new voice in `src/lite/`. 24 wavetables of 8 frames, band-limited per octave; up to 8 unison copies per oscillator; sub, noise, FM; a four-stage zero-delay ladder with saturation at twice the sample rate, 9 filter types; amp and filter envelopes; two LFOs with 6 targets, Hz or note lengths; pitch and position envelopes; chorus; glide. 96 sounds, 16 per bank, from `src/lite/presets.json`.
+- LITE: songs from before 1.3.4 keep the old voice and the old sound settings (`voice` in the song's `arm` line). They render the same samples as 1.3.1.
+- Levels: every sound has a measured trim (`tools/levels.py`), stored per channel. None peaks above -4 dB on its channel at the default fader.
+- MIX: strips of one width that scroll, FX A / FX B / MASTER always visible, a + strip to add a channel.
+- FX A and FX B: DELAY, REVERB, TAPE DELAY, CHORUS, FLANGER, PHASER, DRIVE, BIT CRUSH, GATED REVERB, RESONATOR, AUTO PAN, LFO FILTER, with three settings each. DELAY and REVERB are unchanged. An effect without input stops being calculated once its tail is gone.
+- DUCK follows the source's rhythm instead of its level on channels made from now on.
+- PERFORM: 12 live effects, one per stick direction, each with a setting; L3 / R3 hold a stick; LAUNCH from NOW to 4 BARS; LOOP, RECORD and PADS on the page; up to 64 clips per channel instead of 8.
+- MATRIX: starts with one row; a route for every source on every setting. The lists now include filter type, FM, chorus, glide, LFO sync and the pitch and position envelopes.
+- SYNTH: LITE and SAMPLE4ALL pages with panels, pictures drawn from the settings, and four knobs on the sticks. SAMPLE4ALL has a PAN and edits the whole kit or one pad.
+- GEN: GATE from 10 to 200 % for MELODY, ALEATORIC, PARTICLES and HARMONY (chords and bass apart).
+- Songs: up to 1024 clips (was 160) with 512 notes each (was 192). Undo, autosave and playback cost what the song uses.
+- SETTINGS > THEME: UI SIZE in percent instead of three steps, SPLIT VIEW, KEYBOARD, and 12 themes: NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA. Themes come from `src/ui/themes.json` and must pass a contrast check.
+- Computers: mouse editing in ARRANGE, ROLL, CUT, MIX, SYNTH, GEN, MATRIX and PERFORM; DAW shortcuts, H lists them; musical typing; names can be typed; the window opens as it was left.
+- Speed: LITE voices are rendered four at a time across channels and on several cores; channel strips and page drawing are batched. The demo song needs 205 instead of 366 million instructions per second of audio (measured on an Apple M1).
+- Fixed: LEFT / RIGHT on the instrument name skipped WAVE4ALL.
+- Fixed: NEW kept the GEN patterns, knobs and switches of the song before it.
+- Docs: `docs/daw4all.json` (sounds, settings, effects, actions, buttons, shortcuts, themes, limits) is written by the app; `docs/song-format.json` describes every line of a song. `test/docs.py` checks both and the control guide.
+
 ## 1.3.1 · 68 new sounds
+
+Not published on its own: 1.3.4 is the first download with these changes. Its 24 LITE sounds were remade for the new voice.
 
 - WAVE4ALL: 36 new sounds. 808 FOLD, 808 GLIDE, ALARM, ANTHEM LEAD, AUTOMOTIVO LEAD, BOLHA PLUCK, BOWED STRING, CHIP ARP, CHIP TRIANGLE BASS, CHORUS POLY KEYS, FELT KEYS, FM HOUSE BASS, FORMANT BASS, FUNK FLUTE, GABBER KICK, GABBER STAB, GATED SAWS, HARD ACID, HARD SEQUENCE, HARDCORE HOOVER, INDUSTRIAL HIT, LOW BRASS SWELL, MELODIC TECHNO PLUCK, MINOR CHORD STAB, NEON LEAD, NEURO BASS, OUTRUN BASS, OVERTONE DRONE, POWER CHORD STAB, PUMP PAD, REVERSE BASS, ROLLING BASS, RUMBLE BASS, SCREECH LEAD, SHEPARD RISER, SMEAR PAD.
 - WAVE4ALL LITE: 24 new sounds, 4 at the end of each bank. SYNTH: PWM SYNTH, DETUNE STAB, GATED SYNTH, HOOVER SAW. BASS: 808 LONG, RUMBLE, FM BASS, HARD BASS. KEYS: DUB CHORD, CHIP KEYS, TREMOLO KEYS, HARD STAB. PAD: SLOW SWEEP PAD, TAPE PAD, FORMANT DRIFT, INDUSTRIAL PAD. LEAD: FUNK LEAD, PWM LEAD, WHISTLE LEAD, SCREECH. PLUCK: TECHNO PLUCK, CHIP PLUCK, WOOD PLUCK, METAL PLUCK. LITE presets can now set the filter envelope, LFO 2 and both LFO shapes.

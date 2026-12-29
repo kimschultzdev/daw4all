@@ -47,26 +47,29 @@ const PickCat g_mod_pick[MOD_PICK_CAT_N] = {
 
 static const PickItem PAR_WT_ITEMS[] = { { "WAVE 1", P_M1 }, { "POSITION 1", P_M2 },
                                          { "WAVE 2", P_M3 }, { "POSITION 2", P_M4 } };
-static const PickItem PAR_FILTER_ITEMS[] = { { "CUTOFF", P_M5 }, { "RESONANCE", P_M6 }, { "FILTER DECAY", P_FDEC }, { "VEL > FILTER", P_VELF }, { "KEY TRACK", P_FKEY } };
+static const PickItem PAR_FILTER_ITEMS[] = { { "CUTOFF", P_M5 }, { "RESONANCE", P_M6 }, { "FILTER DECAY", P_FDEC }, { "VEL > FILTER", P_VELF }, { "KEY TRACK", P_FKEY }, { "FILTER TYPE", P_FTYPE } };
 static const PickItem PAR_ENV_ITEMS[] = { { "ENV AMOUNT", P_M7 }, { "ATTACK", P_ATK }, { "DECAY", P_DEC },
                                           { "SUSTAIN", P_SUS }, { "RELEASE", P_REL }, { "AMP DEPTH", P_ADEPTH } };
 static const PickItem PAR_OSC_ITEMS[] = { { "LEVEL 1", P_LEVEL1 }, { "LEVEL 2", P_LEVEL2 },
                                           { "DETUNE", P_DETUNE }, { "DRIVE", P_DRIVE }, { "NOISE", P_NOISE },
-                                          { "OSC 2 PITCH", P_PITCH2 }, { "SUB", P_SUB }, { "WIDTH", P_WIDTH } };
+                                          { "OSC 2 PITCH", P_PITCH2 }, { "SUB", P_SUB }, { "WIDTH", P_WIDTH }, { "FM", P_FM } };
 static const PickItem PAR_LFO_ITEMS[] = { { "LFO RATE", P_LFO_RATE }, { "LFO AMOUNT", P_LFO_AMT }, { "LFO DEST", P_LFO_DEST },
-                                          { "LFO2 RATE", P_LFO2_RATE }, { "LFO2 AMT", P_LFO2_AMT }, { "LFO2 DEST", P_LFO2_DEST }, { "LFO2 SHAPE", P_LFO2_SHAPE }, { "LFO SHAPE", P_LFO_SHAPE } };
-static const PickItem PAR_FENV_ITEMS[] = { { "F.ATTACK", P_FATK }, { "F.DECAY", P_FDCY }, { "F.SUSTAIN", P_FSUS }, { "F.RELEASE", P_FREL }, { "F.CURVE", P_FCURVE } };
-static const PickItem PAR_VOICE_ITEMS[] = { { "UNISON", P_M8 } };
+                                          { "LFO SHAPE", P_LFO_SHAPE }, { "LFO SYNC", P_LSYNC } };
+static const PickItem PAR_FENV_ITEMS[] = { { "F.ATTACK", P_FATK }, { "F.DECAY", P_FDCY }, { "F.SUSTAIN", P_FSUS }, { "F.RELEASE", P_FREL }, { "F.CURVE", P_FCURVE }, { "ENV > PITCH", P_PENV }, { "ENV > POSITION", P_POSENV } };
+static const PickItem PAR_VOICE_ITEMS[] = { { "UNISON", P_M8 }, { "GLIDE", P_GLIDE }, { "CHORUS", P_CHORUS } };
 static const PickItem PAR_MIX_ITEMS[] = { { "VOLUME", P_VOL }, { "PAN", P_PAN }, { "SEND A", P_SENDA },
                                           { "SEND B", P_SENDB }, { "EQ LOW", P_EQLO }, { "EQ HIGH", P_EQHI },
                                           { "COMP", P_COMP }, { "EQ MID", P_EQMID }, { "DUCK", P_DUCK } };
-const PickCat g_param_pick[PARAM_PICK_CAT_N] = {
-    { "WAVETABLE", PAR_WT_ITEMS, 4 }, { "FILTER", PAR_FILTER_ITEMS, 5 },
-    { "ENVELOPE", PAR_ENV_ITEMS, 6 }, { "OSCILLATOR", PAR_OSC_ITEMS, 8 },
-    { "LFO", PAR_LFO_ITEMS, 8 }, { "VOICE", PAR_VOICE_ITEMS, 1 },
-    { "MIXER", PAR_MIX_ITEMS, 9 },
-    { "FILTER ENV", PAR_FENV_ITEMS, 5 }, { "LFO 2", PAR_LFO_ITEMS + 3, 4 }
+static const PickItem PAR_LFO2_ITEMS[] = { { "LFO2 RATE", P_LFO2_RATE }, { "LFO2 AMT", P_LFO2_AMT }, { "LFO2 DEST", P_LFO2_DEST }, { "LFO2 SHAPE", P_LFO2_SHAPE } };
+#define ALL(items) items, sizeof items / sizeof *items
+const PickCat g_param_pick[PARAM_PICK_CAT_N] = {          /* every setting once: test/docs.py */
+    { "WAVETABLE", ALL(PAR_WT_ITEMS) }, { "FILTER", ALL(PAR_FILTER_ITEMS) },
+    { "ENVELOPE", ALL(PAR_ENV_ITEMS) }, { "OSCILLATOR", ALL(PAR_OSC_ITEMS) },
+    { "LFO", ALL(PAR_LFO_ITEMS) }, { "VOICE", ALL(PAR_VOICE_ITEMS) },
+    { "MIXER", ALL(PAR_MIX_ITEMS) },
+    { "FILTER ENV", ALL(PAR_FENV_ITEMS) }, { "LFO 2", ALL(PAR_LFO2_ITEMS) }
 };
+#undef ALL
 
 const char *MARK_NAME[NMARKNAME] = { "INTRO", "VERSE", "PRE", "CHORUS", "BREAK", "DROP", "BRIDGE", "OUTRO", "END" };
 
@@ -92,7 +95,7 @@ const PickCat *matrix_categories(int kind, int *n) {
     };
     static const PickCat sa[] = {
         {"SAMPLE4ALL",macros,8}, {"ENVELOPE",PAR_ENV_ITEMS+1,4},
-        {"LFO",PAR_LFO_ITEMS,1}, {"MIXER",PAR_MIX_ITEMS,7}
+        {"LFO",PAR_LFO_ITEMS,1}, {"MIXER",PAR_MIX_ITEMS,9}
     };
     if (kind == 1) { *n = MOD_PICK_CAT_N; return g_mod_pick; }
     if (g_song.tr[g_ui.track].engine == ENG_SA) { *n = sizeof sa / sizeof *sa; return sa; }

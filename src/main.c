@@ -373,6 +373,7 @@ static void run_cmd(char *c) {
     else if (IS("noteoff")) note_live(0, atoi(v), 0);
     else if (IS("toast")) ui_toast("%s", v);
     else if (IS("shot"))  screenshot(v);
+    else if (IS("docs"))  { if (docs_write(v)) d4a_log("test: cannot write %s", v); }
     else if (IS("drawbench")) {              /* milliseconds a frame of this page takes to draw */
         Uint64 t0 = SDL_GetPerformanceCounter(); int n = atoi(v) > 0 ? atoi(v) : 50;
         for (int i = 0; i < n; i++) { ui_draw(g_shot_r, now_seconds()); SDL_RenderFlush(g_shot_r); }

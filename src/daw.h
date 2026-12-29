@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.3.1"
+#define D4A_VERSION "1.3.4"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -182,6 +182,7 @@ int  keys_down(int sym, int scancode, int mod, int repeat, double t);     /* 1 =
 void keys_up(int scancode, double t);
 int  keys_text(const char *text);
 void keys_release_all(void);
+int  docs_write(const char *path);        /* docs/daw4all.json (docs.c) */
 int  keys_held(int *notes, int max);       /* the notes musical typing holds */
 int  keys_shortcuts(void);
 int  keys_shortcut(int i, const char **group, const char **keys, const char **what);

@@ -42,11 +42,7 @@ MIDI ports and Ableton Link are not available there.
 
 **Windows, macOS, Linux:** samples, exports, MIDI files and `log.txt` are in `Music/daw4all`.
 
-**Keyboard** uses arrows, Z/X/S/A for A/B/X/Y, Q/W for L1/R1, 1/2 for L2/R2,
-3/4 for L3/R3, Shift for SELECT, Enter or Space for START and Tab for FN.
-Escape quits on desktop. **Mouse** acts on the current selection. Left, right
-and middle send A, B and Y. Scroll to move vertically, Alt + scroll or a
-horizontal wheel to move sideways.
+A computer keyboard and a mouse work too: see [Mouse and keyboard](#mouse-and-keyboard).
 
 ## ARRANGE
 Timeline: A new clip / open; on an existing clip, A selects it (accent outline) or toggles it off · B delete · X import audio (browser) · Y duplicate · hold A size/move.
@@ -76,7 +72,7 @@ are written into its lane.
 Channel column: d-pad **left from bar 1** puts the selection square on the channel headers.
 Then **A arm · B delete · X add · Y copy · hold SELECT + up/down move the channel up/down**.
 Hold SELECT and use the left stick for channel height and bar zoom.
-A new song starts with 4 channels; there can be up to 16. Mute/Solo, ARM and meters are on every header.
+A new song starts with 4 channels; there can be up to 16, with 1024 clips of up to 512 notes each. Mute/Solo, ARM and meters are on every header.
 
 **Split at the playhead:** SELECT + L1 splits the selected clip at the nearest 1/16; hold A + L3 remains available for the existing split shortcut. MIDI notes across the cut are shortened; audio gets 3 ms fades; a linked clip is cut in every copy. One undo step.
 **Crop to loop:** SELECT + R1 keeps only the selected clip's overlap with the current song loop range. Notes and automation outside the range are removed; the action is undoable.
@@ -134,9 +130,10 @@ three, up from the top returns to ENGINE.
   note · hold A + left/right velocity · sticks: the step's note, velocity, gate and probability
   (on an empty step they create a note) · L2 / R2 16 steps back / on (tracks longer than 16) · X mutes the track.
   Outside the picture the knobs are the track's: LENGTH, RATE, SWING, TRANSPOSE.
-- Inside the other engines: left/right picks a setting, up/down changes it, the sticks still turn
-  the knobs. PARTICLES: PHYSICS, PARTICLE, RANGE · HARMONY: VOICING, CHORD LENGTH, BASS PATTERN ·
-  MELODY: STYLE, PHRASE LENGTH · ALEATORIC: ALGORITHM, STEP RATE · BREAKBEAT: LOOP LENGTH.
+- Inside the other engines: left/right picks a setting under the picture, up/down changes it, the sticks still turn
+  the knobs. PARTICLES: PHYSICS, PARTICLE, RANGE, GATE · HARMONY: VOICING, CHORD LENGTH, BASS PATTERN, CHORD GATE, BASS GATE ·
+  MELODY: STYLE, PHRASE LENGTH, GATE · ALEATORIC: ALGORITHM, STEP RATE, GATE · BREAKBEAT: LOOP LENGTH.
+  **GATE** is how long the notes are held: 10 % is staccato, 100 % the full length, 200 % overlaps the next one.
 - **Y = PRINT** on the plain layer: what the channel played in the loop (loop on) or in the last 4 bars becomes a normal MIDI clip at the same place (after the channel's last clip if that place is taken).
 - **Hold SELECT in GEN**: up/down transpose by an octave; the pop-up lists what the other buttons do at the cursor's place.
 - **HARMONY** lists the progression's chords under the circle of fifths, each as its function in the key and its name (IV7 D13). The lit one is playing.
@@ -145,124 +142,150 @@ three, up from the top returns to ENGINE.
 
 ## SYNTH · sample4all
 
-1. On the first channel of a **new song**, hold FN and click L3, release FN,
-   then tap left twice to reach SAMPLE4ALL. On any track, open SYNTH, press
-   A on the top row, pick SAMPLE4ALL in the category column, move right to
-   select a preset and press A. No change to the LITE / WAVE setting is needed.
-2. Choose **CLUB KIT**, **DUST KIT**, **ELECTRO KIT** or one of the newer kits (**808 BOOM**,
-   **909 PUNCH**, **LO-FI TAPE**, **TECHNO STEEL**, **TRAP CRISP**, **ACOUSTIC ROOM**,
-   **HAND PERC**) for drums. Try
-   **FELT KEYS**, **GLASS MALLET**, **ROUND BASS** or **TAPE STRINGS**
-   for pitched playing. Change preset with FN + L2/R2 or the preset row.
-3. In a kit use L2/R2 to select and hear one of 16 pads. Y previews it again.
-   X opens the file browser. Choose WAV, MP3 or FLAC with A to replace just
-   this pad or the pitched instrument's C4 source. Press B on the preset row
-   to restore the selected factory sound. Undo works with SELECT + Y.
-4. Edit TUNE (±24 semitones), START, LENGTH, REVERSE, TONE, GAIN, VELOCITY,
-   MODE and the envelope. In a kit, **A on a knob row switches between ALL PADS and THIS PAD**:
-   in THIS PAD the knobs, the envelope and a PAN (row 5) change only the selected pad
-   (marked " *" and a dot on the pad); B on a knob gives it back to the channel, and
-   A on RESET PAD clears all of the pad's own settings.
-   One-shot plays through release, gate follows note length and loop repeats
-   the trimmed range while held. Tone and gain respond during playback.
-5. Press FN + R3 for pads. With NOTES + STICKS selected, arm the channel
-   with FN + A, enable REC with START + A and tap START. Record into a free
-   area or a MIDI clip. The drum roll shows all 16 pads plus any extra pitches
-   used by the clip. Hold A + up/down to move a hit between rows.
+1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLE4ALL** in the PLUGIN column, then a kit
+   (DRUM KITS) or a playable sound (PITCHED). FN + L2/R2 or left/right on the top row's second line also step through them.
+2. Below the name the page has five panels. The d-pad moves between them and the lit one has the sticks:
+   **PADS** (a kit's 16 pads, or a keyboard for pitched sounds) · **SAMPLE** (TUNE, START, LENGTH, REVERSE, MODE) ·
+   **ENVELOPE** (ATTACK, DECAY, SUSTAIN, RELEASE) · **TONE / LEVEL** (TONE, GAIN, VELOCITY, PAN) · the row of buttons.
+   The L and R arrows show which stick direction turns which knob.
+3. **PADS:** hold A + d-pad or L2/R2 picks a pad and plays it. Y plays it again. While PADS is lit, the sticks turn
+   TUNE, LENGTH, TONE and GAIN.
+4. **WHOLE KIT / THIS PAD:** press A on the first button of the bottom row. In THIS PAD the knobs change only the picked pad.
+   B gives a panel's settings back to the kit, and the second button (RESET PAD) all of the pad's own settings.
+5. **LOAD FILE**, or X anywhere, opens the browser: a WAV, MP3 or FLAC replaces the picked pad, or the C4 source of a
+   pitched sound. B on the preset row brings the factory sound back. SELECT + Y undoes.
+6. MODE: ONE SHOT plays to the end, GATE follows the note's length, LOOP repeats the part between START and LENGTH while held.
+7. Record: FN + R3 opens the pads, FN + A arms the channel, START + A turns REC on, START plays. The drum roll shows all
+   16 pads, plus any other pitch the clip has.
 
-Replacements are saved per channel and preset by file path. Keep those files
-in place. Missing files fall back to the factory sound. Imports use the first
-three minutes and share the 48-file project pool. Playback through sample4all
-mixes stereo sources to mono before channel pan and FX.
+Replacements are saved with the song by file path, so keep those files in place. Missing files fall back to the factory
+sound and can be relinked in SETTINGS > SONG. Imports use the first three minutes and share the song's 48 audio files.
 
 ## SYNTH · wave4all, LITE and other instruments
-Each channel has its own plugin: **WAVE4ALL** (the full wave4all engine with its 87 sounds: richer,
-much heavier), **WAVE4ALL LITE** (light, works on every channel), **SAMPLE4ALL**, **SAMPLER** or
-**MIDI**. The song remembers it. On WAVE4ALL the 8 knobs are the preset's PLAY knobs.
+Each channel has its own instrument, saved with the song:
 
-**SETTINGS > SONG:** **WAVE4ALL CHANNELS** is how many channels can use WAVE4ALL at once (default 3,
-up to 8; on the R36 keep it at 3 or less). **NEW SYNTH CHANNELS** is what new songs and channels start with.
+- **WAVE4ALL LITE** — the built-in synth, light enough for every channel: 96 sounds.
+- **WAVE4ALL** — the full wave4all engine, 87 sounds: richer and much heavier. SETTINGS > SONG > **WAVE4ALL CHANNELS**
+  sets how many channels can use it at once (default 3, up to 8; on the R36 keep it at 3 or less).
+- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — a file from the song · **MIDI** — channels 1-16.
 
-Rows: instrument · preset · eight macro knobs · envelope · left-stick assignment.
-**Hold SELECT:** A listens, B resets the selected value, X opens the preset browser, L1/R1 and L2/R2 step presets, the d-pad moves between panels/values, L3 resets zoom and R3 opens live pads.
-- **A** on the instrument or preset row opens the preset menu: **PLUGIN | CATEGORY | PRESET**.
-  Left/right changes column, up/down moves, **L2/R2** jump 8. The sound loads and plays as you
-  move. **A** keeps it (one undo step), **B** puts the channel back exactly as it was.
-  - The number beside WAVE4ALL is how many of its channels are in use. When it is full the menu
-    shows which channels have it, and yours keeps its sound.
-  - **MIDI** lists channels 1-16. Changing channel keeps transpose and velocity.
-- **Your own WAVE4ALL sounds** (handheld, Windows and Linux): copy `.w4p` files into the `wave` folder and restart. Songs find sounds
-  by file name, so adding files is safe; renaming one is not. If a song's sound is missing, the
-  channel plays INIT, says so, and gets its sound back when the file returns.
-- **left/right** on the instrument row changes the bank: SYNTH, BASS, KEYS, PAD, LEAD,
-  PLUCK, SAMPLER, MIDI OUT, SAMPLE4ALL. **left/right** on the preset row changes the preset.
-- **The two sticks turn a whole row at once**: on a row of four knobs, L↔ is the first
-  knob, L↕ the second, R↔ the third and R↕ the fourth; on the ENVELOPE row they are ATTACK,
-  DECAY, SUSTAIN and RELEASE. The L/R arrows on the knobs show which is which. A small push
-  is precise; a full push covers the range in about half a second.
-- **hold A + d-pad** also changes the selected knob (up/down = big steps). **B** returns it
-  to the preset's value.
-- The display at the top shows the wavetable and its morph range, and the filter response.
-  SAMPLER shows the sample waveform; MIDI OUT shows channel / transpose / ports.
-- The envelope is a **picture**: d-pad down to the ENVELOPE row, left/right picks
-  ATTACK / DECAY / SUSTAIN / RELEASE, and either stick (or hold A + d-pad) turns it. The
-  selected stage is highlighted.
-- LITE has 72 level-matched presets. The parameter picker has 5 extra
-  voice controls: OSC 2 PITCH (interval), FILTER DECAY, VEL > FILTER (FILTER), SUB, WIDTH (OSCILLATOR).
-- Knobs: WAVE 1 · POSITION 1 · WAVE 2 · POSITION 2 · CUTOFF · RESONANCE · ENV AMOUNT ·
-  UNISON, then ATTACK · DECAY · SUSTAIN · RELEASE. The stick strip sets which two
-  parameters the left stick moves on the other tabs (while SYNTH is open the sticks turn
-  the selected knob).
-- SAMPLER bank: ONE SHOT · LOOP · REVERSE · PITCH UP · PITCH DOWN · DARK · BRIGHT ·
-  START LATE. `samples/PLUCK.wav` is loaded automatically; X loads any other sample.
+**Left/right** on the first row changes the instrument, on the second row the sound. **A** on either opens the preset menu.
+
+- **Preset menu: PLUGIN | CATEGORY | PRESET.** Left/right changes column, up/down moves, **L2/R2** jump 8. The sound loads
+  and plays as you move. **A** keeps it (one undo step), **B** puts the channel back exactly as it was.
+- Every sound sets its own level, so a new channel does not clip at the default fader.
+- The number beside WAVE4ALL is how many of its channels are in use. When it is full the menu shows which channels have it,
+  left/right skips it, and your channel keeps its sound.
+- **Your own WAVE4ALL sounds** (handheld, Windows and Linux): copy `.w4p` files into the `wave` folder and restart. Songs
+  find sounds by file name, so adding files is safe; renaming one is not. A missing sound plays INIT and says so.
+
+**The page.** Panels: OSCILLATORS, FILTER, AMP ENVELOPE, FILTER ENVELOPE, LFO 1, LFO 2 and VOICE. The pictures are drawn
+from the settings: what you see is what plays.
+
+- **D-pad** moves between panels. The **two sticks turn four knobs at once**: L left/right, L up/down, R left/right,
+  R up/down, in the order of the arrows. A small push is precise.
+- **A** goes to the panel's next four knobs when it has more. **B** gives the four back the preset's values.
+- **Hold A + d-pad** turns the first two of the four without the sticks. **Y** listens, **X** opens the preset menu.
+- **OSCILLATORS:** two wavetables with a POSITION inside each, detune, levels, OSC 2 PITCH, UNISON, WIDTH, SUB, NOISE, DRIVE.
+- **FILTER:** a 24 dB ladder with 9 types (LP 24, LP 12, BP 12, BP 24, HP 12, HP 24, NOTCH, PHASER, LP + DRY), KEY
+  tracking and VELF (velocity opens it).
+- **FILTER ENVELOPE** also raises the pitch (PITCH) and moves the wavetables (POS) as far as you set.
+- **LFO 1, LFO 2:** RATE in Hz, or in note lengths with SYNC in the VOICE panel; go to filter, pitch, wavetable, level, pan or FM.
+- **VOICE:** FM (oscillator 2 bends oscillator 1), CHORUS, GLIDE, SYNC.
+
+A song from before 1.3.4 keeps the old LITE voice and sounds the same. Picking a sound in the preset menu moves that channel
+to the new voice. On WAVE4ALL the page shows the eight knobs its sound offers.
 
 ## MATRIX
-A per-channel list of 8 modulation slots. SOURCE | DESTINATION | AMOUNT.
-Sources: track LFO, STICK L X/Y, STICK R X/Y, MOD WHEEL, and BTN A/B/X/Y/L1/R1/L2/R2
-while held. Destinations: every channel parameter. Amount is bipolar (-127..127).
-d-pad moves over slots and columns; **A adds a free slot**; **B clears**.
-Direct editing: **X** opens the SOURCE picker, **Y** opens the DESTINATION picker, **L2/R2**
-change AMOUNT. **Hold SELECT:** A adds/chooses, B clears or backs out, X opens SOURCE, Y opens DESTINATION, L2/R2 change AMOUNT and the d-pad navigates slots/fields. On a used slot, put the cursor on SOURCE or DESTINATION and press **A** to
-open the same picker. The picker is grouped in categories (LFO / STICKS / CONTROLLERS /
-BUTTONS, or WAVETABLE / FILTER / ENVELOPE / OSCILLATOR / LFO / VOICE / MIXER):
-**left/right or L1/R1** switch category, up/down selects, **A chooses**, **B backs out**.
-Buttons assigned as sources act while held (their normal action still runs).
-- **No effects here**: use the mixer's SEND A (delay) and SEND B (reverb).
+A list of routes for the channel: SOURCE | DESTINATION | AMOUNT. It starts with one free row, and there is always one more:
+every source can move every setting.
+
+Sources: LFO, STICK L X/Y, STICK R X/Y, MOD WHEEL, and the buttons A, B, X, Y, L1, R1, L2, R2 while held (their normal
+action still runs). Destinations: every setting of the channel, mixer strip included. Amounts go from -127 to 127, and the
+bar beside them moves with the source.
+
+- **A** on the last row adds a route. On SOURCE or DESTINATION it opens the list, on AMOUNT it plays the channel.
+- **X** opens the SOURCE list, **Y** the DESTINATION list, **L2 / R2** change AMOUNT, **B** removes the route.
+- **Hold A + d-pad** changes the cell without a list.
+- In a list: left/right or L1/R1 change category, up/down moves, A chooses, B leaves.
 
 ## MIX
-Eight channels per bank, then **FX A** (delay), **FX B** (reverb) and **MASTER**.
-A channel: COMP · DUCK · SEND A · SEND B · EQ LO · EQ MID · EQ HI · PAN · LEVEL · MUTE · SOLO.
-**EQ MID** is a ±12 dB bell at 1 kHz. **DUCK** turns the channel down while the
-duck source plays (up to -20 dB, 150 ms release): A on a channel's DUCK knob makes that channel
-the source (marked SRC; by default the first drum kit, else channel 1).
-New channels start at -4 dB and B on the fader resets it there.
-FX A: DLY TIME · DLY FB · RETURN. FX B: REV SIZE · REV DAMP · RETURN.
-MASTER: COMP · LEVEL. Sends are post-fader and only the returned signal reaches the master.
-A on R/M/S/A presses it · B reset · X automation · Y listen · hold A change.
-**A on a knob or fader does nothing** (hold A + d-pad changes it). Arm with the
-R button in the R/M/S/A row at the bottom, or with **FN + A** anywhere.
-The **analog sticks edit a group of controls at once**, marked with L/R arrows on the strip:
-on PAN / LEVEL / SEND rows, L↔ pan, L↕ level, R↔ send B, R↕ send A; on COMP / DUCK / EQ rows,
-L↔ comp, L↕ EQ LO, R↔ EQ MID, R↕ EQ HI. FX A/B and MASTER work the same way.
-Each strip has **R (arm) · M (mute) · S (solo) · A (add automation)**. R arms the channel
-(red); A adds a stick -> parameter slot to the MATRIX and switches auto-write on; the first
-press is STICK L X -> CUTOFF, later ones add more pairs. X does the same as A.
-**L2 / R2** switch the channel bank (channels 1-8, 9-16, ...).
-**Hold SELECT:** A arm, B mute, X solo, Y listen, L1/R1 select the previous/next track, L2/R2 turn the selected value, and the d-pad moves between strips and knobs.
+All channels side by side, each as wide as the others, with **FX A**, **FX B** and **MASTER** always in place on the right.
+When there are more channels than fit, the row scrolls: left/right walks through it, **L2 / R2** jump a screen.
+The **+** strip after the last channel adds one (A).
+
+A channel: COMP · DUCK · SEND A · SEND B · EQ LO · EQ MID · EQ HI · PAN · LEVEL · R M S A.
+
+- **D-pad** picks a control, **hold A + d-pad** changes it, **B** resets it, **Y** plays the channel.
+- The **sticks turn four controls at once**, marked with arrows: at PAN / LEVEL / SENDS L pan and level, R sends B and A; at
+  COMP / DUCK / EQ L comp and EQ LO, R EQ MID and EQ HI. FX A, FX B and MASTER work the same way.
+- **R** arms the channel for recording (red), **M** mutes, **S** solos, **A** adds a stick -> setting route to the MATRIX and
+  records its moves. X does the same as A.
+- **EQ MID** is a bell of ±12 dB at 1 kHz.
+- **DUCK** turns the channel down while the DUCK source plays, up to -20 dB. A on a channel's DUCK knob makes that channel the
+  source (marked SRC). It follows the source's rhythm, whatever its level.
+- **Hold SELECT:** A arm, B mute, X solo, Y listen, L1/R1 previous / next channel, L2/R2 turn the control.
+
+**Return effects.** FX A starts as DELAY and FX B as REVERB. On the effect's name press **A** or **X** for the next one,
+**hold A + d-pad** to step through them, **B** for the default. SEND A and SEND B feed them, RETURN sets how loud they come back.
+
+| Effect | Does | Settings |
+|---|---|---|
+| DELAY | Ping-pong echo in note lengths | TIME · FEEDBACK · TONE |
+| REVERB | Diffuse room, 0.5 to 5.4 seconds | SIZE · DAMP · PRE |
+| TAPE DELAY | Saturated echo with pitch drift | TIME · FEEDBACK · WOW |
+| CHORUS | Two swept taps per side | RATE · DEPTH · WIDTH |
+| FLANGER | Short swept comb with feedback | RATE · DEPTH · FEEDBACK |
+| PHASER | Six swept allpass stages | RATE · DEPTH · FEEDBACK |
+| DRIVE | Soft clipper without aliasing | DRIVE · TONE · LOW CUT |
+| BIT CRUSH | Fewer bits, lower sample rate | BITS · RATE · TONE |
+| GATED REVERB | Big reverb, cut off after each hit | LENGTH · DAMP · THRESH |
+| RESONATOR | Four combs tuned to the song's key | NOTE · DECAY · TONE |
+| AUTO PAN | Left / right in time with the song | RATE · DEPTH · SHAPE |
+| LFO FILTER | Low-pass swept in time with the song | RATE · CUTOFF · RES |
+
+An effect nobody sends to costs no time.
 
 ## PERFORM
-Clip launcher, launches on the next bar. A launch · B stop · X scene (whole column) · Y back to
-the arrangement. L2 toggles pads. The left stick plays the assigned parameters
-and the right stick controls filter, roll and echo. R2 switches kit bank or
-raises the octave. SELECT + up/down picks bank 2/1 or steps the octave.
+Clips on top, the live effects below, and four boxes beside the clips. The d-pad moves between all of them: down past the last
+channel reaches the effects, right past the last clip the boxes.
+
+- **Clips:** A launches, B stops the channel, X launches the whole column (a scene), Y gives the channel back to the arrangement.
+- **LOOP:** A on / off, hold A + left/right moves it, hold A + up/down doubles or halves it.
+- **RECORD:** A turns REC on / off · **LAUNCH:** when a clip starts: NOW, NEXT BEAT, NEXT BAR, 2 BARS or 4 BARS (A, or hold A + d-pad).
+- **PADS:** A or L2 turns them on. The d-pad and the face buttons then play eight notes of the song's scale, or the kit's pads.
+  R2, or SELECT + up/down, changes octave or bank.
+
+**Live effects.** Each stick direction holds one effect; how far you push is how much you hear.
+
+- On a direction: **A** next effect, **hold A + left/right** picks one, **hold A + up/down** its setting, **B** the default,
+  **X** switches it off.
+- **L3 / R3** (or Y) while the stick is pushed **holds** it there after you let go. Press again to free it. Leaving the page frees both.
+
+| Effect | Does | Setting |
+|---|---|---|
+| CHANNEL | Turns a setting of the selected channel | Which one |
+| HIGH-PASS | Takes the bass away | Resonance |
+| LOW-PASS | Takes the treble away | Resonance |
+| BAND-PASS | Leaves the middle: a telephone | Resonance |
+| TO FX A | Throws the mix into the effect on FX A | Level |
+| TO FX B | Throws the mix into the effect on FX B | Level |
+| BEAT REPEAT | Repeats what just played | Length |
+| GATE | Chops the mix in time | Rate |
+| BIT CRUSH | Fewer bits, lower sample rate | Depth |
+| TAPE STOP | Slows the mix down to a halt | Time |
+| NOISE SWEEP | Filtered noise that rises with the stick | Level |
+| VOLUME CUT | Turns the mix down | Depth |
+
+CHANNEL is for the left stick only: it turns the two settings the channel's stick has on the other pages too, and records them
+when the channel is armed. The effects are saved with the song. **Hold L2 in ARRANGE** plays the right stick's effects there.
 
 | Bank | Left | Down | Right | Up | Y | B | A | X |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Closed hat | Open hat | Clap | Rim | Snare | Kick | Low tom | Crash |
 | 2 | Ride | Shaker | Tambourine | Bell | Mid tom | High tom | Conga | Clave |
 
-Open and closed hats cut each other off. Pitched instruments play eight
-scale notes in the same button order, following the song key.
+Open and closed hats cut each other off.
 
 ## Recording in three steps
 1. **FN + A** arms the channel you are on (its R lights red).
@@ -303,7 +326,10 @@ SETTINGS opens on **SONG**. **L1 / R1** switch categories:
 - **RECORD** — `RECORD SOURCE` (NOTES + STICKS / THE MIX / AUDIO INPUT), count-in, loop
   recording (OVERDUB / REPLACE), record quantise and what each does.
   This is where to check or change the source that AUTO selects.
-- **THEME** — choose a colour scheme (dark and light: DAW LIGHT, PAPER and DAYLIGHT are the light ones).
+- **THEME** — how it looks. **THEME**: DAW DARK, MIDNIGHT, FOREST, MONO, SUNSET, DAW LIGHT, PAPER, DAYLIGHT, NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA.
+  **UI SIZE**: from 25 to 200 %, as far as the screen allows. Small shows more channels, bars and notes at once, big reads from further away.
+  **SPLIT VIEW**: on a big screen, or with a small UI SIZE, ARRANGE (or PERFORM) stays on top and the page you work on is below.
+  **DESKTOP LAYOUT**: wider panels on wide screens. **KEYBOARD**: DAW SHORTCUTS or PAD BUTTONS.
 - **PADS** — choose plain, SELECT, START or FN with left/right on the top row.
   Move down to a button, change its action with left/right, reset it with A,
   or save and exit with B. Navigation inside Settings stays fixed.
@@ -338,3 +364,32 @@ Send both files when reporting performance.
 - `samples/` put your own WAV / MP3 / FLAC here; the browser also shows `roms/music/`.
   `DEMO_LOOP.wav` is the launch demo's CC0 placeholder audio example (2 bars at 124 BPM);
   `PLUCK.wav` is the sampler test sound. Both are public domain, replace them freely.
+
+## Mouse and keyboard
+daw4all is made for a gamepad. On a computer the mouse and the keys work the way most DAWs do it; everything they do, the pad
+does too. **H** shows this list in the app. `CTRL` is `CMD` on a Mac.
+
+| | Keys |
+|---|---|
+| **Transport** | `SPACE` play / stop · `HOME` to the start · `,  .` a bar back / on · `R` record · `L` loop · `C` metronome · `T` tap the tempo |
+| **Edit** | `CTRL Z` undo · `CTRL SHIFT Z` redo · `CTRL C  V  X` copy, paste, cut · `CTRL D` duplicate · `CTRL A` select every clip · `CTRL E` split at the playhead · `CTRL J` join the selected clips · `Q` quantise · `DELETE` delete |
+| **Channel** | `M  S  A` mute, solo, arm · `PAGE UP  DOWN` previous / next · `1 .. 9` go to channel · `CTRL K` musical typing: letters play notes |
+| **Pages** | `TAB` next page, SHIFT: previous · `F1 .. F7` ARRANGE .. PERFORM · `-  =` zoom, or a smaller / bigger value · `CTRL -  =  0` UI size · `F11` full screen |
+| **Song** | `CTRL S` save · `CTRL O  N` open, new · `CTRL ,` settings · `CTRL Q` quit |
+| **Move** | `ARROWS` move · `ALT ARROWS` change the value (pad: hold A) · `SHIFT ARROWS` nudge, resize (pad: SELECT) · `ENTER` pad A · `X  Y  [  ]` pad X, Y, L3, R3 · ``` hold: the SELECT layer · `ESC` close, let go of the selection · `H` this list |
+
+**Musical typing** (`CTRL K`): A S D F G H J K L are the white keys, W E T Y U O P the black ones, Z X change octave, C V velocity.
+Press `CTRL K` again to get the shortcuts back. SETTINGS > THEME > KEYBOARD > PAD BUTTONS brings back the layout of 1.3:
+Z X S A are A B X Y, Q W are L1 R1, 1 2 are L2 R2, 3 4 are L3 R3, Shift is SELECT, Enter is START, Tab is FN.
+
+| Mouse | |
+|---|---|
+| **Anything that turns** | Drag up / down, `SHIFT` for fine steps, wheel, double click = default |
+| **ARRANGE clips** | Click selects, drag moves, `CTRL` + drag copies, drag an edge to trim, double click opens a clip or makes one, right click deletes |
+| **ARRANGE ruler** | Click = playhead, drag = loop, right click = loop on / off |
+| **ROLL** | Click adds a note and dragging sets its length, drag moves it, drag its end to resize, right click deletes. In the strip below, draw the values |
+| **CUT** | Drag START and END on the waveform |
+| **PERFORM** | Click a clip to launch it, hold the button on a stick to play its effects |
+| **Wheel** | Scrolls, `SHIFT` + wheel sideways, `CTRL` + wheel zooms |
+
+A drag is one undo step. Touch works like the left mouse button.
