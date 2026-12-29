@@ -24,7 +24,7 @@ other size the handheld reports (landscape or portrait).
 - **MATRIX** starts with one row and takes as many routes as there are sources and settings.
 - **SYNTH:** new pages for LITE, SAMPLE4ALL and WAVE4ALL. On WAVE4ALL every control you see now changes the sound.
 - **GEN:** GATE for MELODY, ALEATORIC, PARTICLES and HARMONY.
-- **Lighter:** the demo song needs 44 % fewer CPU instructions than in 1.3.1, with the new sound engine included.
+- **Faster:** on one core the demo song renders 28 % faster than in 1.3.0, and three WAVE4ALL channels 52 % faster (measured on an Apple M1).
 - **Bigger songs:** up to 1024 clips of 512 notes each. A small song still costs as little as before.
 - **Screens:** UI SIZE in percent, two pages at once on big screens, and 12 more themes (20).
 - **Mouse and keyboard** work like in other DAWs. The gamepad stays the main way to play it.

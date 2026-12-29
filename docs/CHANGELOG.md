@@ -17,7 +17,7 @@
 - Songs: up to 1024 clips (was 160) with 512 notes each (was 192). Undo, autosave and playback cost what the song uses.
 - SETTINGS > THEME: UI SIZE in percent instead of three steps, SPLIT VIEW, KEYBOARD, and 12 themes: NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA. Themes come from `src/ui/themes.json` and must pass a contrast check.
 - Computers: mouse editing in ARRANGE, ROLL, CUT, MIX, SYNTH, GEN, MATRIX and PERFORM; DAW shortcuts, H lists them; musical typing; names can be typed; the window opens as it was left.
-- Speed: LITE voices are rendered four at a time across channels and on several cores; channel strips and page drawing are batched. The demo song needs 205 instead of 366 million instructions per second of audio (measured on an Apple M1).
+- Speed: LITE voices are rendered four at a time across channels and on several cores; channel strips and page drawing are batched. On one core of an Apple M1 the ARM Linux build renders the demo song at 61.8x real time (1.3.0: 48.3x), with three WAVE4ALL channels at 53.9x (35.5x). Not measured on an R36 yet.
 - Fixed: LEFT / RIGHT on the instrument name skipped WAVE4ALL.
 - Fixed: NEW kept the GEN patterns, knobs and switches of the song before it.
 - Docs: `docs/daw4all.json` (sounds, settings, effects, actions, buttons, shortcuts, themes, limits) is written by the app; `docs/song-format.json` describes every line of a song. `test/docs.py` checks both and the control guide.
