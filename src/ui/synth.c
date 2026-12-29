@@ -583,7 +583,8 @@ static void draw_synth(void) {
     text(F_BOLD, S_SM, fx + u / 2 + u / 4, fy + p + 2, BG, s);
     float nx = fx + u / 2 + cw + u / 2;
     int wv = is_wave_track(t);
-    float nw = text(F_BOLD, S_LG, nx, fy + p - 2, g_ui.syn_row == 0 ? ACCENT : TEXT, PLG_NAME[plug]);
+    snprintf(s, sizeof s, g_ui.syn_row == 0 ? "<  %s  >" : "%s", PLG_NAME[plug]);
+    float nw = text(F_BOLD, S_LG, nx, fy + p - 2, g_ui.syn_row == 0 ? ACCENT : TEXT, s);
     snprintf(s, sizeof s, "%s", tr->name);
     float tw = text(F_SEMI, S_SM, nx + nw + u / 2, fy + p + 3, tc, s);
     if (track_kit(tr)) {                                    /* what the knobs edit: the channel or one pad */

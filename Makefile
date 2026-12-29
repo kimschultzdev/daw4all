@@ -160,6 +160,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/arrange-grid-layer.py ./build/$(BIN).host
 	python3 test/sounds.py
 	python3 test/preset-menu.py ./build/$(BIN).host
+	python3 test/plugin-switch.py ./build/$(BIN).host
 	python3 test/cores.py ./build/$(BIN).host
 	python3 test/arrange-group.py ./build/$(BIN).host
 	python3 test/projects.py ./build/$(BIN).host

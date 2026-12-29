@@ -131,18 +131,56 @@ static void plugins_action(int a) {
     }
 }
 
-static void step_preset(int t, int d) {      /* the next sound of the same category */
+/* The next sound of the plugin. The end of a category leads into the next one, so left / right alone
+ * reaches every sound. */
+static void step_preset(int t, int d) {
     Track *tr = &g_song.tr[t], n = *tr;
-    int plug = plg_of(tr), cat = plg_track_cat(tr), count = plg_count(plug, cat), row = plg_row(plug, cat, plg_track_id(tr));
+    int plug = plg_of(tr), cat = plg_track_cat(tr), cats = plg_cats(plug), row = plg_row(plug, cat, plg_track_id(tr));
     if (plug == PLG_WAVE && !wave_free_for(t)) { wave_full_toast(); return; }
-    if (count < 2) return;
-    row = row < 0 ? (d > 0 ? 0 : count - 1) : (row + d + count) % count;
+    if (plg_count(plug, 0) < 2) return;
+    row = row < 0 ? (d > 0 ? 0 : plg_count(plug, cat) - 1) : row + d;
+    for (int i = 0; i < cats && cats > 1 && (row < 0 || row >= plg_count(plug, cat)); i++) {
+        cat = 1 + (cat - 1 + d + cats - 1) % (cats - 1);            /* 0 is ALL */
+        row = d > 0 ? 0 : plg_count(plug, cat) - 1;
+    }
+    if (cats == 1) { int count = plg_count(plug, cat); row = (row + count) % count; }
     if (!plugin_put(&n, t, plug, plg_id(plug, cat, row))) return;
     undo_push(401 + t * 1000);
     memcpy(n.stick_p, tr->stick_p, sizeof n.stick_p);
     song_lock(); *tr = n; song_unlock();
     audition(t, track_note(t), 100);
     if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
+}
+/* The next plugin: WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER, MIDI. BASS stays BASS where the plugin
+ * has it, and going back to a plugin brings back the sound this channel had there, edits included. */
+static void step_plugin(int t, int d) {
+    static Track last[MAX_TRACKS][NPLG];
+    static uint8_t have[MAX_TRACKS][NPLG];
+    Track *tr = &g_song.tr[t], n = *tr;
+    int from = plg_of(tr), to = from, cat = plg_track_cat(tr);
+    last[t][from] = *tr; have[t][from] = 1;
+    do to = (to + d + NPLG) % NPLG; while (to == PLG_WAVE && (!wave_preset_count() || !wave_free_for(t)) && to != from);
+    if (to == from) return;
+    int skipped = (from + d + NPLG) % NPLG != to;
+    int back = have[t][to] && !strcmp(last[t][to].name, tr->name);
+    if (back) {
+        const Track *l = &last[t][to];
+        n.engine = l->engine; n.preset = l->preset; n.wave = l->wave; n.wsound = l->wsound;
+        memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
+        for (int k = 0; k < NPARAMS; k++) if (k < P_VOL || k > P_COMP) if (k != P_EQMID && k != P_DUCK) n.p[k] = l->p[k];   /* the mixer strip stays */
+        memcpy(n.stick_p, l->stick_p, sizeof n.stick_p);
+        if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), NULL)) return;
+    } else {
+        int c = plg_cats(to) - 1;
+        while (c > 0 && strcmp(plg_cat_name(to, c), plg_cat_name(from, cat))) c--;
+        if (!plugin_put(&n, t, to, plg_id(to, c, 0))) return;
+    }
+    undo_push(400);
+    song_lock(); *tr = n; song_unlock();
+    if (to != PLG_WAVE) wave_detach(t);
+    g_ui.syn_col = 0;
+    audition(t, track_note(t), 100);
+    if (skipped && !wave_free_for(t)) wave_full_toast();
 }
 static void assign_sample(int t, int si) {
     Track *tr = &g_song.tr[t];
@@ -227,16 +265,8 @@ static void synth_action(int a) {
     }
     if (row <= 1 && (a == ACT_LEFT || a == ACT_RIGHT)) {
         int d = a == ACT_RIGHT ? 1 : -1;
-        if (row == 1) { step_preset(t, d); return; }
-        int bank = (e + d + NENGINES) % NENGINES;
-        if (tr->wave && bank <= ENG_PLUCK && !wave_free_for(t)) { wave_full_toast(); return; }
-        undo_push(400);
-        if (tr->wave && bank <= ENG_PLUCK) {              /* WAVE4ALL stays WAVE4ALL */
-            Track n = *tr;
-            if (wave_apply(&n, t, wave_preset_first(bank))) { song_lock(); *tr = n; song_unlock(); }
-        } else { song_lock(); track_set_engine(t, bank, 0); song_unlock(); }
-        g_ui.syn_col = 0;
-        audition(t, track_note(t), 100);
+        if (row == 1) step_preset(t, d);
+        else step_plugin(t, d);
         return;
     }
     /* instrument surface panel navigation (e <= ENG_PLUCK, rows >= 2) */
