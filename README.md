@@ -212,7 +212,7 @@ see that layer. Full reference: [`port/daw4all/CONTROLS.md`](port/daw4all/CONTRO
   repeats the last length. Audio CUT — left stick is the fast edit, right stick the
   precise edit. **MIX**: A on a strip arms/disarms the channel.
 - **hold L2 in ARRANGE**: the sticks become the live FX layer (left = delay/reverb sends, right = filter / echo / beat roll).
-- **SETTINGS > THEME**: 20 themes, UI SIZE from 50 %, split view, and the keyboard layout.
+- **SETTINGS > THEME**: 20 themes, UI SIZE from 25 to 200 % (as far as the screen allows), split view, and the keyboard layout.
 - **Computer:** mouse and keyboard work as in other DAWs. Press **H** for the list of shortcuts.
 - **SELECT + START**: quit.
 
