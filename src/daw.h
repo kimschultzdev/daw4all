@@ -426,6 +426,8 @@ void ui_draw(SDL_Renderer *r, double t);
 /* UI themes (saved in data/settings.conf) */
 int  theme_count(void);
 int  theme_current(void);
+enum { PT_PARAMS, PT_NOTES, PT_VOICES, PT_STRIPS, PT_RETURNS, PT_MASTER, NPARTS_T };
+extern int g_parts_on; extern double g_parts[NPARTS_T];      /* D4A_BENCH */
 int  theme_next(int id, int d);
 int  ui_size_step(int d);                  /* the UI SIZE one step up or down that this screen shows differently */
 void ui_size_set(int size);

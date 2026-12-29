@@ -496,7 +496,14 @@ int main(int argc, char **argv) {
             int secs = envi("D4A_BENCH", 10);
             int frames = secs * g_rate;
             float *buf = malloc(sizeof(float) * 2 * 512);
-            audio_offline_start(0);
+            const char *sp = getenv("D4A_SONG");     /* any song file; D4A_LOOP=1 goes round it, D4A_LOOP=n round its last n bars */
+            if (sp && song_load(sp) != 0) { d4a_log("bench: cannot load %s", sp); return 1; }
+            for (int t = 0; t < MAX_TRACKS; t++) wave_sync();
+            int lp = envi("D4A_LOOP", 0), end = 0;
+            for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].start + g_song.clip[i].len > end) end = g_song.clip[i].start + g_song.clip[i].len;
+            if (lp && end > 0) { g_song.loop_on = 1; g_song.loop_start = lp > 1 && lp * BAR_TICKS < end ? end - lp * BAR_TICKS : 0; g_song.loop_len = end - g_song.loop_start; } else g_song.loop_on = 0;
+            audio_offline_start(lp ? g_song.loop_start : 0);
+            g_parts_on = envi("D4A_PARTS", 0);
             Uint64 t0 = SDL_GetPerformanceCounter();
             int maxv = 0;
             for (int done = 0; done < frames; done += 512) {
@@ -506,6 +513,10 @@ int main(int argc, char **argv) {
             }
             double wall = (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
             d4a_log("bench: %.1f s audio in %.2f s (%.1fx realtime), max %d voices", (double)frames / g_rate, wall, (double)frames / g_rate / wall, maxv);
+            if (g_parts_on) {                        /* % of real time on the thread that waits for the others */
+                static const char *const N[NPARTS_T] = { "parameters", "notes", "voices", "strips", "returns", "master" };
+                for (int k = 0; k < NPARTS_T; k++) d4a_log("bench: %-10s %6.3f %%", N[k], 100 * g_parts[k] / SDL_GetPerformanceFrequency() / secs);
+            }
             free(buf);
             audio_close();
             SDL_Quit();

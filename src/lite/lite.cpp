@@ -33,7 +33,7 @@ float lite_detune_cents(float v) { return 8 * v + 92 * v * v; }
 
 /* ---- voices ---- */
 static Voice V[LITE_POOL + 16];                    /* the last 16: room for voices that are fading out after a steal */
-static int g_limit = 24;
+static int g_limit = 24, g_top;                    /* no voice from g_top on is in use */
 static uint32_t g_age;
 static float g_last[MAX_TRACKS];                   /* the channel's last note, for the glide */
 struct Chorus { float buf[2048]; int w, tail; float ph, low, hp[2]; };
@@ -41,27 +41,28 @@ static Chorus CH[MAX_TRACKS];
 
 void lite_voices_max(int n) { g_limit = n < 4 ? 4 : n > LITE_POOL ? LITE_POOL : n; }
 int lite_voices_limit(void) { return g_limit; }
-int lite_voices(int t) { int n = 0; for (const Voice &v : V) n += v.st && (t < 0 || v.track == t); return n; }
+int lite_voices(int t) { int n = 0; for (int i = 0; i < g_top; i++) { const Voice &v = V[i]; n += v.st && (t < 0 || v.track == t); } return n; }
 int lite_active(int t) { return CH[t].tail > 0 || lite_voices(t); }
 int lite_held(void) { int n = 0; for (const Voice &v : V) n += v.st && v.st != ST_REL && v.gate < 0; return n; }
 
 static std::atomic<int> g_next_table;
-void lite_plan(int rate) { lt_rate = (float)rate; table_layout(); memset(V, 0, sizeof V); memset(CH, 0, sizeof CH); g_next_table = 1; }
+static void lite_forget(void);                       /* render.h: what the channels' settings were */
+void lite_plan(int rate) { lt_rate = (float)rate; table_layout(); memset(V, 0, sizeof V); memset(CH, 0, sizeof CH); g_next_table = 1; lite_forget(); }
 void lite_work(void) { for (int t; (t = g_next_table.fetch_add(1)) < LITE_TABLES; ) table_build(t); }
 
 void lite_note_on(int t, int note, int vel, int delay, int gate, int mono, const float *p) {
     if (note < 0 || note > 127) return;
     if (mono) {
-        for (Voice &v : V)                          /* the note before is still held: slide to the new one */
-            if (v.st && v.st != ST_REL && !v.dying && v.track == t && v.delay == 0 && !(v.gate >= 0 && v.gate <= delay)) {
+        for (int i = 0; i < g_top; i++) if (Voice &v = V[i];      /* the note before is still held: slide to the new one */
+                v.st && v.st != ST_REL && !v.dying && v.track == t && v.delay == 0 && !(v.gate >= 0 && v.gate <= delay)) {
                 v.to = (float)note; v.note = (uint8_t)note; v.gate = gate < 0 ? gate : gate + delay; v.vel = vel / 127.f; g_last[t] = (float)note;
                 return;
             }
-        for (Voice &v : V) if (v.st && v.track == t && v.delay < delay + 1) v.dying = 2;   /* one note at a time */
-    } else for (Voice &v : V) if (v.st && v.track == t && v.note == note && !v.dying && v.delay == 0) v.dying = 1;   /* the same key again */
+        for (int i = 0; i < g_top; i++) if (Voice &v = V[i]; v.st && v.track == t && v.delay < delay + 1) v.dying = 2;   /* one note at a time */
+    } else for (int i = 0; i < g_top; i++) if (Voice &v = V[i]; v.st && v.track == t && v.note == note && !v.dying && v.delay == 0) v.dying = 1;   /* the same key again */
     int live = 0, slot = -1, victim = -1; uint32_t oldest = 0xffffffffu;
     for (int i = 0; i < (int)(sizeof V / sizeof *V); i++) {
-        if (!V[i].st) { if (slot < 0) slot = i; continue; }
+        if (!V[i].st) { if (slot < 0) slot = i; if (i >= g_top) break; continue; }
         if (V[i].dying) continue;
         live++;
         uint32_t a = V[i].age + (V[i].st == ST_REL ? 0 : 0x40000000u);
@@ -70,6 +71,7 @@ void lite_note_on(int t, int note, int vel, int delay, int gate, int mono, const
     if (live >= g_limit && victim >= 0) V[victim].dying = 1;
     if (slot < 0) slot = victim >= 0 ? victim : 0;
     Voice &v = V[slot];
+    if (slot >= g_top) g_top = slot + 1;
     uint32_t seed = (++g_age) * 2654435761u ^ (uint32_t)(t * 7919 + note * 104729);
     memset(&v, 0, sizeof v);
     v.rng = seed; v.st = v.fst = ST_ATT; v.track = (uint8_t)t; v.note = (uint8_t)note; v.fresh = 1;
@@ -94,6 +96,7 @@ void lite_all_off(int t, int hard) {
 
 /* ---- a channel's settings ---- */
 static void read_chan(Chan &c, const float *p, double bpm) {
+    for (int k = 0; k < UNI; k++) c.rel1[k] = c.rel2[k] = c.gl1[k] = c.gr1[k] = c.gl2[k] = c.gr2[k] = 0;
     c.t1 = lite_table(p[P_M1]); c.t2 = lite_table(p[P_M3]);
     if (p[P_LEVEL1] < .004f) c.t1 = 0;
     c.fmamt = p[P_FM]; c.fm = 0;
@@ -127,7 +130,9 @@ static void read_chan(Chan &c, const float *p, double bpm) {
     const float d = p[P_DRIVE], pre = .3f + .55f * p[P_M6] * p[P_M6] + 7.5f * d * d;
     c.pre = pre; c.post = .5f / softf(.5f * pre);
     memcpy(c.mix, FMIX[lite_filter(p[P_FTYPE])], sizeof c.mix);
+    c.lp24 = lite_filter(p[P_FTYPE]) == 0;
     c.chorus = p[P_CHORUS]; c.bpm = bpm;
+    const float k[6] = { c.att, c.dec, c.rel, c.fatt, c.fdec, c.frel }; for (int i = 0; i < 6; i++) c.e16[i] = expf(-CTL / lt_rate * k[i]);
 }
 
 #include "render.h"

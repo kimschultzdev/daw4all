@@ -1018,7 +1018,9 @@ static void render_voice(Voice *v, const float *p, float *out, int n);
 static float *g_side_out;            /* 1.25: where LITE voices with WIDTH put left - right */
 int synth_job_on(int t) { return wave_on(t) || lite_active(t); }
 /* enough to do that waking another core pays */
-int synth_job_heavy(void) { for (int t = 0; t < MAX_TRACKS; t++) if (wave_on(t)) return 1; return lite_voices(-1) >= 6; }
+int synth_job_heavy(void) { for (int t = 0; t < MAX_TRACKS; t++) if (wave_on(t)) return 1; return lite_voices(-1) >= 5; }
+int synth_wave_on(int t) { return wave_on(t); }
+int synth_render_wave(int t, float *l, float *r, int n) { return wave_render(t, l, r, n, g_tp[t] + P_M1, g_engine_bpm); }
 int synth_render_job(int t, float *l, float *r, int n) {
     int any = wave_on(t) ? wave_render(t, l, r, n, g_tp[t] + P_M1, g_engine_bpm) : 0;
     return lite_render(t, l, r, n, g_tp[t], g_engine_bpm) || any;
@@ -1085,6 +1087,11 @@ static void bank_render(void) {
     int n = audio_cores() - 1;
     sa_plan();
     lite_plan((int)g_rate_f);
+#if defined(__aarch64__) && !defined(__APPLE__)
+    lite_voices_max(SDL_GetCPUCount() > 4 ? 96 : 32);        /* handhelds and boards; the R36 has four small cores */
+#else
+    lite_voices_max(SDL_GetCPUCount() > 4 ? 240 : 96);
+#endif
     for (int i = 0; i < n && i < 3; i++) th[i] = SDL_CreateThread(bank_thread, "bank", NULL);
     lite_work(); sa_work();
     for (int i = 0; i < 3; i++) if (th[i]) SDL_WaitThread(th[i], NULL);

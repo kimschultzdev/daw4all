@@ -68,6 +68,10 @@ void synth_all_off(int hard);
 int  synth_render_track(int t, float *l, float *r, int n);
 int  synth_render_job(int t, float *l, float *r, int n);
 int  synth_job_on(int t);
+int  synth_wave_on(int t);
+int  synth_render_wave(int t, float *l, float *r, int n);
+#include "lite/lite.h"
+enum { JOB_LITE = 64 };                  /* job numbers from here on are LITE groups */
 int  synth_job_heavy(void);
 int  synth_active(void);
 void synth_midi_tick(int n);
@@ -468,8 +472,9 @@ static float abuf[2][BLK], mix[2][BLK], snda[2][BLK], sndb[2][BLK];
 
 static inline float soft(float x) { return x > 1.5f ? 1 : x < -1.5f ? -1 : x - x * x * x * (4.f / 27); }
 
-/* ---- WAVE4ALL channels on more than one core ------------------------------------
- * One engine costs up to a whole core of the R36, so each channel's engine is a job. The audio
+/* ---- voices on more than one core -----------------------------------------------
+ * One WAVE4ALL engine costs up to a whole core of the R36, so each channel's engine is a job; the LITE
+ * voices of all channels are cut into groups of four, each a job (lite/render.h). The audio
  * thread renders everything else, takes jobs too, waits for the rest and mixes in channel order:
  * the result is the same whichever thread did what. Helpers sleep between callbacks and poll
  * inside one, because a segment is over before a sleeping thread would wake up. */
@@ -477,8 +482,8 @@ static float tbuf[MAX_TRACKS][2][BLK], wbuf[MAX_TRACKS][2][BLK];
 static int   tvoices[MAX_TRACKS], wvoices[MAX_TRACKS];
 static struct {
     SDL_sem *wake;
-    SDL_Thread *th[2];
-    int helpers, n, track[MAX_TRACKS];
+    SDL_Thread *th[6];
+    int helpers, n; uint8_t track[128];   /* a channel, or JOB_LITE + a group of LITE voices */
     uint64_t fp;                          /* the audio thread's float mode, so helpers round alike */
     atomic_int open, done, quit;
     atomic_uint ticket;                   /* segment number << 16 | jobs << 8 | next job */
@@ -499,8 +504,8 @@ static int job_take(void) {               /* one job, if there is one */
     if (!atomic_compare_exchange_strong_explicit(&J.ticket, &k, k + 1, memory_order_acq_rel, memory_order_relaxed)) return 1;
     int t = J.track[k & 255];             /* the job is ours: track, n and fp stay put until it is done */
     fp_set(J.fp);
-    memset(wbuf[t], 0, sizeof wbuf[t]);
-    wvoices[t] = synth_render_job(t, wbuf[t][0], wbuf[t][1], J.n);
+    if (t >= JOB_LITE) lite_group(t - JOB_LITE);          /* four LITE voices, of any channels */
+    else { memset(wbuf[t], 0, sizeof wbuf[t]); wvoices[t] = synth_render_wave(t, wbuf[t][0], wbuf[t][1], J.n); }
     atomic_fetch_add_explicit(&J.done, 1, memory_order_release);
     return 1;
 }
@@ -539,7 +544,8 @@ static void jobs_quit(void) {
 static void jobs_init(void) {
     if (J.wake) return;
     J.wake = SDL_CreateSemaphore(0);
-    int want = audio_cores() >= 4 ? 2 : audio_cores() - 1;      /* on four cores: one stays free for the screen */
+    int want = audio_cores() >= 4 ? audio_cores() - 2 : audio_cores() - 1;      /* on four cores: one stays free for the screen */
+    if (want > 6) want = 6;
     for (int i = 0; J.wake && i < want; i++) {
         if (!(J.th[i] = SDL_CreateThread(job_thread, "wave", NULL))) break;
         J.helpers++;
@@ -550,9 +556,15 @@ static void jobs_open(void) {
     for (int i = 0; i < J.helpers; i++) SDL_SemPost(J.wake);
 }
 /* every channel's sound for this segment -> tbuf, tvoices */
+/* D4A_BENCH: where the time goes, by part */
+int g_parts_on; double g_parts[NPARTS_T]; static Uint64 g_part_t;
+static void part_mark(int k) { Uint64 t = SDL_GetPerformanceCounter(); if (k >= 0) g_parts[k] += (double)(t - g_part_t); g_part_t = t; }
+#define PART(k) do { if (g_parts_on) part_mark(k); } while (0)
 static void render_tracks(int tracks, int n) {
     int jobs = 0;
-    for (int t = 0; t < tracks; t++) if (synth_job_on(t)) J.track[jobs++] = t;
+    for (int t = 0; t < tracks; t++) if (synth_wave_on(t)) J.track[jobs++] = (uint8_t)t;
+    const int wave = jobs, groups = lite_begin(tracks, (const float (*)[NPARAMS])g_tp, n, g_engine_bpm);
+    for (int g = 0; g < groups; g++) J.track[jobs++] = (uint8_t)(JOB_LITE + g);
     if (jobs) {
         J.n = n; J.fp = fp_get();
         atomic_store_explicit(&J.done, 0, memory_order_relaxed);
@@ -563,20 +575,23 @@ static void render_tracks(int tracks, int n) {
         memset(tbuf[t][0], 0, sizeof(float) * n); memset(tbuf[t][1], 0, sizeof(float) * n);
         tvoices[t] = synth_render_track(t, tbuf[t][0], tbuf[t][1], n);
     }
-    if (!jobs) return;
-    while (job_take()) {}
-    for (int spins = 0; atomic_load_explicit(&J.done, memory_order_acquire) < jobs; ) job_idle(&spins);
-    for (int j = 0; j < jobs; j++) {
+    if (jobs) {
+        while (job_take()) {}
+        for (int spins = 0; atomic_load_explicit(&J.done, memory_order_acquire) < jobs; ) job_idle(&spins);
+    }
+    for (int j = 0; j < wave; j++) {
         int t = J.track[j];
         if (!wvoices[t]) continue;
         for (int c = 0; c < 2; c++) for (int i = 0; i < n; i++) tbuf[t][c][i] += wbuf[t][c][i];
         tvoices[t] = 1;
     }
+    for (int t = 0; t < tracks; t++) if (lite_end(t, tbuf[t][0], tbuf[t][1])) tvoices[t] = 1;
 }
 
 static void render_seg(float *out, int n) {
     const MixState *s = &mix_state;
     render_tracks(s->track_count, n);
+    PART(PT_VOICES);
     memset(mix, 0, sizeof mix); memset(snda, 0, sizeof snda); memset(sndb, 0, sizeof sndb);
     int duck_src = s->duck_src;
     float duck_pk = 0;
@@ -682,6 +697,7 @@ static void render_seg(float *out, int n) {
         /* 1.3.4: against the source's own peaks of the last seconds, so a quiet kick ducks as deep as a loud one */
         E.duck_ref = E.duck_env > E.duck_ref ? E.duck_env : E.duck_ref * expf(-n / (4.f * g_rate));
     }
+    PART(PT_STRIPS);
     int fx = atomic_load_explicit(&g_play.fx_layer, memory_order_relaxed);
     float stk[4]; LiveMix lm; memset(&lm, 0, sizeof lm);
     for (int k = 0; k < 4; k++) stk[k] = atomic_load_explicit(&g_play.live[k], memory_order_relaxed) / (k & 1 ? -1000.f : 1000.f);
@@ -697,6 +713,7 @@ static void render_seg(float *out, int n) {
         float top = fx_render(k, &set, in, mix, k ? ret_b : ret_a, g_stem_on && g_stem[MAX_TRACKS + k] ? g_stem[MAX_TRACKS + k] + 2 * g_stem_off : NULL, n);
         if (top > E.peak[MAX_TRACKS + 1 + k]) E.peak[MAX_TRACKS + 1 + k] = top;
     }
+    PART(PT_RETURNS);
     live_render(mix, n, &lm, fx, E.spt, E.tick, E.playing);
     /* glue compressor (COMP knob) + peak limiter at -0.5 dB: never clips */
     float mv = s->master_vol / 100.f; mv *= mv;
@@ -718,6 +735,7 @@ static void render_seg(float *out, int n) {
         if (a * E.lim_gain > pkm) pkm = a * E.lim_gain;
     }
     if (pkm > E.peak[MAX_TRACKS]) E.peak[MAX_TRACKS] = pkm;
+    PART(PT_MASTER);
 }
 
 static void click_seg(float *out, int n, double t0, int force) {
@@ -902,11 +920,14 @@ void audio_render(float *out, int frames) {
         } else {
             for (int t = 0; t < tracks; t++) if (E.ln[t].pend) { E.ln[t].pend = 0; E.ln[t].mode = E.ln[t].pend_clip; E.ln[t].t0 = 0; }
         }
+        PART(-1);
         update_params(locked, n);
+        PART(PT_PARAMS);
         if (E.playing && locked) { sched_range(E.sched, t1, t0, 0); E.sched = t1; }
         g_engine_bpm = E.bpm;
         gen_audio(t0, t1, E.spt, E.playing, E.bpm, locked);   /* GEN channels: seq4all's engines, on this grid */
         if (locked) song_unlock();
+        PART(PT_NOTES);
         if (cmode == MCLK_SEND && E.playing) {
             /* MIDI clock out: 24 pulses per beat (every 4 ticks), each on its own sample.
                Starting (or after a locate): song position, then start (bar 1) or continue. */

@@ -6,13 +6,12 @@
  * voice they were made with (synth.c), so those songs sound as they always did.
  *
  * Threads: lite_init, lite_note_on / off and lite_all_off run where the audio is rendered.
- * lite_render may run on several threads at once, one per channel: a channel's voices, its chorus
- * and nothing else are touched, so the result does not depend on who rendered what. */
+ * Only lite_group may run on several threads at once. */
 #pragma once
 #ifdef __cplusplus
 extern "C" {
 #endif
-enum { LITE_TABLES = 25, LITE_FILTERS = 9, LITE_SHAPES = 5, LITE_DESTS = 6, LITE_POOL = 64 };
+enum { LITE_TABLES = 25, LITE_FILTERS = 9, LITE_SHAPES = 5, LITE_DESTS = 6, LITE_POOL = 240 };
 extern const char *const lite_filter_name[LITE_FILTERS];
 extern const char *const lite_dest_name[LITE_DESTS];
 extern const char *const lite_shape_name[LITE_SHAPES];
@@ -28,7 +27,13 @@ void lite_all_off(int t, int hard);                 /* t < 0: every channel */
 int  lite_active(int t);                            /* is there anything to render (notes or a chorus tail) */
 int  lite_voices(int t);                            /* notes sounding, t < 0: every channel */
 int  lite_held(void);
-/* adds n (<= 128) samples of channel t; p = its settings, 0..1 (P_*) */
+/* One segment of n (<= 128) samples: lite_begin on the audio thread says how many groups there are, every
+ * lite_group(0 .. groups - 1) once on any thread, then lite_end adds each channel up. p[t] = the settings
+ * of channel t, 0..1 (P_*). The result does not depend on who rendered what. */
+int  lite_begin(int tracks, const float (*p)[NPARAMS], int n, double bpm);
+void lite_group(int g);
+int  lite_end(int t, float *l, float *r);           /* 0 = the channel had nothing */
+/* the same for channel t alone, all in one go */
 int  lite_render(int t, float *l, float *r, int n, const float *p, double bpm);
 
 /* what the knobs mean, for the screen */
