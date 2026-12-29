@@ -83,6 +83,7 @@ struct Inst {
     float klo[WAVE_KNOBS] = {}, khi[WAVE_KNOBS] = {};
     bool kidx[WAVE_KNOBS] = {};
     float klast[WAVE_KNOBS];
+    unsigned char kdef[WAVE_KNOBS] = {};     /* where the sound has them */
     Pend pend[64];
     int npend = 0;
     long silent = 0;
@@ -318,14 +319,16 @@ extern "C" int wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]) {
     g_live[t].store(I);
     audio_unlock();
     if (!note.empty()) d4a_log("wave: %s", note.c_str());
-    if (knobs_out)
+    unsigned char unasked[WAVE_KNOBS];
+    if (!knobs_out) knobs_out = unasked;
         for (int k = 0; k < WAVE_KNOBS; ++k) {
             float v = I->kv[k] ? I->kv[k]->value() : 0;
             float u = I->khi[k] > I->klo[k] ? (v - I->klo[k]) / (I->khi[k] - I->klo[k]) : 0;
-            knobs_out[k] = (unsigned char)std::max(0, std::min(127, (int)lroundf(u * 127)));
+            I->kdef[k] = knobs_out[k] = (unsigned char)std::max(0, std::min(127, (int)lroundf(u * 127)));
         }
     return 1;
 }
+extern "C" int wave_knob_default(int t, int k) { return wave_has(t) && k >= 0 && k < WAVE_KNOBS && g_inst[t]->preset >= 0 ? g_inst[t]->kdef[k] : -1; }
 
 extern "C" void wave_detach(int t) {
     if (t < 0 || t >= WAVE_MAX_TRACKS || !g_inst[t]) return;

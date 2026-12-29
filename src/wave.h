@@ -30,6 +30,7 @@ int  wave_loaded(int t);                  /* the sound track t's instance holds,
 int  wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]);   /* 0 = none free */
 void wave_detach(int t);
 void wave_move(int from, int to);
+int  wave_knob_default(int t, int k);     /* the loaded sound's own value, 0..127, -1 = none loaded */
 const char *wave_knob_name(int t, int k);
 void wave_knob_text(int t, int k, int v127, char *buf, int len);
 

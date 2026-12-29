@@ -26,78 +26,9 @@ typedef struct {
     Col track[16], cat[NCATS];
 } Theme;
 
-#define NTHEMES 8
 static Theme g_theme;
 static int g_theme_id;
-static const ThemeDef THEME_DEFS[NTHEMES] = {
-    {   /* DAW DARK -- the original daw4all palette */
-        0x0E1216, 0x171D23, 0x1E262E, 0x2A333D, 0x38434F, 0xE8EDF2, 0x8A97A4, 0x5B6773,
-        0xFF8A1F, 0x4CD964, 0xFFD23F, 0xFF5A5A, 0xFFC933, 0x4EA8FF, 0x4EA8FF, 0x9B7BFF, 0xFF5FA2, 0x5BD46A,
-        0x1B2330, 0x8FC3FF, 0x2A1E14, 0xFFB45C,
-        { 0xFF8A1F, 0xFFC933, 0x5BD46A, 0x2EC4B6, 0x4EA8FF, 0x9B7BFF, 0xFF5FA2, 0xFF5A5A,
-          0xF2B134, 0x8BD450, 0x38C7B0, 0x6AA9FF, 0xB18CFF, 0xFF7AB8, 0xFF9A6A, 0xC7D34B },
-        { 0x4EA8FF, 0xFF8A1F, 0x5BD46A, 0x9B7BFF, 0xFF5FA2, 0xFF5A5A, 0x2EC4B6, 0xFFC933 }
-    },
-    {   /* MIDNIGHT BLUE */
-        0x080D18, 0x101828, 0x172338, 0x243550, 0x33496A, 0xE6F0FF, 0x8FA3BF, 0x5A6D8A,
-        0x3FA9F5, 0x55E6A5, 0xFFD166, 0xFF5E7A, 0xFFC85A, 0x5FC8FF, 0x5FC8FF, 0x9D8CFF, 0xFF6FB5, 0x4FE0B0,
-        0x14213A, 0x9CCFFF, 0x221A10, 0xFFB45C,
-        { 0x5FC8FF, 0x3FA9F5, 0x4FE0B0, 0x9D8CFF, 0xFF6FB5, 0xFF5E7A, 0x55E6A5, 0xFFD166,
-          0x73B6FF, 0x45D6C2, 0x8C9CFF, 0xFF8FB0, 0xB7A6FF, 0x5FD0E8, 0xFFA36B, 0xD6E06A },
-        { 0x5FC8FF, 0x3FA9F5, 0x4FE0B0, 0x9D8CFF, 0xFF6FB5, 0xFF5E7A, 0x55E6A5, 0xFFD166 }
-    },
-    {   /* FOREST */
-        0x0B120E, 0x131F18, 0x1A2B21, 0x294033, 0x3B5848, 0xEAF5EC, 0x93AD9E, 0x5F7969,
-        0xC2E85A, 0x62E58A, 0xF2C94C, 0xFF6B6B, 0xE8C547, 0x6FD3FF, 0x6FD3FF, 0xB08CFF, 0xFF7FB0, 0x62E58A,
-        0x1A3327, 0xB9F0C0, 0x2B2412, 0xF5CF5A,
-        { 0x6FD3FF, 0xC2E85A, 0x62E58A, 0xB08CFF, 0xFF7FB0, 0xFF6B6B, 0x4FD6B8, 0xF2C94C,
-          0x9AD45A, 0x8BD450, 0x58C6A8, 0xA6D96A, 0xD0C45A, 0xE8A65A, 0x72C48F, 0xC7D34B },
-        { 0x6FD3FF, 0xC2E85A, 0x62E58A, 0xB08CFF, 0xFF7FB0, 0xFF6B6B, 0x4FD6B8, 0xF2C94C }
-    },
-    {   /* MONO */
-        0x0A0A0C, 0x151519, 0x1E1E24, 0x303038, 0x46464F, 0xF2F2F5, 0xA0A0A8, 0x6A6A73,
-        0xFFFFFF, 0xD0D0D0, 0xE0E0E0, 0xD0D0D0, 0xB8B8B8, 0xE8E8E8, 0xC0C0C0, 0xA0A0A0, 0xC8C8C8, 0xB8B8B8,
-        0x2A2A32, 0xE8E8F0, 0x24242A, 0xD8D8E0,
-        { 0xFFFFFF, 0xD8D8D8, 0xB8B8B8, 0x9A9A9A, 0xE0E0E0, 0xC8C8C8, 0xA8A8A8, 0x8C8C8C,
-          0xF0F0F0, 0xC0C0C0, 0xA0A0A0, 0x808080, 0xD0D0D0, 0xB0B0B0, 0x909090, 0x707070 },
-        { 0xFFFFFF, 0xE0E0E0, 0xC0C0C0, 0xA0A0A0, 0xE8E8E8, 0xC8C8C8, 0xA8A8A8, 0x888888 }
-    },
-    {   /* SUNSET */
-        0x160F12, 0x24171C, 0x322028, 0x4A2E39, 0x644051, 0xFFF0E6, 0xC9A99A, 0x8A6B62,
-        0xFF7A45, 0xFFC15A, 0xFFD166, 0xFF4F6D, 0xFFC15A, 0x6FC3FF, 0x6FC3FF, 0xC08CFF, 0xFF6FA8, 0x7FE0A0,
-        0x3A1F2A, 0xFFC0A0, 0x2E1E12, 0xFFCF7A,
-        { 0xFF7A45, 0xFFC15A, 0x7FE0A0, 0x6FC3FF, 0xC08CFF, 0xFF6FA8, 0xFF4F6D, 0xFF9A6A,
-          0xFFD08A, 0xE8A65A, 0xFF8FA8, 0xB18CFF, 0xFFB07A, 0xFF6F9A, 0xD0A0FF, 0xFFC15A },
-        { 0xFF7A45, 0xFFC15A, 0x7FE0A0, 0xC08CFF, 0xFF6FA8, 0xFF4F6D, 0x6FC3FF, 0xFFD166 }
-    },
-    /* 1.25: light themes. Text and lines are dark; the colours are deeper than the dark themes'
-     * so channel colours, meters and the accent keep their contrast on a pale background. */
-    {   /* DAW LIGHT -- warm paper, daw4all's orange */
-        0xEFECE6, 0xFBFAF7, 0xE4E0D8, 0xD3CDC2, 0xB9B1A4, 0x1C2126, 0x535C66, 0x858C94,
-        0xD95F00, 0x1E9447, 0xB07F00, 0xD12E2E, 0xB88A00, 0x1D6FC4, 0x1D6FC4, 0x6545CC, 0xC9306F, 0x22924A,
-        0xD6E4F5, 0x1A5596, 0xF3DFC8, 0x9A4B08,
-        { 0xD95F00, 0xB88A00, 0x22924A, 0x0F8C7E, 0x1D6FC4, 0x6545CC, 0xC9306F, 0xD12E2E,
-          0xB07614, 0x4F8F1C, 0x0E8573, 0x3572C9, 0x7E57C8, 0xC24A82, 0xCC5C2E, 0x7F8A15 },
-        { 0x1D6FC4, 0xD95F00, 0x22924A, 0x6545CC, 0xC9306F, 0xD12E2E, 0x0F8C7E, 0xB88A00 }
-    },
-    {   /* PAPER -- cool white, blue accent */
-        0xF2F4F7, 0xFFFFFF, 0xE6EAEF, 0xD6DCE3, 0xBCC5CF, 0x121820, 0x4F5A66, 0x87919C,
-        0x2563D9, 0x15924F, 0xB58300, 0xD42F45, 0xB88A00, 0x2563D9, 0x0B7FA8, 0x6A44D4, 0xC72E78, 0x15924F,
-        0xDCE6F8, 0x1D4FB0, 0xF4E4D2, 0x99500F,
-        { 0x2563D9, 0x0B7FA8, 0x15924F, 0x6A44D4, 0xC72E78, 0xD42F45, 0xD9650B, 0xB58300,
-          0x3B78E0, 0x0E8C80, 0x5B8F1A, 0x8152D6, 0xD04B86, 0xC45A3A, 0x2F86B8, 0x8A8A14 },
-        { 0x2563D9, 0xD9650B, 0x15924F, 0x6A44D4, 0xC72E78, 0xD42F45, 0x0B7FA8, 0xB58300 }
-    },
-    {   /* DAYLIGHT -- the most contrast, for playing outdoors */
-        0xFFFFFF, 0xF1F1F1, 0xE2E2E2, 0xBDBDBD, 0x8E8E8E, 0x000000, 0x2E2E2E, 0x5E5E5E,
-        0xC94A00, 0x087A33, 0x8F6500, 0xB80F1F, 0x946C00, 0x0050B3, 0x0050B3, 0x4B23B8, 0xA8135A, 0x087A33,
-        0xCFE0FF, 0x003C8F, 0xFFE0C2, 0x7A3400,
-        { 0xC94A00, 0x8F6500, 0x087A33, 0x006B60, 0x0050B3, 0x4B23B8, 0xA8135A, 0xB80F1F,
-          0x8F5A00, 0x3A6B0A, 0x006B5A, 0x1A55A8, 0x5E3AA8, 0x9E2A62, 0xA8401A, 0x5F6800 },
-        { 0x0050B3, 0xC94A00, 0x087A33, 0x4B23B8, 0xA8135A, 0xB80F1F, 0x006B60, 0x8F6500 }
-    }
-};
-static const char *THEME_NAME[NTHEMES] = { "DAW DARK", "MIDNIGHT", "FOREST", "MONO", "SUNSET", "DAW LIGHT", "PAPER", "DAYLIGHT" };
+#include "themes.h"            /* the palettes: themes.json, tools/themes.py */
 
 #define BG      (g_theme.bg)
 #define PANEL   (g_theme.panel)
@@ -138,6 +69,11 @@ void theme_set(int id) {
     g_theme_id = id; theme_apply(); g_ui.dirty = 1;
 }
 int theme_current(void) { return g_theme_id; }
+int theme_next(int id, int d) {              /* the one after it in SETTINGS */
+    int at = 0;
+    for (int i = 0; i < NTHEMES; i++) if (THEME_ORDER[i] == id) at = i;
+    return THEME_ORDER[(at + d + NTHEMES) % NTHEMES];
+}
 int theme_count(void) { return NTHEMES; }
 const char *theme_name(int id) { return id >= 0 && id < NTHEMES ? THEME_NAME[id] : THEME_NAME[0]; }
 
@@ -354,13 +290,23 @@ static void text_fit(int f, int s, float x, float y, float maxw, Col c, const ch
 }
 
 /* ---- layout grid ---------------------------------------------------------------- */
+/* The unit everything is drawn in. At 100 % the shorter side is 36 of them, as on the handhelds; UI SIZE
+ * makes it smaller (more on the screen) or bigger, as far as it stays legible and the pages fit. */
+static int ui_unit(int w, int h, int size) {
+    int m = w < h * 5 / 4 ? w : h * 5 / 4, u = m * size / ((g_ui_config.desktop_layout ? 32 : 36) * 100), most = w / 28 < h * 10 / 264 ? w / 28 : h * 10 / 264;
+    if (u > most) u = most;
+    return u < 10 ? 10 : u;
+}
+/* the next UI SIZE in direction d that changes anything on this screen */
+int ui_size_step(int d) {
+    int now = ui_unit(g_lay.W, g_lay.H, g_ui_config.size), best = g_ui_config.size;
+    for (int s = (d > 0 ? g_ui_config.size / 5 + 1 : (g_ui_config.size + 4) / 5 - 1) * 5; s >= UI_SIZE_MIN && s <= UI_SIZE_MAX; s += d > 0 ? 5 : -5)
+        if (ui_unit(g_lay.W, g_lay.H, s) != now) { best = s; break; }
+    return best;
+}
 void layout_compute(int w, int h) {
     g_lay.W = w; g_lay.H = h;
-    int m = w < h * 5 / 4 ? w : h * 5 / 4;
-    int divisor = g_ui_config.desktop_layout ? 32 : 36;
-    if (g_ui_config.scale == UI_SCALE_COMPACT) divisor += 4;
-    else if (g_ui_config.scale == UI_SCALE_COMFORTABLE) divisor -= 3;
-    g_lay.u = m / divisor < 10 ? 10 : m / divisor;
+    g_lay.u = ui_unit(w, h, g_ui_config.size);
     int u = g_lay.u;
     g_lay.pad = u / 4 < 2 ? 2 : u / 4;
     g_lay.top_h = u * 2;
@@ -374,12 +320,17 @@ void layout_compute(int w, int h) {
         g_lay.desktop_panel = (SDL_Rect){ w - rail, g_lay.top_h, rail, g_lay.body.h };
         g_lay.body.w -= rail + g_lay.pad;
     }
+    /* two pages at once when both fit: ARRANGE or PERFORM above, the page being worked on below */
+    SDL_Rect f = g_lay.full = g_lay.body;
+    g_lay.split = g_ui_config.split == 0 && f.h >= u * 50 && f.w >= u * 44;
+    int hh = f.h * 44 / 100;
+    g_lay.pane[0] = (SDL_Rect){ f.x, f.y, f.w, hh }; g_lay.pane[1] = (SDL_Rect){ f.x, f.y + hh + 3, f.w, f.h - hh - 3 };
 }
 
 int ui_init(SDL_Renderer *r) {
     R = r;
     SDL_SetRenderDrawBlendMode(R, SDL_BLENDMODE_BLEND);
-    theme_set(0);
+    theme_set(g_theme_id);                   /* also after a resize: keep it */
     if (g_ui.zoom == 0) g_ui.zoom = 2;
     return font_init();
 }

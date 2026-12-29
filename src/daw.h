@@ -42,6 +42,8 @@ typedef struct {
     int top_h;         /* tab bar + status */
     int hint_h;        /* button hint bar at the bottom */
     SDL_Rect body;     /* the tab's area */
+    SDL_Rect full, pane[2];         /* all of it, and the two halves of a split view (split: body is the half with the focus) */
+    int split;
     SDL_Rect desktop_panel; /* optional inspector/browser rail on large screens */
     int desktop_mode;
 } Layout;
@@ -169,7 +171,20 @@ void pad_press(int b, double t);
 void pad_release(int b, double t);
 void pad_tick(double t);              /* auto-repeat + quit timer */
 void do_action(int act);              /* edit.c */
-void edit_pointer_knob(int param, int y, int top, int height);
+/* mouse and touch (edit/pointer.c). button: 0 left, 1 right, 2 middle; mods: 1 Shift, 2 Ctrl / Cmd, 4 Alt */
+void pointer_down(int x, int y, int button, int clicks, int mods);
+void pointer_move(int x, int y, int mods);
+void pointer_up(void);
+void pointer_wheel(int x, int y, int dx, int dy, int mods);
+/* the computer keyboard as in other DAWs (edit/keys.c) */
+extern int g_ok_key;
+int  keys_down(int sym, int scancode, int mod, int repeat, double t);     /* 1 = it was one of ours */
+void keys_up(int scancode, double t);
+int  keys_text(const char *text);
+void keys_release_all(void);
+int  keys_held(int *notes, int max);       /* the notes musical typing holds */
+int  keys_shortcuts(void);
+int  keys_shortcut(int i, const char **group, const char **keys, const char **what);
 
 /* ---- transport (UI side view of the engine) ------------------------------
  * The audio thread publishes these once per callback; the UI only reads them,
@@ -335,6 +350,11 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
        UI_CTL_LIVE_BASE = 3300, UI_CTL_PERF_SIDE_BASE = 3320, UI_CTL_PERF_PAD_BASE = 3330, UI_CTL_CLIP_BASE = 10000,
        UI_CTL_GEN_SET_BASE = 3400, UI_CTL_MATRIX_BASE = 5000,            /* + (row on screen) * 4 + column */
+       UI_CTL_GEN_KNOB_BASE = 3420, UI_CTL_GEN_TRICK_BASE = 3430, UI_CTL_GEN_PREV = 3440, UI_CTL_GEN_NEXT, UI_CTL_GEN_PICTURE,
+       UI_CTL_SYN_PLUGIN = 3450, UI_CTL_SYN_PRESET, UI_CTL_PICK_CAT_BASE = 3460, UI_CTL_PRESET_BASE = 50000 /* + column * 1000 + row */, UI_CTL_STICK_BASE = 3340,
+       UI_CTL_ARR_RULER = 6000, UI_CTL_ARR_CANVAS, UI_CTL_ROLL_CANVAS, UI_CTL_ROLL_LANE, UI_CTL_ROLL_KEYS, UI_CTL_CUT_WAVE,
+       UI_CTL_ARR_HEAD_BASE = 6100,          /* + channel * 4 + (0 name, 1 R, 2 M, 3 S) */
+       UI_CTL_CUT_BASE = 6300,
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
 enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
@@ -344,9 +364,11 @@ enum { CUT_START, CUT_END, CUT_GAIN, CUT_FADEIN, CUT_FADEOUT, CUT_PITCH, CUT_FIN
        CUT_STRETCH, CUT_REVERSE, CUT_NORMALISE, CUT_FIT, NCUT };
 typedef struct {
     int    tab, quit, dirty;
+    int    split_up, split_low;     /* the pages of the two halves: ARRANGE or PERFORM, and one of the others (0 = MIX) */
     char   toast[128];
     double toast_until;
     int    kb_hints;        /* show keyboard names instead of pad names */
+    int    keys_list, typing, type_oct, type_vel;   /* the list of shortcuts; musical typing */
     int    track;           /* current track, shared by every tab */
     int    clip;            /* clip ROLL/CUT edits (-1 = none) */
     /* ARRANGE */
@@ -392,6 +414,10 @@ typedef struct {
 } UI;
 extern UI g_ui;
 extern UiInput g_ui_input;
+/* where ARRANGE and ROLL were drawn last, for the mouse */
+typedef struct { int x, y, bar_w, rh, bar, first, vis; } ArrGeo;                             /* x, y: bar `bar`, channel `first` */
+typedef struct { int x, y, cw, rh, rows, cols, step, top, kit, lane_y, lane_h; int pitch[128]; } RollGeo;   /* step, top: at x, y */
+extern ArrGeo g_arr_geo; extern RollGeo g_roll_geo;
 const char *track_param(int track, int param);
 const PickCat *matrix_categories(int kind, int *n);
 int  ui_init(SDL_Renderer *r);
@@ -400,6 +426,9 @@ void ui_draw(SDL_Renderer *r, double t);
 /* UI themes (saved in data/settings.conf) */
 int  theme_count(void);
 int  theme_current(void);
+int  theme_next(int id, int d);
+int  ui_size_step(int d);                  /* the UI SIZE one step up or down that this screen shows differently */
+void ui_size_set(int size);
 const char *theme_name(int id);
 void theme_set(int id);
 void ui_toast(const char *fmt, ...);

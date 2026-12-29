@@ -311,6 +311,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
         int row = i / 2, col = i % 2;
         int tx = x + col * (col_w + gap), ty = y + row * (top_h + gap);
         rbox(tx, ty, col_w, top_h, u / 5, PANEL);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { tx, ty, col_w, top_h }, .id = UI_CTL_SYNTH_PANEL_BASE + i });
         text(F_BOLD, S_MD, tx + p, ty + p, i == 3 ? GREEN : cc,
              i == 0 ? "OSCILLATORS" : i == 1 ? "FILTER" : i == 2 ? "AMP ENVELOPE" : "FILTER ENVELOPE");
         if (panel_focus == i) {
@@ -394,6 +395,7 @@ static void draw_instrument_surface(int x, int y, int w, int h, const Track *tr,
     for (int i = 0; i < 3; i++) {
         int bx = x + i * (bw + gap);
         rbox(bx, by, bw, bottom_h, u / 5, PANEL);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { bx, by, bw, bottom_h }, .id = UI_CTL_SYNTH_PANEL_BASE + 4 + i });
         if (panel_focus == 4 + i) frame(bx - 1, by - 1, bw + 2, bottom_h + 2, 2, ACCENT);
         text(F_BOLD, S_MD, bx + p, by + p, i == 2 ? TEXT : cc, i == 0 ? "LFO 1" : i == 1 ? "LFO 2" : ui_lite() ? "VOICE" : "ENGINE");
         hline(bx + p, by + p + text_h(S_MD) + 1, bw - 2 * p, LINE2);
@@ -666,6 +668,8 @@ static void draw_synth(void) {
     rbox(fx, fy, fw, fh, u / 3, PANEL);
     fill(fx, fy, u / 4, fh, cc);
     for (int i = 0; i < 8; i++) fill(fx + fw * (60 + i * 5) / 100, fy, fw * 5 / 100, fh, alpha(cc, 6 + i * 3));
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { fx, fy, fw / 2, fh }, .id = UI_CTL_SYN_PLUGIN });
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { fx + fw / 2, fy, fw - fw / 2, fh }, .id = UI_CTL_SYN_PRESET });
     int plug = plg_of(tr), pcat = plg_track_cat(tr);
     snprintf(s, sizeof s, "%s", e == ENG_SA ? (track_kit(tr) ? "DRUMS" : "KEYS") : plug == PLG_WAVE && pcat ? plg_cat_name(plug, pcat) : CAT_NAME[cat]);
     int cw = (int)text_w(F_BOLD, S_SM, s) + u / 2;
@@ -786,6 +790,7 @@ static void draw_plugins(void) {
             int yy = cy + head + (i - top) * rh, on = i == sel, tx = cx[c] + u / 3;
             Col cc = CATC[c == 0 ? plg_cat_engine(i, 0) : plg_cat_engine(plug, c == 1 ? i : cat)];
             if (on) rbox(cx[c] + 2, yy, cw[c] - 4, rh - 2, 4, foc ? mixc(cc, PANEL2, 0.55f) : LINE);
+            if (i < 1000) ui_input_add(&g_ui_input, (UiControl){ .rect = { cx[c], yy, cw[c], rh }, .id = UI_CTL_PRESET_BASE + c * 1000 + i });
             if (c < 2) { fill(tx - p / 2, yy + rh / 4, 4, rh / 2, cc); tx += u / 3; }
             int width = right - tx;
             s[0] = 0;

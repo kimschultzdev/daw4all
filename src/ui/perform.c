@@ -14,6 +14,7 @@ static void live_stick(int side, int x, int y, int w, int h) {
     float v[2] = { atomic_load(&g_play.live[2 * side]) / 1000.f, -atomic_load(&g_play.live[2 * side + 1]) / 1000.f };
     int top = y + p * 2 + th, bh = h - th - 3 * p, ch = th * 2 + p, sw = (w - 2 * p) * 31 / 100, cx = x + w / 2, cy = top + bh / 2;
     SDL_Rect c[4] = { { x + p, cy - ch * 3 / 4, sw, ch * 3 / 2 }, { x + w - p - sw, cy - ch * 3 / 4, sw, ch * 3 / 2 }, { x + p, top, w - 2 * p, ch }, { x + p, top + bh - ch, w - 2 * p, ch } };
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { x, y, w, h }, .id = UI_CTL_STICK_BASE + side });
     int r = (bh - 2 * ch) / 2 - p, rx = (w - 2 * p - 2 * sw) / 2 - p; if (r > rx) r = rx; if (r < 6) r = 6;
     disc(cx, cy, r, BG); hline(cx - r, cy, 2 * r, LINE2); vline(cx, cy - r, 2 * r, LINE2);
     { float dx = v[0], dy = -v[1], l = sqrtf(dx * dx + dy * dy); if (l > 1) { dx /= l; dy /= l; } disc(cx + dx * (r - 3), cy + dy * (r - 3), r / 4 + 2, held ? ACCENT : side ? TEXT : TRACKC[g_ui.track % 16]); }

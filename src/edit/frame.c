@@ -392,8 +392,14 @@ static void app_settings_save(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
     FILE *f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\ndesktop_layout %d\nui_scale %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock), g_ui_config.desktop_layout, g_ui_config.scale);
+    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\ndesktop_layout %d\nui_scale %d\nui_size %d\nsplit %d\nkeys %d\nwin_w %d\nwin_h %d\nfull %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock), g_ui_config.desktop_layout, ui_config_old_scale(g_ui_config.size), g_ui_config.size, g_ui_config.split, g_ui_config.keys, g_ui_config.win_w, g_ui_config.win_h, g_ui_config.full);
     fclose(f);
+}
+void ui_size_set(int size) {
+    if (size == g_ui_config.size) { ui_toast("UI size %d %%: this screen allows no more", size); return; }
+    g_ui_config.size = size;
+    ui_relayout(); app_settings_save();
+    ui_toast("UI size %d %%", size);
 }
 static void app_settings_load(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
@@ -404,7 +410,7 @@ static void app_settings_load(void) {
         if (!strcmp(k, "link") && v) { link_enable(1); link_set_tempo(g_song.bpm); }
         else if (!strcmp(k, "theme")) theme_set(v);
         else if (!strcmp(k, "engine")) g_wave_mode = v ? 1 : 0;   /* no line = LITE (first start) */
-        else if (!strcmp(k, "wavemax")) wave_set_max(clampi(v, 1, 8));
+        else if (!strcmp(k, "wavemax")) wave_set_max(clampi(v, 1, WAVE_MAX_TRACKS));
         else if (!strcmp(k, "countin")) g_countin = clampi(v, 0, 2);
         else if (!strcmp(k, "recmode")) g_rec_replace = v ? 1 : 0;
         else if (!strcmp(k, "recq")) g_rec_quant = clampi(v, 0, 2);

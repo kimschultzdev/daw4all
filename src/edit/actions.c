@@ -90,6 +90,30 @@ static void channel_action(int a) {
     }
 }
 
+/* a page, opened where the work is */
+static void page_open(int tab) {
+    g_ui.tab = tab;
+    if (g_ui.tab == TAB_MIX) {
+        mix_select(g_ui.track);
+    }
+    if (g_ui.tab == TAB_ARRANGE || (g_ui.tab == TAB_ROLL &&
+        (g_ui.clip < 0 || g_song.clip[g_ui.clip].track != g_ui.track))) arr_follow();
+    if (g_ui.tab == TAB_MIX) ui_toast("MIX: the sticks turn the selected strip  \xC2\xB7  FX A / FX B hold any effect");
+    if (g_ui.tab == TAB_ROLL && g_ui.clip >= 0 && g_song.clip[g_ui.clip].used) {   /* open where the notes are */
+        Clip *c = &g_song.clip[g_ui.clip];
+        g_ui.track = c->track;
+        if (c->kind == CLIP_MIDI && c->nnotes) {
+            int first = 0;
+            for (int i = 0; i < c->nnotes; i++) if (clip_in_window(c, c->notes[i].t)) { first = i; break; }
+            g_ui.pitch = c->notes[first].pitch; g_ui.pitch_top = g_ui.pitch + 8;
+        }
+        if (track_kit(&g_song.tr[c->track])) {
+            if (!c->nnotes) g_ui.pitch = sa_notes[g_ui.sa_pad];
+            g_ui.pitch_top = g_ui.pitch + 14;
+        }
+        if (!clip_in_window(c, g_ui.step * STEP_TICKS)) g_ui.step = c->region_start / STEP_TICKS;
+    }
+}
 void do_action(int a) {
     g_ui.dirty = 1;
     if (a == ACT_PANIC) { cmd_send((Cmd){ CMD_PANIC }); ui_toast("All voices off"); return; }
@@ -113,30 +137,7 @@ void do_action(int a) {
     if (g_ui.overlay == OV_BROWSER) { browser_action(a); return; }
     if (g_ui.overlay == OV_SETTINGS) { settings_action(a); return; }
     if (g_ui.overlay == OV_PLUGINS) { plugins_action(a); return; }
-    if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) {
-        g_ui.tab = (g_ui.tab + (a == ACT_TAB_NEXT ? 1 : NTABS - 1)) % NTABS;
-        if (g_ui.tab == TAB_MIX) {
-            mix_select(g_ui.track);
-        }
-        if (g_ui.tab == TAB_ARRANGE || (g_ui.tab == TAB_ROLL &&
-            (g_ui.clip < 0 || g_song.clip[g_ui.clip].track != g_ui.track))) arr_follow();
-        if (g_ui.tab == TAB_MIX) ui_toast("MIX: the sticks turn the selected strip  \xC2\xB7  FX A / FX B hold any effect");
-        if (g_ui.tab == TAB_ROLL && g_ui.clip >= 0 && g_song.clip[g_ui.clip].used) {   /* open where the notes are */
-            Clip *c = &g_song.clip[g_ui.clip];
-            g_ui.track = c->track;
-            if (c->kind == CLIP_MIDI && c->nnotes) {
-                int first = 0;
-                for (int i = 0; i < c->nnotes; i++) if (clip_in_window(c, c->notes[i].t)) { first = i; break; }
-                g_ui.pitch = c->notes[first].pitch; g_ui.pitch_top = g_ui.pitch + 8;
-            }
-            if (track_kit(&g_song.tr[c->track])) {
-                if (!c->nnotes) g_ui.pitch = sa_notes[g_ui.sa_pad];
-                g_ui.pitch_top = g_ui.pitch + 14;
-            }
-            if (!clip_in_window(c, g_ui.step * STEP_TICKS)) g_ui.step = c->region_start / STEP_TICKS;
-        }
-        return;
-    }
+    if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) { page_open((g_ui.tab + (a == ACT_TAB_NEXT ? 1 : NTABS - 1)) % NTABS); return; }
     if (a == ACT_ZOOM_OUT || a == ACT_ZOOM_IN) {
         if (g_ui.tab == TAB_MATRIX) { matrix_action(a); return; }
         if (g_ui.tab == TAB_GEN) { gen_action(a); return; }

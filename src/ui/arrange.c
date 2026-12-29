@@ -232,6 +232,7 @@ static void env_draw(const Envelope *e, int lx, int x1, int y, int h, int sb, in
     }
 }
 
+ArrGeo g_arr_geo;
 static void draw_arrange(void) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, hw = u * 7, rul = u * 6 / 5;
@@ -305,6 +306,9 @@ static void draw_arrange(void) {
     }
     int ty0 = b.y + rul;
     fill(lx, ty0, lw, b.h - rul, BG);
+    g_arr_geo = (ArrGeo){ lx, ty0, bar_w, rh, sb, first, vis };
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { lx, b.y, lw, rul }, .id = UI_CTL_ARR_RULER });
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { lx, ty0, lw, b.h - rul }, .id = UI_CTL_ARR_CANVAS });
     /* Anchor to absolute ticks: whole-note triplets cross bar boundaries. */
     int step = arrange_snap_ticks();
     if (!g_ui.grid_free && step < BAR_TICKS) {
@@ -337,6 +341,10 @@ static void draw_arrange(void) {
         text_c(F_BOLD, S_SM, dx + u / 2.f, vcen(S_SM, y + 2, bh), tr->mute ? BG : DIM, "M");
         rbox(dx, y + rh - bh - 3, u, bh, 3, tr->solo ? INFO : LINE);
         text_c(F_BOLD, S_SM, dx + u / 2.f, vcen(S_SM, y + rh - bh - 3, bh), tr->solo ? BG : DIM, "S");
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { b.x, y, hw, rh }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { rx - 1, y, u + 2, bh + 4 }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 + 1 });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { dx - 1, y, u + 2, bh + 4 }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 + 2 });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { dx - 1, y + rh - bh - 5, u + 2, bh + 4 }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 + 3 });
         int mh = (int)(g_meter[t] * (rh - 4));
         fill(b.x + hw - u * 3 / 5, y + 2, u / 4, rh - 4, LINE);
         if (mh > 0) fill(b.x + hw - u * 3 / 5, y + rh - 2 - (mh > rh - 4 ? rh - 4 : mh), u / 4, mh > rh - 4 ? rh - 4 : mh, g_meter[t] > 0.94f ? RECC : PLAYC);

@@ -66,6 +66,7 @@ static void draw_overview(const Clip *c, int x, int y, int w, int h, int s0, int
     #undef OX
 }
 
+RollGeo g_roll_geo;
 static void draw_roll_notes(const Clip *c) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, hh = u * 6 / 5, kw = u * 2 + u / 2, lane_h = u * 4;
@@ -108,6 +109,11 @@ static void draw_roll_notes(const Clip *c) {
     int max_scroll = steps > cols ? steps - cols : 0;
     if (g_ui.roll_scroll > max_scroll) g_ui.roll_scroll = max_scroll;
     int top = g_ui.pitch_top, s0 = g_ui.roll_scroll;
+    g_roll_geo = (RollGeo){ .x = gx, .y = gy, .cw = cw, .rh = rh, .rows = rows, .cols = cols, .step = s0, .top = top, .kit = kit, .lane_y = b.y + b.h - lane_h, .lane_h = lane_h };
+    if (kit) memcpy(g_roll_geo.pitch, pitch, sizeof pitch);
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { gx, gy, gw, rows * rh }, .id = UI_CTL_ROLL_CANVAS });
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { b.x, gy, kw, rows * rh }, .id = UI_CTL_ROLL_KEYS });
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { gx, b.y + b.h - lane_h, gw, lane_h }, .id = UI_CTL_ROLL_LANE });
     int active_x0 = gx + (int)(((double)region_start / STEP_TICKS - s0) * cw);
     int active_x1 = gx + (int)(((double)region_end / STEP_TICKS - s0) * cw);
     if (active_x0 < gx) active_x0 = gx; if (active_x0 > gx + gw) active_x0 = gx + gw;
@@ -213,6 +219,7 @@ static void draw_cut(const Clip *c) {
     roll_header(c, mode);
     int wy = b.y + u * 6 / 5 + p, wh = (b.h - u * 6 / 5) * 45 / 100, wx = b.x + p, ww = b.w - 2 * p;
     fill(wx, wy, ww, wh, PANEL);
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { wx, wy, ww, wh }, .id = UI_CTL_CUT_WAVE });
     if (sm && sm->peaks) {
         int mid = wy + wh / 2;
         int x0 = wx + (int)(c->ed.start * ww), x1 = wx + (int)(c->ed.end * ww);
@@ -243,6 +250,7 @@ static void draw_cut(const Clip *c) {
         int x = wx + (f % 4) * (bw + p), y = gy + (f / 4) * (bh + p), sel = f == g_ui.cut_field;
         rbox(x, y, bw, bh, u / 4, sel ? PANEL2 : PANEL);
         if (sel) frame(x, y, bw, bh, 2, ACCENT);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { x, y, bw, bh }, .id = UI_CTL_CUT_BASE + f });
         text(F_SEMI, S_SM, x + u / 2, y + u / 4, DIM, CUT_NAME[f]);
         char v[32]; fmt_cut(c, f, v, sizeof v);
         text_fit(F_BOLD, bh > u * 2 + u / 2 ? S_LG : S_MD, x + u / 2, y + bh - text_h(S_LG) - u / 3, bw - u, sel ? TEXT : mixc(TEXT, DIM, 0.2f), v);

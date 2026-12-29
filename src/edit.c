@@ -48,4 +48,6 @@
 #include "edit/browser.c"
 #include "edit/settings.c"
 #include "edit/actions.c"
+#include "edit/pointer.c"
+#include "edit/keys.c"
 #include "edit/frame.c"

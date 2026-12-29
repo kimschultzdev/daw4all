@@ -75,6 +75,15 @@ static const char *SHORT[NACT] = {
     [ACT_AUDITION] = "listen", [ACT_INSTRUMENT] = "synth", [ACT_PADS] = "pads",
     [ACT_PRESET_PREV] = "prev", [ACT_PRESET_NEXT] = "next", [ACT_PANIC] = "panic",
 };
+static const char *DAWKEY[B_COUNT] = { "ENTER", "DEL", "X", "Y", "SHIFT TAB", "TAB", "-", "=", "[", "]",
+                                       "`", "SPACE", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x90", "\xE2\x86\x92", "" };
+#ifdef __APPLE__
+#define CTLN "CMD"
+#else
+#define CTLN "CTRL"
+#endif
+/* the name of a control on what was used last: the pad, the keys as DAW shortcuts, or as pad buttons */
+static const char *kbd(const char *pad, const char *daw, const char *old) { return !g_ui.kb_hints ? pad : g_ui_config.keys ? old : daw; }
 static const char *KEYNAME[B_COUNT] = { "Z", "X", "S", "A", "Q", "W", "1", "2", "3", "4",
                                         "SHIFT", "ENTER", "\xE2\x86\x91", "\xE2\x86\x93", "\xE2\x86\x90", "\xE2\x86\x92", "TAB" };
 
@@ -119,7 +128,7 @@ static void draw_shortcuts(void) {
     if (!l || g_ui.overlay || g_ui.mat_pick) return;
     int above_hud = l == LAYER_EDIT && g_ui.tab == TAB_ARRANGE;
     const Track *tr = &g_song.tr[g_ui.track];
-    const char **bn = g_ui.kb_hints ? KEYNAME : BNAME;
+    const char **bn = !g_ui.kb_hints ? BNAME : g_ui_config.keys ? KEYNAME : DAWKEY;
     int order[] = { B_A,B_B, B_X,B_Y, B_L1,B_R1, B_L2,B_R2, B_L3,B_R3, B_LEFT,B_RIGHT, B_UP,B_DOWN };
     int rows = 7;
     if (l == LAYER_FN && !(g_pad_map[l][B_UP] || g_pad_map[l][B_DOWN] ||
@@ -242,7 +251,7 @@ static void draw_hints(void) {
     hline(0, y0, W, LINE);
     int ch = h - g_lay.pad * 2 - 2, cy = y0 + (h - ch) / 2;
     int x = g_lay.pad * 2;
-    const char **BN = g_ui.kb_hints ? KEYNAME : BNAME;
+    const char **BN = !g_ui.kb_hints ? BNAME : g_ui_config.keys ? KEYNAME : DAWKEY;
     if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && !g_ui.arr_env && !g_ui.arr_chan && !g_ui.arr_loop && !g_ui.kb_hints) {
         int held = g_pad.down[B_A] && g_pad.action[B_A] == ACT_OK;
         const char *tip = NULL;
@@ -262,7 +271,7 @@ static void draw_hints(void) {
         int audio = g_ui.clip >= 0 && g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_AUDIO;
         if (g_ui.overlay == OV_BROWSER) { a = "open"; bb = "back"; xx = "close"; }
         else if (g_ui.overlay == OV_SETTINGS) { a = g_ui.set_page == SET_PAD ? "reset button" : "choose"; bb = "back"; ha = NULL; }
-        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "1 / 2" : "L2 / R2", "jump 8", DIM); }
+        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, kbd("L2 / R2", "-  =", "1 / 2"), "jump 8", DIM); }
         else switch (g_ui.tab) {
         case TAB_ARRANGE:
             if (g_ui.arr_env) { a = "point"; bb = "delete point"; xx = "parameter"; yy = "done"; ha = "value/move"; }
@@ -327,15 +336,16 @@ static void draw_hints(void) {
         if (*xx) x = hint_chip(x, cy, ch, BN[B_X], xx, DIM);
         if (*yy) x = hint_chip(x, cy, ch, BN[B_Y], yy, DIM);
         if (pad_action_for(layer, B_L2) == ACT_COPY && pad_action_for(layer, B_R2) == ACT_PASTE && x + u * 9 < W)
-            x = hint_chip(x, cy, ch, g_ui.kb_hints ? "1 / 2" : "L2 / R2", "copy / paste", DIM);
-        if (ha && x + text_w(F_BOLD, S_SM, "hold A") + text_w(F_SEMI, S_SM, ha) + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "hold Z" : "hold A", ha, DIM);
+            x = hint_chip(x, cy, ch, kbd("L2 / R2", CTLN " C  V", "1 / 2"), "copy / paste", DIM);
+        if (ha && x + text_w(F_BOLD, S_SM, "hold A") + text_w(F_SEMI, S_SM, ha) + u * 2 < W) x = hint_chip(x, cy, ch, kbd("hold A", "ALT ARROWS", "hold Z"), ha, DIM);
         if (g_ui.tab == TAB_PERFORM && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "pads", DIM);
         else if (g_ui.tab == TAB_ARRANGE && !g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, BN[B_L2], "hold FX", DIM);
         else if (g_ui.tab == TAB_MIX && !g_ui.overlay && x + u * 8 < W) x = hint_chip(x, cy, ch, "STICKS", "edit strip", DIM);
-        if (!g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, D4A_CONSOLE ? "hold " FN_KEY : BN[B_FN], "channel", DIM);
+        if (g_ui.kb_hints && !g_ui_config.keys) x = hint_chip(x, cy, ch, "H", "all keys", DIM);
+        else if (!g_ui.overlay && x + u * 5 < W) x = hint_chip(x, cy, ch, D4A_CONSOLE ? "hold " FN_KEY : BN[B_FN], "channel", DIM);
         if (x + text_w(F_BOLD, S_SM, "hold SELECT") + u * 3 < W)
-            x = hint_chip(x, cy, ch, g_ui.kb_hints ? "SHIFT" : "SELECT", g_ui.tab == TAB_GEN ? "octave + / -" : "edit", DIM);
-        if (x + text_w(F_BOLD, S_SM, "ENTER") + text_w(F_SEMI, S_SM, "play / project") + u * 2 < W) x = hint_chip(x, cy, ch, g_ui.kb_hints ? "ENTER" : "START", "play / project", DIM);
+            x = hint_chip(x, cy, ch, kbd("SELECT", "SHIFT ARROWS", "SHIFT"), g_ui.tab == TAB_GEN ? "octave + / -" : "edit", DIM);
+        if (x + text_w(F_BOLD, S_SM, "ENTER") + text_w(F_SEMI, S_SM, "play / project") + u * 2 < W) x = hint_chip(x, cy, ch, kbd("START", "SPACE", "ENTER"), g_ui.kb_hints && !g_ui_config.keys ? "play" : "play / project", DIM);
     } else {
         if (layer == LAYER_FN) {
             text(F_BOLD,S_SM,x,vcen(S_SM,cy,ch),TRACKC[3], g_ui.kb_hints ? "TAB   /   CHANNEL" : FN_KEY "   /   CHANNEL");

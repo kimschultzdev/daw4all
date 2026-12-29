@@ -24,7 +24,7 @@ ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
 S4A_DIR  = third_party/seq4all
 SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c
-HDR = src/console.h src/project.h third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/fx.h src/live.h
+HDR = src/console.h src/project.h third_party/sample4all/sample4all.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/ui/themes.h src/fx.h src/live.h
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_SRC  = src/gen_core.c $(wildcard $(S4A_DIR)/core/*.c) $(wildcard $(S4A_DIR)/ui/*.c)
@@ -175,6 +175,8 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/matrix.py ./build/$(BIN).host
 	python3 test/gen-gate.py ./build/$(BIN).host
 	python3 test/limits.py ./build/$(BIN).host
+	python3 test/mouse-keys.py ./build/$(BIN).host
+	python3 tools/themes.py --check
 	python3 test/sample-page.py ./build/$(BIN).host
 	python3 test/mixer.py ./build/$(BIN).host
 	$(CC) -O2 -Ithird_party -o build/fxlab test/fxlab.c src/fx.c -lm && ./build/fxlab
