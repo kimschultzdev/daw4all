@@ -145,7 +145,7 @@ three, up from the top returns to ENGINE.
 ## SYNTH · sample4all
 
 1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLE4ALL** in the PLUGIN column, then a kit
-   (DRUM KITS) or a playable sound (PITCHED). FN + L2/R2 or left/right on the top row's second line also step through them.
+   (TECHNO to WORLD) or a playable sound (KEYS). FN + L2/R2 or left/right on the top row's second line also step through them.
 2. Below the name the page has five panels. The d-pad moves between them and the lit one has the sticks:
    **PADS** (a kit's 16 pads, or a keyboard for pitched sounds) · **SAMPLE** (TUNE, START, LENGTH, REVERSE, MODE) ·
    **ENVELOPE** (ATTACK, DECAY, SUSTAIN, RELEASE) · **TONE / LEVEL** (TONE, GAIN, VELOCITY, PAN) · the row of buttons.

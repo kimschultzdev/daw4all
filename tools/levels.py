@@ -64,7 +64,7 @@ def library(plugins=(0, 2, 3)):
     seen, jobs = set(), []
     for plg, cat, row, eng, pid, name in re.findall(r"test: menu (\d+)/(\d+)/(\d+) \| (\d+) \| (\d+) \| (.*)", p.stderr):
         if int(plg) not in plugins or (plg, name) in seen or (plg == "3" and name not in group): continue      # not the files of the song
-        seen.add((plg, name)); kind = group[name] if plg == "3" else "HIT" if plg == "0" and int(cat) >= 7 else CATS[int(eng)] if int(eng) < 6 else "DRUMS" if cat == "1" else "KEYS"   # percussion, FX
+        seen.add((plg, name)); kind = group[name] if plg == "3" else "HIT" if plg == "0" and int(cat) >= 7 else CATS[int(eng)] if int(eng) < 6 else "KEYS" if 3 <= int(pid) <= 6 else "DRUMS"   # percussion, FX
         jobs.append((f"{plg}-{cat}-{row}", int(plg), int(cat), int(row), kind, int(pid)))
     return jobs
 def common(fn, jobs):
@@ -78,7 +78,7 @@ def main():
         for j, x in sorted(zip(jobs, r), key=lambda q: -q[1][3]):
             hot += x[3] > -4.0; print(f"{x[3]:6.1f} dB  {x[1]:6.1f} LUFS  {j[4]:6} {x[0]}")
         print(f"{len(r)} sounds, {hot} above -4 dB on the channel meter"); return hot
-    jobs = library(); r = common(measure, jobs); sa = [0] * 64; wave_, smp, top = {}, {}, 0
+    jobs = library(); r = common(measure, jobs); sa = [0] * 256; wave_, smp, top = {}, {}, 0
     for j, (name, loud, peak) in zip(jobs, r):
         t = max(-40, min(12, round(2 * min(LOUD[j[4]] - loud, PEAK.get(j[4], PEAK_ELSE) - peak))))
         if j[1] == 0: wave_[name] = t

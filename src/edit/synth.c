@@ -94,7 +94,11 @@ static void plugins_load(void) {
     }
     song_lock(); *tr = n; song_unlock();      /* WAVE4ALL full: the channel keeps its own sound */
     if (plg_of(tr) != PLG_WAVE) wave_detach(t);
-    if (track_kit(tr)) kits_ahead(tr->preset);
+    if (plug == PLG_SA) {                     /* the next steps through the menu */
+        static const int NEAR[6] = { 1, 2, -1, 3, -2, 4 }; int near[6];
+        for (int i = 0; i < 6; i++) { const int k = plg_id(plug, g_ui.pb_cat, g_ui.pb_pre + NEAR[i]); near[i] = k < 0 ? -1 : k % 256; }
+        kits_ahead(near, 6);
+    }
     kits_sync();
     if (!plugins_full()) audition(t, track_note(t), 100);
 }
@@ -161,6 +165,7 @@ static void step_preset(int t, int d) {
     memcpy(n.stick_p, tr->stick_p, sizeof n.stick_p);
     song_lock(); *tr = n; song_unlock();
     kits_sync();
+    if (plug == PLG_SA) { int next[2]; for (int i = 0; i < 2; i++) { const int k = plg_id(plug, cat, row + d * (i + 1)); next[i] = k < 0 ? -1 : k % 256; } kits_ahead(next, 2); }
     audition(t, track_note(t), 100);
     if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
 }

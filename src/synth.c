@@ -344,7 +344,7 @@ int plg_of(const Track *tr) {
     return tr->engine == ENG_SA ? PLG_SA : tr->engine == ENG_SAMPLER ? PLG_SAMPLER : PLG_MIDI;
 }
 int plg_cats(int plg) {
-    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? 3 : plg == PLG_SAMPLER ? sounds_cats() + 2 : 1;
+    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? SA_CATS + 1 : plg == PLG_SAMPLER ? sounds_cats() + 2 : 1;
 }
 const char *plg_cat_name(int plg, int c) {
     if (c < 0 || c >= plg_cats(plg)) return "";
@@ -352,7 +352,7 @@ const char *plg_cat_name(int plg, int c) {
     if (plg == PLG_MIDI) return "CHANNELS";
     if (!c) return "ALL";
     if (plg == PLG_SAMPLER) return c <= sounds_cats() ? sounds_cat(c - 1) : "YOUR FILES";
-    return plg == PLG_LITE ? CAT_NAME[c - 1] : c == 1 ? "DRUM KITS" : "PITCHED";
+    return plg == PLG_LITE ? CAT_NAME[c - 1] : sa_cat_names[c - 1];
 }
 int plg_cat_engine(int plg, int c) {
     if (plg == PLG_WAVE) return c >= 0 && c < plg_cats(plg) ? WCAT[c].engine : ENG_SYNTH;
@@ -378,7 +378,7 @@ static int plg_walk(int plg, int cat, int nth, int want, int *n) {
         int count = plg == PLG_WAVE ? wave_preset_count() : preset_count(e);
         for (int i = 0; i < count; i++) {
             if (plg == PLG_WAVE && WCAT[cat].style && strcmp(WCAT[cat].style, wave_preset_style(i))) continue;
-            if (plg == PLG_SA && cat && (cat == 1) != sa_kit(i)) continue;
+            if (plg == PLG_SA && cat && cat - 1 != sa_cat(i)) continue;
             int id = plg == PLG_WAVE ? i : e * 256 + i;
             if (want >= 0 ? id == want : seen == nth) hit = want >= 0 ? seen : id;
             seen++;
@@ -663,6 +663,12 @@ void synth_sa_snapshot(int t, const Track *tr) {
     sa_patch[t] = tr->preset; sa_new[t] = tr->voice;
     memcpy(sa_slots[t], tr->sa_slot[tr->preset], SA_PADS);
     memcpy(sa_pps[t], tr->sa_pp, sizeof sa_pps[t]);
+}
+void synth_sa_forget(const int16_t *pcm, uint32_t frames) {
+    #define READS(v) ((v).st != ST_OFF && (v).source.pcm16 && (v).source.pcm16 >= pcm && (v).source.pcm16 < pcm + 2 * (size_t)frames)
+    for (int i = 0; pcm && i < MAXV; i++) if (READS(V[i])) V[i].st = ST_OFF;
+    for (int i = 0; pcm && i < NGHOST; i++) if (READS(G[i])) G[i].st = ST_OFF;
+    #undef READS
 }
 /* a kit pad's eight macros: its own value where it has one, else the channel's (live) */
 static inline void sa_macros_for(const Voice *v, const float *p, float *m) {

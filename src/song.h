@@ -217,7 +217,8 @@ void synth_sa_snapshot(int t, const Track *tr);
 /* kits.c: the drum kits' files. UI thread */
 void kits_track(const Track *tr);            /* loads what this channel plays */
 void kits_sync(void);                        /* ... and all of the song's channels: every frame */
-void kits_ahead(int preset);                 /* the sound menu is open: read the others too, in the background */
+void kits_ahead(const int *preset, int n);   /* the sound menu is open: read these too, in the background */
+void synth_sa_forget(const int16_t *pcm, uint32_t frames);      /* ends every hit that reads this memory: before it is freed */
 void kits_close(void);
 SaSource kits_source(const Track *tr, int pad);
 
