@@ -907,8 +907,8 @@ static void draw_plugins(void) {
         text_wrap2(F_SEMI, S_SM, tx, ty, fw - u, DIM, "Change one of these to another plugin, or raise WAVE4ALL CHANNELS in SETTINGS > SONG.");
     }
     static const char *ABOUT[NPLG] = { "wave4all wavetable engine. Heavier on the CPU.", "Light wavetable engine. Works on every channel.",
-        "Drum kits and pitched samples.", "Plays one audio file.", "Sends this channel's notes to MIDI OUT." };
+        "Drum kits and pitched samples.", "Recorded and made instruments, loops, and your own files.", "Sends this channel's notes to MIDI OUT." };
     if (plug == PLG_WAVE && tr->wave && tr->wmiss[0]) snprintf(s, sizeof s, "Sound not found: %s. Playing INIT until you pick another.", tr->wmiss);
-    else snprintf(s, sizeof s, "%s", ABOUT[plug]);
+    else snprintf(s, sizeof s, "%s", plug == PLG_SAMPLER && smp_track(tr) ? smp_about(tr) : ABOUT[plug]);
     text_fit(F_SEMI, S_SM, x + u / 2, y + h - blurb_h + p, w - u, mixc(TEXT, DIM, 0.3f), s);
 }
