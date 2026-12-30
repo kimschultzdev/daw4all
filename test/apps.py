@@ -55,6 +55,8 @@ def run(script, seconds=1, program=BIN, test=True, **env):
 log, rc = run("0:new")
 check("starts", rc == 0, (rc, log[-600:]))
 check(f"finds its {SOUNDS} WAVE4ALL sounds", f"wave: {SOUNDS} presets" in log, log[-600:])
+log, rc = run("0:new,0:track=0,0:sound=2/1/4")
+check("finds its drum kits", rc == 0 and "kits: 909 PUNCH, " in log, log[-600:])
 check("puts the samples in Music/daw4all", all((home / "samples" / f).is_file() for f in ("PLUCK.wav", "DEMO_LOOP.wav")), list(user.rglob("*"))[:20])
 check("puts the guide there too", (home / "CONTROLS.md").is_file())
 check("leaves the current folder alone", not list((user / "elsewhere").iterdir()), list((user / "elsewhere").iterdir()))
