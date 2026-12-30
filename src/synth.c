@@ -519,7 +519,7 @@ int track_pad_note(const Track *tr) {
     if (track_pads(tr)) return pad_note(tr, g_ui.sa_pad);
     const SmpInst *in = smp_track_inst(tr); int n = (in && !strcmp(sounds_cat(in->cat), "BASS") ? 36 : 60) + g_ui.smp_key; return n < 21 ? 21 : n > 108 ? 108 : n;
 }
-static const char *smp_label(int k) {
+const char *smp_label(int k) {
     switch (k) {
     case SMP_START: return "START"; case SMP_END: return "END"; case SMP_LOOP: return "LOOP"; case SMP_LOOPA: return "LOOP START"; case SMP_LOOPB: return "LOOP END"; case SMP_XFADE: return "CROSSFADE";
     case SMP_TUNE: return "TUNE"; case SMP_FINE: return "FINE"; case SMP_CUTOFF: return "CUTOFF"; case SMP_RES: return "RESO"; case SMP_FENV: return "ENV"; case SMP_REVERSE: return "REVERSE";

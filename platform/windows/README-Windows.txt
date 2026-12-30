@@ -2,8 +2,8 @@ daw4all @VERSION@ -- Windows (64-bit, Windows 10 version 1903 or newer)
 by Kim Schultz  -  @kimschultz.jpg  -  kimschultz.com.br
 
 RUN
-  Unzip the whole folder, then open daw4all.exe. Keep the wave and samples folders
-  next to it: they hold the sounds.
+  Unzip the whole folder, then open daw4all.exe. Keep the wave, kits, sounds and
+  samples folders next to it: they hold the sounds.
   Windows may say "Windows protected your PC", because the app is not signed:
   click "More info", then "Run anyway".
 

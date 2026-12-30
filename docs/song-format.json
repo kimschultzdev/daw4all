@@ -96,7 +96,7 @@
       "count": "per channel",
       "fields": ["channel", "armed for recording", "writes automation"],
       "about": "Recording state and voice.",
-      "added_later": [{"since": "1.3.4", "fields": ["LITE voice: 0 before 1.3.4, 1 the new one", "level trim of the sound, 0 = none"]}]
+      "added_later": [{"since": "1.3.4", "fields": ["voice: 0 before 1.3.4, 1 the LITE voice of 1.3.4, 2 the SAMPLER of 1.3.5", "level trim of the sound, 0 = none"]}, {"since": "1.3.5", "fields": ["SAMPLER only, when the voice is 2: the instrument by name, to the end of the line; nothing = the song's own file"]}]
     },
     {
       "tag": "gen",
@@ -122,13 +122,13 @@
       "tag": "sample4all",
       "count": "any",
       "fields": ["channel", "kit", "pad", "audio file number"],
-      "about": "Own sample on a pad."
+      "about": "Own sample on a pad. On a SAMPLER channel pad 0 is the file it plays."
     },
     {
       "tag": "sapad",
       "count": "any",
       "fields": ["channel", "pad", "setting", "value"],
-      "about": "Own setting of one pad."
+      "about": "Own setting of one pad of a kit, or of one slice of a SAMPLER channel."
     },
     {
       "tag": "sample",

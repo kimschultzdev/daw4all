@@ -52,7 +52,11 @@ def plays(n):
         a, b = rms(part(x, 1.5, 3)), rms(part(x, 4, 5.4)); assert b > .25 * a, (n, "a held note dies", a, b)
         assert rms(part(x, 8, 8.4)) < .25 * b, (n, "a released note goes on", b, rms(part(x, 8, 8.4)))
     assert max(abs(v) for v in x) < 32000, (n, "clips"); return "held" if held else "struck"
-with ThreadPoolExecutor(6) as ex: kinds = list(ex.map(plays, L))
+def safe(n):
+    try: return plays(n)
+    except AssertionError as e: return "BAD " + str(e)[-400:]
+with ThreadPoolExecutor(6) as ex: kinds = list(ex.map(safe, L))
+assert not any(k[:3] == "BAD" for k in kinds), "\n".join(k for k in kinds if k[:3] == "BAD")
 print(f"SOUND: {kinds.count('held')} hold a note, {kinds.count('struck')} ring out, {kinds.count('slices')} have 16 slices; none silent at either end")
 
 # 3

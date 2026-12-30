@@ -1,6 +1,20 @@
 # Changelog
 
+## 1.3.5
+
+- SAMPLER: a new engine (`src/sampler.c`). Zones by key and velocity, alternating takes, loops with crossfade or ping-pong, up to 16 slices, two envelopes, four filter types with drive, an LFO with four targets, legato and glide.
+- SAMPLER: 98 instruments in 12 categories (`port/daw4all/sounds/`, 885 recordings, 117 MB as FLAC). 60 from CC0 recordings (VSCO 2 CE, VCSL, FreePats, Karoryfer, sfzinstruments), 13 loops played by the drum kits, 25 computed (`tools/sounds/`). `index.txt` lists keys, strengths and settings; every instrument has a measured level.
+- SAMPLER: a page of its own, with the recording, start, end and loop marks, the keys and their recordings, or sixteen slice pads. Gamepad, mouse and touch.
+- SAMPLER: songs keep the instrument by name, so the library can grow. Older songs keep the old sampler, bit for bit.
+- SAMPLE4ALL (sample4all 1.3): 66 new kits, 84 in all, 90 MB as FLAC, and categories in the menu: TECHNO, HARD, HOUSE, HIP HOP, TRAP, BREAKS, ACOUSTIC, MACHINES, EIGHTIES, WORLD, KEYS. Every kit keeps its number.
+- Memory: kits and instruments that no channel uses leave the memory when a limit is passed. On 1 GB of RAM the limits are 72 MB for kits and 160 MB for instruments.
+- While the preset menu is open, only the kits next to the selected one are read ahead, not all of them.
+- Fixed: a song opened after another one could inherit that song's own samples on SAMPLE4ALL and SAMPLER channels.
+- Docs: `sampler_settings` in `docs/daw4all.json`; the SAMPLER fields in `docs/song-format.json`; every source of a recording in `port/daw4all/licenses/RECORDINGS.txt`.
+
 ## 1.3.4
+
+Not published on its own: 1.3.5 is the first download with these changes.
 
 - LITE: new voice in `src/lite/`. 24 wavetables of 8 frames, band-limited per octave; up to 8 unison copies per oscillator; sub, noise, FM; a four-stage zero-delay ladder with saturation at twice the sample rate, 9 filter types; amp and filter envelopes; two LFOs with 6 targets, Hz or note lengths; pitch and position envelopes; chorus; glide. 96 sounds, 16 per bank, from `src/lite/presets.json`.
 - LITE: songs from before 1.3.4 keep the old voice and the old sound settings (`voice` in the song's `arm` line). They render the same samples as 1.3.1.

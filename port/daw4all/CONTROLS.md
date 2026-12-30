@@ -163,13 +163,39 @@ three, up from the top returns to ENGINE.
 Replacements are saved with the song by file path, so keep those files in place. Missing files fall back to the factory
 sound and can be relinked in SETTINGS > SONG. Imports use the first three minutes and share the song's 48 audio files.
 
+## SYNTH · SAMPLER
+
+1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLER** in the PLUGIN column, then a category: PIANO, ORGAN,
+   STRINGS, BRASS, WINDS, GUITAR, MALLETS, BASS, CHORDS, VOICE, LOOPS, FX, or YOUR FILES (the audio files of the song).
+2. **SAMPLE FILE** (bottom row), or X anywhere, opens the browser: a WAV, MP3 or FLAC becomes the instrument.
+3. The d-pad moves between the panels and the lit one has the sticks. A shows the next knobs, B gives the four knobs under
+   the sticks back to the sound, hold A + d-pad turns two of them, Y plays a note.
+4. **PLAY AS** (bottom row, A switches):
+   - **KEYBOARD**: the recording over the keys, as long as a key is held. LOOP repeats the green part: OFF, FORWARD or PING-PONG.
+   - **ONE SHOT**: every note plays to the end, however short it is.
+   - **SLICES**: the recording in up to 16 parts, one per key from C2, on sixteen pads.
+5. **SAMPLE**: START, END, LOOP, LOOP START, LOOP END and CROSSFADE, which blends the end of the loop into its start.
+   The white line is the newest note. Gray is what does not play.
+6. **KEYS**: every box is one recording, its keys across and how hard you play upwards. Hold A + d-pad picks a key and plays it
+   (up and down an octave). The sticks turn TUNE, FINE, REVERSE and PAN.
+7. **SLICES**: hold A + d-pad or L2 / R2 picks a slice and plays it. CUT sets where the parts begin: 16 ATTACKS, 16 EVEN,
+   8 ATTACKS or 8 EVEN. The SAMPLE panel then belongs to that slice: START, LENGTH, TUNE, GAIN, PAN, REVERSE. A dot marks a
+   slice with settings of its own.
+8. **ENVELOPE**: A changes between loudness and filter. **FILTER**: CUTOFF, RESO, ENV, DRIVE, TYPE, VELO. **LFO**: RATE, AMOUNT,
+   TO (PITCH, FILTER, LEVEL or PAN), FADE IN, and GLIDE.
+9. **VOICES**: POLYPHONIC, ONE AT A TIME, or LEGATO (a new note slides over without starting again).
+
+With the mouse or a finger: drag the marks in the recording, click the keys, the pads and the buttons.
+Instruments are read when you pick them, and the name of the instrument is saved in the song. If its file is missing the channel
+is silent, says which one it needs, and keeps the name. Songs from before 1.3.5 keep the old sampler until you pick a sound for it.
+
 ## SYNTH · wave4all, LITE and other instruments
 Each channel has its own instrument, saved with the song:
 
 - **WAVE4ALL LITE** — the built-in synth, light enough for every channel: 96 sounds.
 - **WAVE4ALL** — the full wave4all engine, 87 sounds: richer and much heavier. SETTINGS > SONG > **WAVE4ALL CHANNELS**
   sets how many channels can use it at once (default 3, up to 8; on the R36 keep it at 3 or less).
-- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — a file from the song · **MIDI** — channels 1-16.
+- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — 98 instruments, or a file of your own (below) · **MIDI** — channels 1-16.
 
 **Left/right** on the first row changes the instrument, on the second row the sound. **A** on either opens the preset menu.
 

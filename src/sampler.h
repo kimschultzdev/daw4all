@@ -79,6 +79,7 @@ SmpInst *smp_track_inst(const Track *tr);                       /* 0 = the user'
 const Sample *smp_track_file(const Track *tr);
 const SmpCuts *smp_file_cuts(const Sample *s);                  /* where a file of the user's own is cut; 0 = not known yet */
 enum { SMP_PP = NPARAMS };                                      /* on the page: SMP_PP + SA_TUNE .. SAP_PAN = the selected slice's own setting */
+const char *smp_label(int k);                                    /* NULL: not a setting of the SAMPLER */
 int  smp_choices(int k);                                        /* of a setting that switches; 0 = it turns */
 int  smp_slice_get(const Track *tr, int slice, int q);          /* 0..127, the usual value where it has none */
 int  track_pad_note(const Track *tr);                           /* the note the page plays: the selected pad, slice or key */

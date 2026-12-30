@@ -142,7 +142,7 @@ void sounds_sync(int wait) {
         SmpInst *old = NULL;
         for (int i = 0; i < g_n; i++) if (atomic_load(&g_inst[i].state) == S_READY && g_inst[i].used != g_frame && (!old || g_inst[i].used < old->used)) old = &g_inst[i];
         if (!old) break;                                                    /* the song itself needs all of it */
-        drop(old);
+        d4a_log("sounds: %s leaves the memory", old->name); drop(old);
     }
 }
 void sounds_close(void) {

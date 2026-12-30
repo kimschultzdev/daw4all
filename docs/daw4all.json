@@ -1,6 +1,6 @@
 {
   "name": "daw4all",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "about": "Written by the program from its own tables: make docs-json. Numbers are what songs store. CTRL is CMD on a Mac. The gamepad table is what a button does where the page has nothing special for it.",
   "song_format": "song-format.json",
   "limits": {
@@ -40,15 +40,69 @@
         {"name": "PLUCK", "sounds": ["SINE PLUCK", "NYLON", "BELL PLUCK", "KOTO", "MUTED PLUCK", "MARIMBA", "FUTURE PLUCK", "DIGITAL", "TECHNO PLUCK", "CHIP PLUCK", "WOOD PLUCK", "METAL PLUCK", "TRANCE PLUCK", "FM PLUCK", "KALIMBA", "HARP"]}
       ]},
     {"name": "SAMPLE4ALL", "categories": [
-        {"name": "DRUM KITS", "sounds": ["CLUB KIT", "DUST KIT", "ELECTRO KIT", "808 BOOM", "909 PUNCH", "LO-FI TAPE", "TECHNO STEEL", "TRAP CRISP", "ACOUSTIC ROOM", "HAND PERC", "BAILE FUNK", "DEEP HOUSE", "TECHNO RUMBLE", "SYNTHWAVE", "CHIPTUNE", "SOFT", "GABBER", "HARD TECHNO"]},
-        {"name": "PITCHED", "sounds": ["FELT KEYS", "GLASS MALLET", "ROUND BASS", "TAPE STRINGS"]}
+        {"name": "TECHNO", "sounds": ["TECHNO STEEL", "TECHNO RUMBLE", "WAREHOUSE 909", "ACID TECHNO", "DUB TECHNO", "MINIMAL", "DETROIT", "INDUSTRIAL", "EBM"]},
+        {"name": "HARD", "sounds": ["GABBER", "HARD TECHNO", "SCHRANZ", "HARDSTYLE", "EARLY HARDCORE", "FRENCHCORE", "UPTEMPO", "SPEEDCORE", "RAVE 1992"]},
+        {"name": "HOUSE", "sounds": ["CLUB KIT", "909 PUNCH", "DEEP HOUSE", "CHICAGO HOUSE", "GARAGE 2-STEP", "TRIBAL HOUSE", "DISCO", "TECH HOUSE", "FRENCH HOUSE"]},
+        {"name": "HIP HOP", "sounds": ["DUST KIT", "LO-FI TAPE", "BOOM BAP", "TWELVE BIT", "WEST COAST", "TRIP HOP", "NEO SOUL", "JERSEY CLUB"]},
+        {"name": "TRAP", "sounds": ["808 BOOM", "TRAP CRISP", "DRILL", "PHONK", "MEMPHIS TAPE", "RAGE", "PLUGG", "CRUNK"]},
+        {"name": "BREAKS", "sounds": ["JUNGLE", "DRUM AND BASS", "NEUROFUNK", "LIQUID", "BREAKBEAT", "BIG BEAT", "DUBSTEP", "GRIME"]},
+        {"name": "ACOUSTIC", "sounds": ["ACOUSTIC ROOM", "SOFT", "DRY SEVENTIES", "ROCK ROOM", "JAZZ", "FUNK TIGHT", "METAL", "INDIE", "DUB REGGAE"]},
+        {"name": "MACHINES", "sounds": ["ELECTRO KIT", "RHYTHM BOX 78", "606 SILVER", "707 DIGITAL", "DIGITAL 1982", "DIGITAL 1983", "HEX PADS", "FM DRUMS"]},
+        {"name": "EIGHTIES", "sounds": ["SYNTHWAVE", "CHIPTUNE", "ITALO DISCO", "NEW WAVE", "GATED 84", "VAPORWAVE", "16 BIT CONSOLE", "SYNTH POP"]},
+        {"name": "WORLD", "sounds": ["HAND PERC", "BAILE FUNK", "SAMBA", "REGGAETON", "AFROBEATS", "AMAPIANO", "LATIN", "DESERT"]},
+        {"name": "KEYS", "sounds": ["FELT KEYS", "GLASS MALLET", "ROUND BASS", "TAPE STRINGS"]}
       ]},
     {"name": "SAMPLER", "categories": [
-        {"name": "ALL", "sounds": ["ONE SHOT", "LOOP", "REVERSE", "PITCH UP", "PITCH DOWN", "DARK", "BRIGHT", "START LATE"]}
+        {"name": "PIANO", "sounds": ["GRAND PIANO", "CONCERT PIANO", "HOUSE PIANO", "UPRIGHT PIANO", "FELT PIANO", "TAPE PIANO", "HARPSICHORD", "FM PIANO", "FM CLAV"]},
+        {"name": "ORGAN", "sounds": ["PIPE ORGAN", "SOFT PIPE ORGAN", "ACCORDION", "HARMONICA"]},
+        {"name": "STRINGS", "sounds": ["VIOLIN SECTION", "CELLO SECTION", "SOLO VIOLIN", "BOWED BASS", "STRING ENSEMBLE", "TREMOLO STRINGS", "SHORT STRINGS", "PIZZICATO STRINGS"]},
+        {"name": "BRASS", "sounds": ["TRUMPET", "MUTED TRUMPET", "TROMBONE", "FRENCH HORN", "BRASS SECTION", "SHORT BRASS"]},
+        {"name": "WINDS", "sounds": ["FLUTE", "CLARINET", "OBOE", "TENOR SAX", "OCARINA"]},
+        {"name": "GUITAR", "sounds": ["CLASSICAL GUITAR", "CLEAN GUITAR", "DISTORTED GUITAR", "HARP", "DAN TRANH", "KALIMBA"]},
+        {"name": "MALLETS", "sounds": ["MARIMBA", "VIBRAPHONE", "XYLOPHONE", "GLOCKENSPIEL", "HAND CHIMES", "BALAFON", "HANDPAN", "FM BELL"]},
+        {"name": "BASS", "sounds": ["FINGER BASS", "UPRIGHT BASS", "FM BASS", "808 BASS", "DISTORTED 808", "SUB BASS", "REESE BASS", "ACID BASS", "ORGAN BASS", "DONK BASS", "HOOVER BASS"]},
+        {"name": "CHORDS", "sounds": ["HOOVER", "RAVE STAB", "HOUSE CHORD", "TECHNO CHORD", "DUB CHORD", "TRANCE CHORD", "GABBER STAB", "SYNTHWAVE BRASS", "ORCHESTRA HIT", "PIANO CHORD"]},
+        {"name": "VOICE", "sounds": ["SYNTH CHOIR", "SOLO VOICE", "VOICE ENSEMBLE", "SHORT VOICE", "SHOUTS", "ROBOT SHOUTS"]},
+        {"name": "LOOPS", "sounds": ["ROOM BREAK", "JUNGLE BREAK", "HIP HOP BREAK", "LO-FI BREAK", "HOUSE TOPS", "GARAGE LOOP", "TECHNO TOPS", "HARD TECHNO LOOP", "GABBER LOOP", "BAILE FUNK LOOP", "TRAP HATS", "PERCUSSION LOOP", "SYNTHWAVE LOOP"]},
+        {"name": "FX", "sounds": ["NOISE RISER", "DOWNLIFTER", "IMPACT", "SUB DROP", "REVERSE CYMBAL", "CYMBAL SWELL", "GONG", "SIREN", "LASER", "VINYL NOISE", "OCEAN", "DARK DRONE"]},
+        {"name": "YOUR FILES", "sounds": []}
       ]},
     {"name": "MIDI", "categories": [
         {"name": "CHANNELS", "sounds": ["CHANNEL 1", "CHANNEL 2", "CHANNEL 3", "CHANNEL 4", "CHANNEL 5", "CHANNEL 6", "CHANNEL 7", "CHANNEL 8", "CHANNEL 9", "CHANNEL 10", "CHANNEL 11", "CHANNEL 12", "CHANNEL 13", "CHANNEL 14", "CHANNEL 15", "CHANNEL 16"]}
       ]}
+  ],
+  "sampler_settings": [
+    {"number": 0, "name": "START"},
+    {"number": 1, "name": "END"},
+    {"number": 2, "name": "LOOP", "choices": ["OFF", "FORWARD", "PING-PONG"]},
+    {"number": 3, "name": "LOOP START"},
+    {"number": 4, "name": "LOOP END"},
+    {"number": 5, "name": "CROSSFADE"},
+    {"number": 6, "name": "TUNE"},
+    {"number": 7, "name": "CUTOFF"},
+    {"number": 8, "name": "RESO"},
+    {"number": 9, "name": "ENV"},
+    {"number": 10, "name": "REVERSE"},
+    {"number": 11, "name": "DRIVE"},
+    {"number": 12, "name": "LFO RATE"},
+    {"number": 13, "name": "LFO AMOUNT"},
+    {"number": 14, "name": "LFO TO", "choices": ["PITCH", "FILTER", "LEVEL", "PAN"]},
+    {"number": 15, "name": "PLAY AS", "choices": ["KEYBOARD", "ONE SHOT", "SLICES"]},
+    {"number": 16, "name": "ATTACK"},
+    {"number": 17, "name": "DECAY"},
+    {"number": 18, "name": "SUSTAIN"},
+    {"number": 19, "name": "RELEASE"},
+    {"number": 27, "name": "FADE IN"},
+    {"number": 29, "name": "VELO"},
+    {"number": 30, "name": "VOICES", "choices": ["POLYPHONIC", "ONE AT A TIME", "LEGATO"]},
+    {"number": 31, "name": "FINE"},
+    {"number": 34, "name": "FILTER ATTACK"},
+    {"number": 35, "name": "FILTER DECAY"},
+    {"number": 36, "name": "FILTER SUSTAIN"},
+    {"number": 37, "name": "FILTER RELEASE"},
+    {"number": 46, "name": "CUT", "choices": ["16 ATTACKS", "16 EVEN", "8 ATTACKS", "8 EVEN"]},
+    {"number": 47, "name": "FILTER TYPE", "choices": ["LOW PASS 12", "LOW PASS 24", "HIGH PASS", "BAND PASS"]},
+    {"number": 49, "name": "GLIDE"}
   ],
   "lite_wavetables": ["OFF", "SINE", "TRIANGLE", "SAW", "SQUARE", "PULSE", "ORGAN", "VOWEL", "BELL", "DIGITAL", "METAL", "SWEEP", "SUB", "SYNC SAW", "SYNC PULSE", "FM 1:1", "FM 1:2", "FM 1:5", "FOLD", "GROWL", "STRINGS", "CHOIR", "TINE", "REED", "HARMONICS"],
   "lite_filters": ["LP 24", "LP 12", "BP 12", "BP 24", "HP 12", "HP 24", "NOTCH", "PHASER", "LP + DRY"],
