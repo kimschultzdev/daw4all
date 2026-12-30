@@ -485,6 +485,13 @@ static const int8_t PANEL_SA[7][2][6] = {
     { { P_M1 + SA_TUNE, P_M1 + SA_LENGTH, P_M1 + SA_TONE, P_M1 + SA_GAIN, -1, -1 } }, { { P_M1 + SA_TUNE, P_M1 + SA_START, P_M1 + SA_LENGTH, P_M1 + SA_REVERSE, P_M1 + SA_MODE, -1 } },
     { { P_ATK, P_DEC, P_SUS, P_REL, -1, -1 } }, { { P_M1 + SA_TONE, P_M1 + SA_GAIN, P_M1 + SA_VELOCITY, P_PAN, -1, -1 } },
     { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+/* SAMPLER: keys, sample, envelope (loudness, then filter), filter, LFO; 5 to 7 are buttons. SLICES: pads and the one slice. */
+static const int8_t PANEL_SMP[8][2][6] = {
+    { { SMP_TUNE, SMP_FINE, SMP_REVERSE, P_PAN, -1, -1 } }, { { SMP_START, SMP_END, SMP_LOOP, SMP_LOOPA, SMP_LOOPB, SMP_XFADE } },
+    { { P_ATK, P_DEC, P_SUS, P_REL, -1, -1 }, { P_FATK, P_FDCY, P_FSUS, P_FREL, -1, -1 } }, { { SMP_CUTOFF, SMP_RES, SMP_FENV, P_DRIVE, P_FTYPE, P_VELF } },
+    { { P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, SMP_FADE, P_GLIDE, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+static const int8_t PANEL_SLICE[2][2][6] = {
+    { { SMP_CUT, SMP_TUNE, SMP_FINE, -1, -1, -1 } }, { { SMP_PP + SA_START, SMP_PP + SA_LENGTH, SMP_PP + SA_TUNE, SMP_PP + SA_GAIN, SMP_PP + SAP_PAN, SMP_PP + SA_REVERSE } } };      /* the whole file; the one slice */
 /* WAVE4ALL: the sound's own eight controls, then what the channel does with it. Nothing else reaches the
  * engine, so nothing else is shown. The three cells below are buttons. */
 static const int8_t PANEL_WAVE[7][2][6] = {
@@ -493,13 +500,65 @@ static const int8_t PANEL_WAVE[7][2][6] = {
     { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
 /* does setting k of channel t reach the sound? WAVE4ALL takes eight, the rest of its sound is in the preset */
 int param_reaches(int t, int k) { return !is_wave_track(t) || k <= P_M8 || param_mixer(k); }
-int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA; }
+int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA || smp_track(tr); }
+static int ui_smp(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && smp_track(&g_song.tr[t]); }
 static int ui_sa(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine == ENG_SA; }
 static int panel_n(const int8_t *p) { int n = 0; while (n < 6 && p[n] >= 0 && (n < 4 || p[n])) n++; return n; }
+int smp_slice_get(const Track *tr, int slice, int q) {
+    const int v = tr->sa_pp[slice & 15][q]; if (v) return v - 1;
+    return q == SA_LENGTH ? 127 : q == SA_TUNE || q == SAP_PAN ? 64 : q == SA_GAIN ? 85 : q == SA_REVERSE ? tr->p[SMP_REVERSE] : 0;
+}
+int smp_choices(int k) {
+    switch (k) {
+    case SMP_LOOP: return SMP_LOOPS; case SMP_REVERSE: case SMP_PP + SA_REVERSE: return 2; case P_FTYPE: return SMP_FILTERS; case P_LFO_DEST: return SMP_DESTS;
+    case SMP_MODE: return SMP_MODES; case SMP_VOICES: return SMP_POLYS; case SMP_CUT: return SMP_CUTS;
+    }
+    return 0;
+}
+int track_pad_note(const Track *tr) {
+    if (track_pads(tr)) return pad_note(tr, g_ui.sa_pad);
+    const SmpInst *in = smp_track_inst(tr); int n = (in && !strcmp(sounds_cat(in->cat), "BASS") ? 36 : 60) + g_ui.smp_key; return n < 21 ? 21 : n > 108 ? 108 : n;
+}
+static const char *smp_label(int k) {
+    switch (k) {
+    case SMP_START: return "START"; case SMP_END: return "END"; case SMP_LOOP: return "LOOP"; case SMP_LOOPA: return "LOOP START"; case SMP_LOOPB: return "LOOP END"; case SMP_XFADE: return "CROSSFADE";
+    case SMP_TUNE: return "TUNE"; case SMP_FINE: return "FINE"; case SMP_CUTOFF: return "CUTOFF"; case SMP_RES: return "RESO"; case SMP_FENV: return "ENV"; case SMP_REVERSE: return "REVERSE";
+    case SMP_MODE: return "PLAY AS"; case SMP_VOICES: return "VOICES"; case SMP_CUT: return "CUT"; case SMP_FADE: return "FADE IN"; case P_VELF: return "VELO"; case P_LFO_DEST: return "TO"; case P_LFO_AMT: return "AMOUNT";
+    case P_FATK: return "ATTACK"; case P_FDCY: return "DECAY"; case P_FSUS: return "SUSTAIN"; case P_FREL: return "RELEASE";
+    }
+    return NULL;
+}
+static const char *secs_text(float s, char *b, int n) { snprintf(b, (size_t)n, s < 1 ? "%.0f ms" : "%.2f s", s < 1 ? s * 1000 : s); return b; }
+static const char *smp_text(const Track *tr, int k, int v, char *b, int n) {
+    const float x = v / 127.f; const SmpInst *in = smp_track_inst(tr); const Sample *f = smp_track_file(tr); double len = 0;
+    if (in && in->nz) { const int z = smp_zone(in, track_pad_note(tr), 100, 0); len = in->z[z < 0 ? 0 : z].frames / (double)(in->rate ? in->rate : 44100); } else if (f && f->data) len = f->frames / (double)g_rate_f;
+    if (k >= SMP_PP) switch (k - SMP_PP) {
+        case SA_TUNE: snprintf(b, n, "%+.1f st", (v - 64) * .5f); return b; case SA_REVERSE: return v > 63 ? "ON" : "OFF";
+        case SA_GAIN: snprintf(b, n, "%d%%", (v * 150 + 63) / 127); return b; case SAP_PAN: if (v == 64) return "CENTRE"; snprintf(b, n, "%s %d", v < 64 ? "L" : "R", abs(v - 64) * 100 / 63); return b;
+        default: snprintf(b, n, "%d%%", v * 100 / 127); return b;
+    }
+    const int own = in && !tr->p[SMP_LOOPA] && tr->p[SMP_LOOPB] == 127 && in->nz && in->z[0].loopb;
+    switch (k) {
+    case SMP_START: case SMP_END: return secs_text((float)(len * x), b, n);
+    case SMP_LOOP: return smp_loop_name[smp_pick(x, SMP_LOOPS)];
+    case SMP_LOOPA: case SMP_LOOPB: if (smp_pick(tr->p[SMP_LOOP] / 127.f, SMP_LOOPS) == SMP_OFF) return "--"; if (own) return "RECORDED"; { const float a = tr->p[SMP_START] / 127.f, e = tr->p[SMP_END] / 127.f; return secs_text((float)(len * (a + (e - a) * x)), b, n); }
+    case SMP_XFADE: if (smp_pick(tr->p[SMP_LOOP] / 127.f, SMP_LOOPS) != SMP_FORWARD) return "--"; if (own) return "RECORDED"; return secs_text(x * x * .5f, b, n);
+    case SMP_TUNE: snprintf(b, n, "%+.1f st", (v - 64) * .5f); return b; case SMP_FINE: snprintf(b, n, "%+d ct", (v - 64) * 100 / 63); return b;
+    case SMP_CUTOFF: { const float hz = smp_hz(x); snprintf(b, n, hz >= 1000 ? "%.1f kHz" : "%.0f Hz", hz >= 1000 ? hz / 1000 : hz); return b; }
+    case SMP_FENV: snprintf(b, n, "%+.1f oct", (v - 64) / 8.f); return b; case SMP_REVERSE: return v > 63 ? "ON" : "OFF";
+    case P_FTYPE: { static const char *S[SMP_FILTERS] = { "LP 12", "LP 24", "HP", "BP" }; return S[smp_pick(x, SMP_FILTERS)]; }
+    case P_LFO_DEST: return smp_dest_name[smp_pick(x, SMP_DESTS)]; case P_LFO_RATE: snprintf(b, n, "%.1f Hz", smp_lfo_hz(x)); return b;
+    case SMP_MODE: return smp_mode_name[smp_pick(x, SMP_MODES)]; case SMP_VOICES: return smp_poly_name[smp_pick(x, SMP_POLYS)]; case SMP_CUT: return smp_cut_name[smp_pick(x, SMP_CUTS)];
+    case P_ATK: case P_DEC: case P_REL: case P_FATK: case P_FDCY: case P_FREL: case SMP_FADE: return v || k == P_DEC || k == P_FDCY || k == P_REL || k == P_FREL ? secs_text(smp_time(x), b, n) : "0 ms";
+    case P_GLIDE: return v ? secs_text(smp_time(x * .8f), b, n) : "OFF";
+    }
+    return NULL;
+}
 /* step = how often A was pressed: the page it shows and the first of the four knobs under the sticks */
 int synth_panel(int panel, int step, int out[6], int *first) {
-    const int8_t (*p)[6] = (ui_sa() ? PANEL_SA : ui_wave() ? PANEL_WAVE : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
-    const int n0 = panel_n(p[0]), two = ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
+    const int smp = ui_smp(), slices = smp && smp_slices(&g_song.tr[g_ui.track]);
+    const int8_t (*p)[6] = smp ? slices && panel >= 0 && panel < 2 ? PANEL_SLICE[panel] : PANEL_SMP[panel < 0 || panel > 7 ? 0 : panel] : (ui_sa() ? PANEL_SA : ui_wave() ? PANEL_WAVE : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
+    const int n0 = panel_n(p[0]), two = smp ? panel == 2 : ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
     step = ((step % (w0 + w1)) + w0 + w1) % (w0 + w1);
     const int page = step >= w0;
     for (int i = 0; i < 6; i++) out[i] = i < (page ? n1 : n0) ? p[page][i] : -1;
@@ -513,6 +572,9 @@ const char *synth_param_label(int k) {
         [P_FATK] = "F.ATT", [P_FDCY] = "F.DEC", [P_FSUS] = "F.SUS", [P_FREL] = "F.REL", [P_LFO2_RATE] = "RATE", [P_LFO2_AMT] = "AMT", [P_LFO2_DEST] = "DEST", [P_LFO2_SHAPE] = "SHAPE", [P_LFO_SHAPE] = "SHAPE",
         [P_FKEY] = "KEY", [P_ADEPTH] = "DEPTH", [P_FCURVE] = "CURVE", [P_FM] = "FM", [P_FTYPE] = "TYPE", [P_CHORUS] = "CHORUS", [P_GLIDE] = "GLIDE", [P_LSYNC] = "SYNC", [P_PENV] = "PITCH", [P_POSENV] = "POS",
         [P_SENDA] = "SEND A", [P_SENDB] = "SEND B", [P_EQLO] = "LOW", [P_EQMID] = "MID", [P_EQHI] = "HIGH", [P_COMP] = "COMP", [P_DUCK] = "DUCK" };
+    static const char *SL[SA_PP] = { [SA_TUNE] = "TUNE", [SA_START] = "START", [SA_LENGTH] = "LENGTH", [SA_REVERSE] = "REVERSE", [SA_GAIN] = "GAIN", [SAP_PAN] = "PAN" };
+    if (k >= SMP_PP) return k < SMP_PP + SA_PP && SL[k - SMP_PP] ? SL[k - SMP_PP] : "";
+    if (ui_smp()) { const char *n = smp_label(k); if (n) return n; }
     if (k <= P_M8 && k >= P_M1 && ui_wave()) return wave_knob_name(g_ui.track, k);
     if (k == P_PAN) return "PAN";
     if (ui_sa() && k >= P_M1 && k <= P_M8) return sa_macros[k - P_M1];
@@ -520,6 +582,7 @@ const char *synth_param_label(int k) {
 }
 /* a setting in its own unit, short enough for a knob */
 const char *synth_param_text(const Track *tr, int k, char *b, int n) {
+    if (k >= SMP_PP || smp_track(tr)) { const char *q = smp_text(tr, k, k >= SMP_PP ? smp_slice_get(tr, g_ui.sa_pad, k - SMP_PP) : tr->p[k], b, n); if (q) return q; if (k >= SMP_PP) return ""; }
     const int v = tr->p[k], lite = ui_lite(); const float x = v / 127.f;
     static const char *DEST[3] = { "FILT", "PITCH", "WT" }, *SHAPE[4] = { "SIN", "TRI", "SQR", "SAW" }, *DEST6[6] = { "FILT", "PITCH", "WT", "LEVEL", "PAN", "FM" }, *SHAPE5[5] = { "SIN", "TRI", "SQR", "SAW", "RND" };
     if (k == P_PAN) { if (v == 64) return "CENTRE"; snprintf(b, n, "%s %d", v < 64 ? "L" : "R", abs(v - 64) * 100 / 63); return b; }

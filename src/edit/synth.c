@@ -215,6 +215,7 @@ static int syn_pad_mode(const Track *tr) { return track_kit(tr) && g_ui.sa_scope
 static int pp_index(int k) { return k == P_PAN ? SAP_PAN : sa_pp_index(k); }
 static int syn_get(int t, int k) {
     const Track *tr = &g_song.tr[t];
+    if (k >= SMP_PP) return smp_slice_get(tr, g_ui.sa_pad, k - SMP_PP);
     int q = pp_index(k);
     if (k == P_PAN && syn_pad_mode(tr)) return tr->sa_pp[g_ui.sa_pad][SAP_PAN] ? tr->sa_pp[g_ui.sa_pad][SAP_PAN] - 1 : 64;   /* a pad's PAN adds to the channel's */
     if (syn_pad_mode(tr) && q >= 0 && tr->sa_pp[g_ui.sa_pad][q]) return tr->sa_pp[g_ui.sa_pad][q] - 1;
@@ -222,8 +223,8 @@ static int syn_get(int t, int k) {
 }
 static void syn_set(int t, int k, int v) {
     Track *tr = &g_song.tr[t];
-    int q = pp_index(k);
-    if (syn_pad_mode(tr) && q >= 0) {
+    int q = k >= SMP_PP ? k - SMP_PP : pp_index(k);
+    if (k >= SMP_PP || (syn_pad_mode(tr) && q >= 0)) {
         song_lock(); tr->sa_pp[g_ui.sa_pad][q] = (uint8_t)(clampi(v, 0, 127) + 1); song_unlock();
         g_ui.dirty = 1;
         return;
@@ -269,6 +270,63 @@ static int sample_action(int t, int a, int held) {
     else audition(t, track_note(t), 104);
     return 1;
 }
+/* ---- SAMPLER: the panels lie in rows (draw_sampler_surface). KEYBOARD, ONE SHOT: sample | keys | envelope, filter,
+ * LFO | three buttons. SLICES: pads, sample | envelope, filter, LFO | the buttons. */
+static int smp_panel_at(int slices, int r, int c) {
+    static const int8_t K[4][3] = { { 1, 1, 1 }, { 0, 0, 0 }, { 2, 3, 4 }, { 5, 6, 7 } }, S[3][3] = { { 0, 1, 1 }, { 2, 3, 4 }, { 5, 6, 7 } };
+    c = clampi(c, 0, 2); return slices ? S[clampi(r, 0, 2)][c] : K[clampi(r, 0, 3)][c];
+}
+static void smp_nav(int t, int a) {
+    static int col; const int sl = smp_slices(&g_song.tr[t]), rows = sl ? 3 : 4; int r = 0, c = 0;
+    for (int i = 0; i < rows * 3; i++) if (smp_panel_at(sl, i / 3, i % 3) == g_ui.syn_panel) { r = i / 3; c = i % 3; break; }
+    if (r >= rows - 2) col = c; else if (sl) col = c;                     /* over the wide panels the column stays */
+    if (a == ACT_UP && !r) { g_ui.syn_row = 1; g_ui.syn_col = 0; g_ui.syn_knob_bank = 0; return; }
+    if (a == ACT_UP || a == ACT_DOWN) { r = clampi(r + (a == ACT_DOWN ? 1 : -1), 0, rows - 1); c = col; }
+    else if (a == ACT_LEFT || a == ACT_RIGHT) c = clampi(c + (a == ACT_RIGHT ? 1 : -1), 0, sl && !r ? 1 : 2);
+    const int next = smp_panel_at(sl, r, c); if (next != g_ui.syn_panel) { g_ui.syn_panel = next; g_ui.syn_knob_bank = 0; }
+}
+/* A loop that came with the recording has no numbers of its own (LOOP START 0, LOOP END 127). The first touch gives it those of
+ * the note on the screen, so that the marks move on from where they are drawn. */
+static void smp_loop_own(int t, int k) {
+    Track *tr = &g_song.tr[t]; const SmpInst *in = smp_track(tr) ? smp_track_inst(tr) : NULL;
+    if ((k != SMP_LOOPA && k != SMP_LOOPB && k != SMP_XFADE) || !in || !in->nz || tr->p[SMP_LOOPA] || tr->p[SMP_LOOPB] != 127 || smp_pick(tr->p[SMP_LOOP] / 127.f, SMP_LOOPS) == SMP_OFF) return;
+    const int i = smp_zone(in, track_note(t), 100, 0), s = tr->p[SMP_START], e = tr->p[SMP_END] > s ? tr->p[SMP_END] : s + 1; const SmpZone *z = &in->z[i < 0 ? 0 : i]; if (z->loopb <= z->loopa) return;
+    const int a = clampi((int)lround((z->loopa * 127. / z->frames - s) * 127 / (e - s)), 1, 126), b = clampi((int)lround((z->loopb * 127. / z->frames - s) * 127 / (e - s)), a + 1, 127);
+    set_param(t, SMP_LOOPA, a); set_param(t, SMP_LOOPB, b);
+}
+static int smp_slice_count(const Track *tr) {
+    const SmpInst *in = smp_track_inst(tr); const Sample *f = smp_track_file(tr); const int c = smp_pick(tr->p[SMP_CUT] / 127.f, SMP_CUTS);
+    const SmpCuts *k = in ? atomic_load(&in->pcm) ? in->cuts : NULL : f ? smp_file_cuts(f) : NULL; return k && k[c].n > 0 ? k[c].n : 1;
+}
+static void smp_pick_slice(int t, int i) { const int n = smp_slice_count(&g_song.tr[t]); g_ui.sa_pad = (i % n + n) % n; g_ui.sa_bank = g_ui.sa_pad / 8; audition(t, track_note(t), 104); }
+/* the next choice of a setting that switches, one step of one that turns */
+static void syn_turn(int t, int k, int d, int step) {
+    const int n = smp_track(&g_song.tr[t]) ? smp_choices(k) : 0; smp_loop_own(t, k);
+    if (!n) { syn_set(t, k, clampi(syn_get(t, k) + d * step, 0, 127)); return; }
+    const int i = clampi(smp_pick(syn_get(t, k) / 127.f, n) + d, 0, n - 1); syn_set(t, k, (i * 2 + 1) * 127 / (2 * n));
+}
+static void smp_reset(int t, int k) {                     /* as the sound came */
+    Track *tr = &g_song.tr[t], was = *tr;
+    if (k >= SMP_PP) { song_lock(); tr->sa_pp[g_ui.sa_pad][k - SMP_PP] = 0; song_unlock(); g_ui.dirty = 1; return; }
+    smp_apply(&was, plg_track_id(tr)); set_param(t, k, k == P_PAN ? 64 : was.p[k]);
+}
+static int smp_action(int t, int a, int held) {
+    Track *tr = &g_song.tr[t]; const int panel = g_ui.syn_panel, sl = smp_slices(tr), dir = a >= ACT_UP && a <= ACT_RIGHT;
+    if (dir && !held) { smp_nav(t, a); return 1; }
+    if (dir && panel == 0) {                              /* hold A + d-pad: another slice, another key */
+        if (sl) smp_pick_slice(t, g_ui.sa_pad + (a == ACT_UP ? -4 : a == ACT_DOWN ? 4 : a == ACT_LEFT ? -1 : 1));
+        else { const int was = g_ui.smp_key, n = track_note(t); g_ui.smp_key += a == ACT_UP ? 12 : a == ACT_DOWN ? -12 : a == ACT_LEFT ? -1 : 1; if (track_note(t) == n) g_ui.smp_key = was; audition(t, track_note(t), 104); }
+        return 1;
+    }
+    if (panel < 5) return 0;
+    const int k = panel == 5 ? SMP_MODE : SMP_VOICES;
+    if (panel == 7) { if (a == ACT_OK && !held) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = 1; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; return 1; } return dir || a == ACT_BACK; }
+    if (a == ACT_BACK) { undo_push(0); smp_reset(t, k); return 1; }
+    if (a != ACT_OK && !dir) return 0;
+    const int n = smp_choices(k), i = smp_pick(tr->p[k] / 127.f, n), d = a == ACT_LEFT || a == ACT_DOWN ? n - 1 : 1;
+    undo_push(0); set_param(t, k, ((i + d) % n * 2 + 1) * 127 / (2 * n)); ui_toast("%s: %s", synth_param_label(k), k == SMP_MODE ? smp_mode_name[(i + d) % n] : smp_poly_name[(i + d) % n]);
+    return 1;
+}
 static int mix_default(int ch, int row); static int mix_row_of(int k);
 static int wave_buttons(int t, int panel) {               /* WAVE4ALL's three cells */
     if (panel < 4 || !is_wave_track(t)) return 0;
@@ -276,12 +334,15 @@ static int wave_buttons(int t, int panel) {               /* WAVE4ALL's three ce
     else { g_ui.overlay = OV_SETTINGS; g_ui.set_page = SET_SONG; g_ui.ov_sel = 13; g_ui.ov_scroll = 0; }
     return 1;
 }
+/* another channel can have fewer panels: the cursor never stays on one that is not drawn */
+void synth_focus(void) { const int t = g_ui.track; if (t >= 0 && t < g_song.track_count && g_ui.syn_panel > (smp_track(&g_song.tr[t]) ? 7 : 6)) { g_ui.syn_panel = 6; g_ui.syn_knob_bank = 0; } }
 static void synth_action(int a) {
     int t = g_ui.track, held = ok_held();
     Track *tr = &g_song.tr[t];
     int e = tr->engine, nrows = synth_rows(e);
     if (g_ui.syn_row >= nrows) g_ui.syn_row = nrows - 1;
     int row = g_ui.syn_row;
+    synth_focus();
     if (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN) { g_ui.track = clampi(t + (a == ACT_NUDGE_DOWN ? 1 : -1), 0, g_song.track_count - 1); return; }
     if (a == ACT_ZOOM_OUT || a == ACT_ZOOM_IN) {
         int d = a == ACT_ZOOM_IN ? 1 : -1;
@@ -289,11 +350,13 @@ static void synth_action(int a) {
             g_ui.sa_pad = (g_ui.sa_pad + d + SA_PADS) % SA_PADS;
             g_ui.sa_bank = g_ui.sa_pad / 8;
             audition(t, track_note(t), 104);
-        } else step_preset(t, d);
+        } else if (smp_slices(tr) && row >= 2) smp_pick_slice(t, g_ui.sa_pad + d);
+        else step_preset(t, d);
         return;
     }
     if (a == ACT_BACK && e == ENG_SA && row == 1) { assign_sample(t, -1); return; }
     if (e == ENG_SA && row >= 2 && sample_action(t, a, held)) return;
+    if (smp_track(tr) && row >= 2 && smp_action(t, a, held)) return;
     if (a == ACT_ALT) {
         if (e == ENG_SAMPLER || e == ENG_SA) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = e == ENG_SA ? 2 : 1; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
         else plugins_open();
@@ -347,7 +410,7 @@ static void synth_action(int a) {
         k = pp[first + (a == ACT_UP || a == ACT_DOWN)];
         static double last; static int run;                /* single steps, faster while the button stays down */
         double now = now_seconds(); run = now - last < 0.12 ? run + 1 : 0; last = now;
-        if (d && k >= 0) { undo_push(410 + k); syn_set(t, k, clampi(syn_get(t, k) + d * (run < 5 ? 1 : run < 12 ? 3 : 6), 0, 127)); }
+        if (d && k >= 0) { undo_push(410 + k); syn_turn(t, k, d, run < 5 ? 1 : run < 12 ? 3 : 6); }
         return;
     }
     if (inst_surf && a == ACT_BACK) {                     /* B: these four back to the preset's values */
@@ -364,6 +427,7 @@ static void synth_action(int a) {
             }
             return;
         }
+        if (smp_track(tr)) { if (pp[0] < 0) return; undo_push(0); for (int i = 0; i < 4; i++) if (pp[first + i] >= 0) smp_reset(t, pp[first + i]); ui_toast("%s", "Back to the sound's own settings"); return; }
         int wave = is_wave_track(t);
         if (wave ? !wave_attach(t, wave_sound(tr), kn) : !tr->voice) return;      /* an old LITE channel: its preset is gone */
         if (!wave) preset_apply(&was, e, tr->preset);
@@ -382,7 +446,7 @@ static void synth_action(int a) {
         if (a == ACT_LEFT) g_ui.syn_col--;
         if (a == ACT_RIGHT) g_ui.syn_col++;
         /* entering the instrument surface from above */
-        if (synth_surface(tr) && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
+        if (synth_surface(tr) && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = smp_track(tr) && !smp_slices(tr); g_ui.syn_knob_bank = 0; }
         g_ui.syn_col = clampi(g_ui.syn_col, 0, syn_cols(g_ui.syn_row) - 1);
         if (a == ACT_BACK && row >= 2 && row <= 4) {        /* B: back to the preset's value (a pad: follow the channel) */
             int k = row == 4 ? P_ATK + g_ui.syn_col : P_M1 + (row - 2) * 4 + g_ui.syn_col;

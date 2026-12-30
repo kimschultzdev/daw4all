@@ -180,6 +180,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/wave-page.py ./build/$(BIN).host
 	python3 tools/themes.py --check
 	python3 test/sample-page.py ./build/$(BIN).host
+	python3 test/sampler-page.py ./build/$(BIN).host
 	python3 test/kits.py ./build/$(BIN).host
 	python3 test/optimised.py
 	python3 test/mixer.py ./build/$(BIN).host

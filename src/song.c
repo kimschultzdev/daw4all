@@ -962,6 +962,7 @@ static void old_defaults(Song *s) {
     { 0,0,64,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,127,10,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 32,64,0,0,90,10,30,0,34,0,20,0,60,0,0,0,0,70,110,60,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 } };
     for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].voice = 0; s->tr[t].trim = 0; }
+    for (int t = 0; t < MAX_TRACKS; t++) { Track *tr = &s->tr[t]; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); memset(tr->sa_slot, 0, sizeof tr->sa_slot); memset(tr->sa_pp, 0, sizeof tr->sa_pp); }      /* nothing out of the song that is open */
 }
 static int project_parse(FILE *f, Project *pr) {
     static char line[40000];

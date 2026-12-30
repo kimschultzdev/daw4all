@@ -204,9 +204,10 @@ static void stick_knobs(double t) {
             if (k < 0) continue;
             int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
             if (!st) continue;
+            undo_push(800 + k + (k >= SMP_PP || syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+            smp_loop_own(tr, k);
             int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
             if (nv == cur) continue;
-            undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
             syn_set(tr, k, nv);
             g_ui.dirty = 1;
         }
@@ -217,7 +218,7 @@ static void stick_knobs(double t) {
             if (!st) continue;
             int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
             if (nv == cur) continue;
-            undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+            undo_push(800 + k + (k >= SMP_PP || syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
             syn_set(tr, k, nv);
             g_ui.dirty = 1;
         }

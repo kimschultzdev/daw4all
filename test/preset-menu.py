@@ -183,7 +183,8 @@ assert plays("test: ch 0 |" + two) == {0: "-", 1: "DONK", 2: "HOOVER", 3: "GLASS
 print("MENU: L2/R2 jump 8, WAVE4ALL full changes nothing, places survive a cancel")
 
 # every plugin's every sound can be reached and is what gets loaded
-want = {0: len(list(ALL.glob("*.w4p"))), 1: 6 * ROWS, 2: 22, 3: 8, 4: 16}
+INST = len(re.findall(r"^i ", Path("port/daw4all/sounds/index.txt").read_text(), re.M))
+want = {0: len(list(ALL.glob("*.w4p"))), 1: 6 * ROWS, 2: 22, 3: INST, 4: 16}
 got = {}
 go = {0: "UP", 1: "", 2: "DOWN", 3: "DOWN DOWN", 4: "DOWN DOWN DOWN"}
 for plug, n in want.items():
@@ -193,10 +194,10 @@ for plug, n in want.items():
         s, end = taps(0.2, f"X LEFT LEFT {go[plug]} RIGHT L2 L2 RIGHT " + "L2 " * (n // 8 + 1) + "R2 " * (first // 8), 0.02)
         some = range(first, min(first + 16, n))
         for i in some: s += f",{end:.2f}:save=@/r{plug}-{i},{end + .02:.2f}:tap=DOWN"; end += 0.04
-        run(f"{start},0:engine=0,{s}", end + 0.3, D4A_WAVE=str(ALL))
+        run(f"{start},0:engine=0,{s}", end + 0.3, D4A_WAVE=str(ALL), D4A_SOUNDS=str(Path("port/daw4all/sounds").resolve()))
         for i in some:
             c = Ch(f"r{plug}-{i}", 1)
-            seen.append(c.sound if c.wave else (c.engine, c.preset, c.p[0] if plug == 4 else 0))
+            seen.append(c.sound if c.wave else re.search(r"^arm 1 (.*)$", (ROOT / f"r{plug}-{i}").read_text(), re.M)[1] if plug == 3 else (c.engine, c.preset, c.p[0] if plug == 4 else 0))
     got[plug] = len(set(seen))
 assert got == want, got
 print("MENU: all", sum(want.values()), "sounds reachable:", got)

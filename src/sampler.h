@@ -78,4 +78,15 @@ void smp_apply(Track *tr, int id);                              /* < 0: the file
 SmpInst *smp_track_inst(const Track *tr);                       /* 0 = the user's own file, or missing */
 const Sample *smp_track_file(const Track *tr);
 const SmpCuts *smp_file_cuts(const Sample *s);                  /* where a file of the user's own is cut; 0 = not known yet */
+enum { SMP_PP = NPARAMS };                                      /* on the page: SMP_PP + SA_TUNE .. SAP_PAN = the selected slice's own setting */
+int  smp_choices(int k);                                        /* of a setting that switches; 0 = it turns */
+int  smp_slice_get(const Track *tr, int slice, int q);          /* 0..127, the usual value where it has none */
+int  track_pad_note(const Track *tr);                           /* the note the page plays: the selected pad, slice or key */
+/* where the picture is, for mouse and touch: the marks and the keys */
+typedef struct { int x, y, w, h, n, k[4], at[4], a0, a1, kx, kw, ky, kh; int16_t key[129]; } SmpGeo;
+extern SmpGeo g_smp_geo;
 static inline int smp_track(const Track *tr) { return tr->engine == ENG_SAMPLER && tr->voice == SMP_VOICE; }
+static inline int smp_mode(const Track *tr) { return smp_pick(tr->p[SMP_MODE] / 127.f, SMP_MODES); }
+static inline int smp_slices(const Track *tr) { return smp_track(tr) && smp_mode(tr) == SMP_SLICE; }
+static inline int track_pads(const Track *tr) { return track_kit(tr) || smp_slices(tr); }        /* sixteen pads instead of a scale */
+static inline int pad_note(const Track *tr, int pad) { return smp_slices(tr) ? SMP_ROOT_SLICE + pad : sa_notes[pad]; }

@@ -252,6 +252,7 @@ int  midi_count(void);
 int  synth_active(void);   /* voices sounding now */
 int  synth_panel(int panel, int step, int out[6], int *first);   /* SYNTH page: a panel's settings; returns its number of steps */
 int  synth_surface(const Track *tr);          /* this channel's page is made of panels */
+void synth_focus(void);                       /* the cursor back on a panel that is there */
 const char *synth_param_label(int k);
 const char *synth_param_text(const Track *tr, int k, char *b, int n);
 int  ui_lite(void);         /* the channel on screen plays the 1.3.4 LITE */
@@ -354,7 +355,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
        UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
        UI_CTL_DESKTOP_SETTINGS = 3101,
-       UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
+       UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220, UI_CTL_SMP_WAVE = 3240, UI_CTL_SMP_KEYS,
        UI_CTL_LIVE_BASE = 3300, UI_CTL_PERF_SIDE_BASE = 3320, UI_CTL_PERF_PAD_BASE = 3330, UI_CTL_CLIP_BASE = 10000,
        UI_CTL_GEN_SET_BASE = 3400, UI_CTL_MATRIX_BASE = 5000,            /* + (row on screen) * 4 + column */
        UI_CTL_GEN_KNOB_BASE = 3420, UI_CTL_GEN_TRICK_BASE = 3430, UI_CTL_GEN_PREV = 3440, UI_CTL_GEN_NEXT, UI_CTL_GEN_PICTURE,
@@ -403,6 +404,7 @@ typedef struct {
     int    syn_panel;        /* instrument surface: focused panel 0-6 */
     int    syn_knob_bank;    /* how often A moved the four sticks on inside the panel (synth_panel) */
     int    sa_pad, sa_bank;
+    int    smp_key;          /* SAMPLER: the key the page plays, semitones from the usual one */
     int    sa_scope;         /* 1.25: SYNTH on a kit edits 0 = the channel (all pads), 1 = the selected pad */
     int    mix_bank;        /* first channel of the visible mixer bank */
     int    mat_row, mat_col, mat_top;   /* row nmod = the empty one that adds a route */

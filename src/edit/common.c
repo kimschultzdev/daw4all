@@ -63,7 +63,7 @@ static void audition_late(void) {
     if (g_aud_late.track < g_song.track_count) audition(g_aud_late.track, g_aud_late.note, g_aud_late.vel); else g_aud_late.track = -1;
 }
 static int track_note(int t) {     /* a typical note to audition a track with */
-    if (track_kit(&g_song.tr[t])) return sa_notes[g_ui.sa_pad];
+    if (track_kit(&g_song.tr[t]) || smp_track(&g_song.tr[t])) return track_pad_note(&g_song.tr[t]);
     int f = plugin_flags(g_song.tr[t].engine);
     return (f & PF_MONO) ? 45 : 60;
 }

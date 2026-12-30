@@ -43,7 +43,7 @@ static void live_stick(int side, int x, int y, int w, int h) {
 }
 static void draw_perform(void) {
     SDL_Rect b = g_lay.body;
-    int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM), kit = track_kit(&g_song.tr[g_ui.track]);
+    int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM), kit = track_pads(&g_song.tr[g_ui.track]);
     int side = b.w * 24 / 100, gw = b.w - side - p, nw = u * 9 / 2, nt = g_song.track_count > 0 ? g_song.track_count : 1, all = perform_cols();
     if (side < u * 8) { side = u * 8; gw = b.w - side - p; }
     int bh = b.h * 43 / 100, gh = b.h - bh - p, rows = gh / (u * 2); if (rows > nt) rows = nt; if (rows < 1) rows = 1;
@@ -115,7 +115,7 @@ static void draw_perform(void) {
         int x = px + p + k / 4 * pcw, y = by + th + 2 * p + k % 4 * pch, down = g_ui.pads && g_pad.down[PB[k]] && g_pad.layer_at_press[PB[k]] < 0;
         rbox(x + 1, y + 1, pcw - 3, pch - 3, u / 5, down ? ACCENT : g_ui.pads ? PANEL2 : BG);
         text(F_SEMI, S_SM, x + 5, y + 3, down ? BG : FAINT, PL[k]);
-        if (kit) text_fit(F_BOLD, S_SM, x + 5, y + 3 + th, pcw - 10, down ? BG : g_ui.pads ? TEXT : DIM, sa_pad_names[k + 8 * g_ui.sa_bank]);
+        if (kit) text_fit(F_BOLD, S_SM, x + 5, y + 3 + th, pcw - 10, down ? BG : g_ui.pads ? TEXT : DIM, smp_slices(&g_song.tr[g_ui.track]) ? (snprintf(s, sizeof s, "SLICE %d", k + 8 * g_ui.sa_bank + 1), s) : sa_pad_names[k + 8 * g_ui.sa_bank]);
         else { static const char *NN[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }; int n = perform_note(k); snprintf(s, sizeof s, "%s%d", NN[n % 12], n / 12 - 1); text(F_BOLD, S_SM, x + 5, y + 3 + th, down ? BG : g_ui.pads ? TEXT : DIM, s); }
         ui_input_add(&g_ui_input, (UiControl){ .rect = { x, y, pcw, pch }, .id = UI_CTL_PERF_PAD_BASE + k });
     }
