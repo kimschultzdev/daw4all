@@ -26,7 +26,14 @@ static int g_rec_quant;      /* recorded note starts: 0 = 1/16, 1 = 1/32, 2 = of
 static const char *REC_Q_NAME[3] = { "1/16", "1/32", "OFF  (as played)" };
 
 /* the button mapped to A ("Select / place") held down: d-pad changes values */
+/* the left stick as the channel's two settings see it, up = positive: 0 where PERFORM has an effect there */
+static int stick_channel(int a) {
+    float v = atomic_load(&g_play.live[a]) / (a ? -1000.f : 1000.f);
+    if (g_ui.tab == TAB_PERFORM) v = live_channel_axis(g_song.live_fx, a, v);
+    return (int)(v * 1000);
+}
 int ok_held(void) {
+    if (g_ok_key) return 1;                                      /* an arrow with ALT on a computer keyboard */
     /* A tap is dispatched on release. A chord uses the latched action. */
     int a_down = 0, other = 0;
     for (int b = 0; b < B_COUNT; b++) {
@@ -73,26 +80,20 @@ static void arm_toggle(int t) {
 static void automation_add(int t) {
     if (t < 0 || t >= g_song.track_count) return;
     Track *tr = &g_song.tr[t];
-    int free_slot = -1, stick_slots = 0;
-    for (int m = 0; m < MAX_MODS; m++) {
-        if (tr->mod[m].amount == 0 && free_slot < 0) free_slot = m;
-        if (tr->mod[m].amount && tr->mod[m].src >= MOD_LX && tr->mod[m].src <= MOD_RY) stick_slots++;
-    }
-    if (free_slot < 0) { ui_toast("Automation matrix is full (%d slots)", MAX_MODS); return; }
+    int stick_slots = 0;
+    for (int m = 0; m < tr->nmod; m++) if (tr->mod[m].amount && tr->mod[m].src >= MOD_LX && tr->mod[m].src <= MOD_RY) stick_slots++;
     static const int DST[8] = { P_M5, P_M6, P_M7, P_M2, P_M1, P_M8, P_SENDA, P_SENDB };
     int src = MOD_LX + (stick_slots % 4);
     int dst = DST[stick_slots % 8];
     undo_push(0);
     song_lock();
-    tr->mod[free_slot].src = (uint8_t)src;
-    tr->mod[free_slot].dst = (uint8_t)dst;
-    tr->mod[free_slot].amount = 64;
+    int at = mod_add(tr, src, dst, 64);
     tr->auto_write = 1;
     tr->armed = 1;
     song_unlock();
     if (g_song.rec_src != REC_NOTES) { song_lock(); g_song.rec_src = REC_NOTES; song_unlock(); cmd_send((Cmd){ CMD_REC_SRC, REC_NOTES, 0, 0, 0 }); }
     if (!g_ui.rec) rec_toggle();
-    ui_toast("AUTO %d: %s -> %s  \xC2\xB7  armed + REC  \xC2\xB7  PLAY over a MIDI clip and move the stick", free_slot + 1, MOD_SRC_NAME[src], track_param(t, dst));
+    ui_toast("AUTO %d: %s -> %s  \xC2\xB7  armed + REC  \xC2\xB7  PLAY over a MIDI clip and move the stick", at + 1, MOD_SRC_NAME[src], track_param(t, dst));
 }
 static int scale_note(int degree, int base_oct) {   /* degree 0.. in the song's scale */
     static const int MIN[7] = { 0, 2, 3, 5, 7, 8, 10 }, MAJ[7] = { 0, 2, 4, 5, 7, 9, 11 };
@@ -100,12 +101,3 @@ static int scale_note(int degree, int base_oct) {   /* degree 0.. in the song's 
     return 12 * (base_oct + 1) + g_song.key + (g_song.scale ? MAJ[d] : MIN[d]) + 12 * o;
 }
 
-void edit_pointer_knob(int param, int y, int top, int height) {
-    if (param < P_M1 || param > P_M8 || height <= 1 || g_ui.track < 0 || g_ui.track >= g_song.track_count) return;
-    int value = 127 - (y - top) * 127 / (height - 1);
-    undo_push(0);
-    set_param(g_ui.track, param, value);
-    g_ui.syn_row = 2 + (param - P_M1) / 4;
-    g_ui.syn_col = (param - P_M1) % 4;
-    g_ui.dirty = 1;
-}

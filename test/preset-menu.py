@@ -15,6 +15,7 @@ tmp = tempfile.TemporaryDirectory(prefix="d4a-presets-")
 ROOT = Path(tmp.name)
 
 def run(script, seconds=2.5, demo=0, data="data", **env):
+    env.setdefault("D4A_WAVE", str(WAVES))
     (ROOT / data).mkdir(exist_ok=True)
     e = dict(os.environ, D4A_TEST="1", D4A_DEMO=str(demo), D4A_DATA=str(ROOT / data), D4A_SECONDS=str(int(seconds + 1)),
              D4A_SCRIPT=script.replace("@", str(ROOT)), **env)
@@ -43,6 +44,20 @@ class Ch:
 
 def clips(name): return sum(l.startswith("clip ") for l in (ROOT / name).read_text().splitlines())
 def plays(log): return {int(a): b for a, b in re.findall(r"test: ch (\d+) \|.*\| plays (.*)", log)}
+
+# The checks below name places in the menu, so they run on the 51 sounds that songs saved before 1.3 can
+# mean. ALL is the whole library, and only the last menu check uses it.
+OLD = [
+    "808 BOOM", "ACID LINE", "ACID PLUCK", "ARP SPARKLE", "BERLIN SEQ", "CHIP LEAD", "CHORUS PWM PAD",
+    "DARK DRONE", "DEEP HOUSE PLUCK", "DONK", "DOWNLIFTER", "DUB SIREN", "FAT MONO LEAD", "FM GROWL",
+    "FM KEYS", "FOLD BEAST", "FUNK CLAV", "FUTURE PLUCK", "GLASS BELL", "GLASS PAD", "GLIDE LEAD", "HOOVER",
+    "HOUSE ORGAN", "HOUSE ORGAN BASS", "INIT", "KALIMBA", "LADDER BASS", "LASER ZAP", "MARIMBA", "METAL COMB",
+    "NOISE HAT", "NOISE RISER", "NOISE SNARE", "NYLON PLUCK", "POLY BRASS", "RAVE STAB", "REESE BASS",
+    "SCREAMER", "SINE KICK", "SPECTRAL DRIFT", "STRING MACHINE", "SUB BASS", "SUPERSAW", "SYNC LEAD",
+    "TECHNO STAB", "TINE E-PIANO", "TRANCE PAD", "WARM PAD", "WHISTLE", "WOBBLE", "ZAP TOM"]
+ALL, WAVES = WAVES, ROOT / "wave-51"
+WAVES.mkdir()
+for n in OLD: shutil.copy(ALL / f"{n}.w4p", WAVES)
 
 CAT = {"Bass": 1, "Keys": 2, "Pad": 3, "Lead": 4, "Pluck": 5}
 sounds = []
@@ -135,12 +150,13 @@ assert Ch("k1", 1).key() != Ch("k0", 1).key() and Ch("k2", 1).key() == Ch("k0", 
 print("MENU: opens on the sound, LITE beside WAVE4ALL, B restores, A = one undo step")
 
 # L2 / R2: eight at a time, stops at the ends
-s, end = taps(0.3, "X LEFT L2 RIGHT R2 A")      # BASS -> ALL keeps the sound (row 13), then +8
+ROWS = 16                                       # LITE sounds per category
+s, end = taps(0.3, "X LEFT L2 RIGHT R2 A")      # BASS -> ALL keeps the sound (the 6th of BASS), then +8
 run(f"{start},0:engine=0,{s},{end:.2f}:save=@/page")
-assert (Ch("page", 1).engine, Ch("page", 1).preset) == (2, 5), (Ch("page", 1).engine, Ch("page", 1).preset)
+assert (Ch("page", 1).engine, Ch("page", 1).preset) == divmod(ROWS + 5 + 8, ROWS), (Ch("page", 1).engine, Ch("page", 1).preset)
 s, end = taps(0.3, "X R2 R2 A")
 run(f"{start},0:engine=0,{s},{end:.2f}:save=@/last")
-assert (Ch("last", 1).engine, Ch("last", 1).preset) == (1, 7)
+assert (Ch("last", 1).engine, Ch("last", 1).preset) == (1, ROWS - 1)
 
 # all of WAVE4ALL's places taken: nothing changes, and A leaves no undo step
 s, end = taps(0.4, "X LEFT LEFT UP RIGHT DOWN UP A")
@@ -167,17 +183,17 @@ assert plays("test: ch 0 |" + two) == {0: "-", 1: "DONK", 2: "HOOVER", 3: "GLASS
 print("MENU: L2/R2 jump 8, WAVE4ALL full changes nothing, places survive a cancel")
 
 # every plugin's every sound can be reached and is what gets loaded
-want = {0: len(sounds), 1: 48, 2: 14, 3: 8, 4: 16}
+want = {0: len(list(ALL.glob("*.w4p"))), 1: 6 * ROWS, 2: 22, 3: 8, 4: 16}
 got = {}
 go = {0: "UP", 1: "", 2: "DOWN", 3: "DOWN DOWN", 4: "DOWN DOWN DOWN"}
 for plug, n in want.items():
     seen = []
     for first in range(0, n, 16):
         # to the plugin, its first category (L2 stops there), its first sound, then on from there
-        s, end = taps(0.2, f"X LEFT LEFT {go[plug]} RIGHT L2 L2 RIGHT " + "L2 " * 7 + "R2 " * (first // 8), 0.02)
+        s, end = taps(0.2, f"X LEFT LEFT {go[plug]} RIGHT L2 L2 RIGHT " + "L2 " * (n // 8 + 1) + "R2 " * (first // 8), 0.02)
         some = range(first, min(first + 16, n))
         for i in some: s += f",{end:.2f}:save=@/r{plug}-{i},{end + .02:.2f}:tap=DOWN"; end += 0.04
-        run(f"{start},0:engine=0,{s}", end + 0.3)
+        run(f"{start},0:engine=0,{s}", end + 0.3, D4A_WAVE=str(ALL))
         for i in some:
             c = Ch(f"r{plug}-{i}", 1)
             seen.append(c.sound if c.wave else (c.engine, c.preset, c.p[0] if plug == 4 else 0))

@@ -19,15 +19,21 @@ void ui_input_begin(UiInput *ui) {
 
 int ui_input_add(UiInput *ui, UiControl control) {
     if (ui->count >= (int)(sizeof ui->controls / sizeof ui->controls[0])) return -1;
+    control.flags |= ui->tag;
     ui->controls[ui->count] = control;
     return ui->count++;
 }
 
-int ui_input_hit(const UiInput *ui, int x, int y) {
+const UiControl *ui_input_at(const UiInput *ui, int x, int y) {
     /* Last registered control wins, allowing intentional overlays. */
     for (int i = ui->count - 1; i >= 0; i--)
-        if (contains(ui->controls[i].rect, x, y)) return ui->controls[i].id;
-    return -1;
+        if (contains(ui->controls[i].rect, x, y)) return &ui->controls[i];
+    return NULL;
+}
+int ui_input_hit(const UiInput *ui, int x, int y) { const UiControl *c = ui_input_at(ui, x, y); return c ? c->id : -1; }
+const UiControl *ui_input_find(const UiInput *ui, int id) {
+    for (int i = ui->count - 1; i >= 0; i--) if (ui->controls[i].id == id) return &ui->controls[i];
+    return NULL;
 }
 
 void ui_input_set_hover(UiInput *ui, int x, int y) {

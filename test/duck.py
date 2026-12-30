@@ -24,11 +24,12 @@ solo = "".join(",0:param=%d/20/0" % t for t in range(7))   # only AUDIO (channel
 flat = render(solo, "flat")
 mid = render(solo + ",0:param=7/%d/64" % 32, "mid64")          # EQ MID of BASS at 64 (flat)
 boost = render(solo + ",0:param=7/%d/127" % 32, "mid127")
-full = render("", "full")
-duck = render("".join(",0:param=%d/33/127" % t for t in range(1, 8)), "duck")
+quiet = ",0:param=0/20/25"                                      # the source, SUB, almost silent: DUCK follows its rhythm, not its level
+full = render(quiet, "full")
+duck = render(quiet + "".join(",0:param=%d/33/127" % t for t in range(1, 8)), "duck")
 assert abs(mid - flat) < flat * 0.002, (flat, mid)
 assert boost > flat * 1.2, (flat, boost)
-assert duck < full * 0.9, (full, duck)
+assert duck < full * 0.75, (full, duck)
 tp = [l for l in open(os.path.join(D, "duck.d4a")) if l.startswith("tp 7 ")][0].split()
 assert tp[2 + 32] == "64" and tp[2 + 33] == "127", tp[-4:]
 print("duck / eq mid: OK, EQ MID +12 dB: %.0f -> %.0f, DUCK on 7 channels: %.0f -> %.0f" % (flat, boost, full, duck))

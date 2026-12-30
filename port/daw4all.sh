@@ -42,6 +42,7 @@ mkdir -p "$D4A_DATA"
 # and the MUSIC root shows the same music folder decks4all uses (roms/music)
 export D4A_SAMPLES="$GAMEDIR/samples"
 export D4A_WAVE="$GAMEDIR/wave"            # WAVE engine presets (wave4all sounds)
+export D4A_KITS="$GAMEDIR/kits"            # drum kits (sample4all)
 export D4A_MUSIC="/$directory/music"
 mkdir -p "$D4A_SAMPLES"
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"

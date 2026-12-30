@@ -220,6 +220,7 @@ void wave_sync(void) {
         } else if (wave_loaded(t) == wave_sound(tr)) continue;
         if (wave_attach(t, wave_sound(tr), NULL) && tr->wmiss[0]) ui_toast("Sound not found: %s. %s plays INIT.", tr->wmiss, tr->name);
     }
+    for (int t = 0; t < g_song.track_count; t++) wave_wakes(t, g_song.tr[t].voice);
     if (over > was_short) ui_toast("WAVE4ALL: %d of %d in use. %d channel%s play%s LITE.", wave_count(), wave_max(), over, over == 1 ? "" : "s", over == 1 ? "s" : "");
     was_short = over;
 }

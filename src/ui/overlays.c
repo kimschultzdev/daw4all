@@ -72,12 +72,11 @@ static void draw_settings(void) {
     if (g_ui.set_page == SET_THEME) {
         int sy = y + h - foot - sw_h + u / 2;
         text(F_SEMI, S_SM, x + u / 2, sy - text_h(S_SM) - u / 4, FAINT, "PREVIEW");
-        Col sw[8] = { BG, PANEL2, TEXT, DIM, ACCENT, PLAYC, TRACKC[0], TRACKC[4] };
-        int swid = (w - u) / 8;
-        for (int i = 0; i < 8; i++) {
+        const Col sw[8] = { BG, PANEL2, TEXT, DIM, ACCENT, PLAYC, WARN, RECC }; int swid = (w - u) / 24;
+        for (int i = 0; i < 24; i++) {
             int sx = x + u / 2 + i * swid;
-            rbox(sx, sy, swid - 2, u, u / 5, sw[i]);
-            frame(sx, sy, swid - 2, u, 1, LINE2);
+            rbox(sx, sy, swid - 2, u, u / 5, i < 8 ? sw[i] : TRACKC[i - 8]);
+            if (i < 2) frame(sx, sy, swid - 2, u, 1, LINE2);
         }
     }
     text_fit(F_SEMI, S_SM, x + u / 2, y + h - foot, w - u, FAINT,
@@ -112,7 +111,7 @@ static void draw_matrix_pick(void) {
     rbox(x, y, w, h, u / 3, PANEL);
     frame(x, y, w, h, 1, ACCENT);
     char title[96];
-    snprintf(title, sizeof title, "%s   \xC2\xB7   SLOT %d", kind == 1 ? "MODULATION SOURCE" : "MODULATION DESTINATION", g_ui.mat_pick_row + 1);
+    snprintf(title, sizeof title, "%s   \xC2\xB7   ROUTE %d", kind == 1 ? "MODULATION SOURCE" : "MODULATION DESTINATION", g_ui.mat_pick_row + 1);
     text_fit(F_BOLD, S_MD, x + u / 2, y + u / 3, w - u, ACCENT, title);
 
     int ty = y + u * 3 / 2, th = u * 3 / 2;
@@ -123,10 +122,11 @@ static void draw_matrix_pick(void) {
         rbox(tx, ty, tw - 2, th, u / 5, on ? PANEL2 : PANEL);
         if (on) fill(tx, ty + th - 3, tw - 2, 3, ACCENT);
         text_c(F_BOLD, S_SM, tx + (tw - 2) / 2.f, vcen(S_SM, ty, th), on ? TEXT : FAINT, cats[i].name);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { tx, ty, tw - 2, th }, .id = UI_CTL_PICK_CAT_BASE + i });
     }
 
     const Track *tr = &g_song.tr[g_ui.track];
-    int cur = kind == 1 ? tr->mod[g_ui.mat_pick_row].src : tr->mod[g_ui.mat_pick_row].dst;
+    int cur = g_ui.mat_pick_row >= tr->nmod ? -1 : kind == 1 ? tr->mod[g_ui.mat_pick_row].src : tr->mod[g_ui.mat_pick_row].dst;
     int rh = text_h(S_MD) + u / 2;
     int ly = ty + th + u / 3;
     int rows = (y + h - ly - text_h(S_SM) - u) / rh;
@@ -143,7 +143,37 @@ static void draw_matrix_pick(void) {
         Col c = on ? TEXT : active ? ACCENT : mixc(TEXT, DIM, 0.3f);
         text_fit(F_BOLD, S_MD, x + u, vcen(S_MD, yy, rh - 2), w - u * 4, c, it->name);
         if (active) text_r(F_BOLD, S_SM, x + w - u, vcen(S_SM, yy, rh - 2), ACCENT, "CURRENT");
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { x + u / 4, yy, w - u / 2, rh - 2 }, .id = UI_CTL_OVERLAY_ROW_BASE + i });
     }
     text_fit(F_SEMI, S_SM, x + u / 2, y + h - text_h(S_SM) - u / 4, w - u, FAINT,
              "L/R or L1/R1 category   \xC2\xB7   up/down item   \xC2\xB7   A choose   \xC2\xB7   B back");
+}
+
+/* the computer keyboard's shortcuts, from the table that runs them */
+static void draw_keys_list(void) {
+    SDL_Rect b = g_lay.body;
+    const int u = g_lay.u, p = g_lay.pad, rh = text_h(S_SM) + p / 2 + 1, n = keys_shortcuts();
+    const char *g, *k, *what, *last = "";
+    int lines = 0, col = 0, w = b.w - 2 * p;
+    for (int i = 0; i < n; i++) if (keys_shortcut(i, &g, &k, &what)) { if (strcmp(g, last)) lines += 1 + (lines > 0); last = g; lines++; }
+    const int cols = w > u * 34 ? 2 : 1, per = (lines + cols - 1) / cols + 1, h = per * rh + u * 3;
+    if (w > u * 60) w = u * 60;
+    const int x0 = b.x + (b.w - w) / 2, y0 = b.y + (b.h - h) / 2 < b.y ? b.y : b.y + (b.h - h) / 2, cw = (w - u) / cols;
+    fill(b.x, b.y, b.w, b.h, alpha(BG, 170));
+    rbox(x0, y0, w, h, u / 3, PANEL); frame(x0, y0, w, h, 1, LINE2);
+    text(F_BOLD, S_MD, x0 + u / 2, y0 + u / 2, ACCENT, "KEYBOARD");
+    text_r(F_SEMI, S_SM, x0 + w - u / 2, y0 + u / 2, FAINT, "H or ESC closes");
+    int row = 0; last = "";
+    for (int i = 0; i < n; i++) {
+        if (!keys_shortcut(i, &g, &k, &what)) continue;
+        const int fresh = strcmp(g, last) != 0;
+        if (fresh) { if (row) row++; if (row + 2 > per && col + 1 < cols) { col++; row = 0; } }
+        else if (row >= per && col + 1 < cols) { col++; row = 0; }
+        const int x = x0 + u / 2 + col * cw;
+        if (fresh) { text(F_BOLD, S_SM, x, y0 + u * 2 + row * rh, FAINT, g); row++; last = g; }
+        const float kw = cw * .38f;
+        text_fit(F_BOLD, S_SM, x, y0 + u * 2 + row * rh, (int)kw - p, TEXT, k);
+        text_fit(F_SEMI, S_SM, x + kw, y0 + u * 2 + row * rh, cw - (int)kw - u / 2, DIM, what);
+        row++;
+    }
 }

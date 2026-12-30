@@ -63,6 +63,9 @@ for song in songs:
             assert list(map(int, fields[-3:])) == [64, 127, 64], (song, fields[-3:])
     # lines only newer versions write (tracks / arm / gen / swing ...) may appear; nothing may go
     # Appended LITE controls may extend old track parameter lines; previous values must remain intact.
+    routes = lambda l: l.split()[:2] + [g for g in (l.split()[2 + i:5 + i] for i in range(0, len(l.split()) - 2, 3)) if g != ["0"] * 3]
+    made = [routes(n) for n in new if n.startswith("mods ")]      # since 1.3.4 without the empty places
+    old = [l for l in old if not (l.startswith("mods ") and routes(l) in made)]
     missing = [l for l in old if l not in new and not any(n.startswith(l + ' ') for n in new)
                and not l.startswith(('fm ', 'gen4all'))]
     assert not missing, '%s lost: %s' % (song, missing[:5])

@@ -15,6 +15,8 @@ import sys
 import tempfile
 import wave
 
+SOUNDS = len(list((Path(__file__).resolve().parent.parent / "port/daw4all/wave").glob("*.w4p")))
+
 BIN = Path(sys.argv[1]).resolve()
 REF = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 RUN = os.environ.get("RUNNER", "").split()          # for example: wine64
@@ -52,7 +54,9 @@ def run(script, seconds=1, program=BIN, test=True, **env):
 
 log, rc = run("0:new")
 check("starts", rc == 0, (rc, log[-600:]))
-check("finds its 51 WAVE4ALL sounds", re.search(r"wave: 51 presets", log), log[-600:])
+check(f"finds its {SOUNDS} WAVE4ALL sounds", f"wave: {SOUNDS} presets" in log, log[-600:])
+log, rc = run("0:new,0:track=0,0:sound=2/1/4")
+check("finds its drum kits", rc == 0 and "kits: 909 PUNCH, " in log, log[-600:])
 check("puts the samples in Music/daw4all", all((home / "samples" / f).is_file() for f in ("PLUCK.wav", "DEMO_LOOP.wav")), list(user.rglob("*"))[:20])
 check("puts the guide there too", (home / "CONTROLS.md").is_file())
 check("leaves the current folder alone", not list((user / "elsewhere").iterdir()), list((user / "elsewhere").iterdir()))
@@ -100,7 +104,8 @@ if REF:
         check(f"{name} is as loud as the reference", abs(20 * math.log10(app / ref)) < 1, (app, ref))
 
 # the real start, not the test mode: window, audio and settings in their real places
-log, rc = run("", 6, test=False)
+# SDL's dummy video hangs under Wine (1.3.0 too), so a runner needs a screen, for example Xvfb; its window takes 7 s there
+log, rc = run("", 25 if RUN else 6, test=False, **({"SDL_VIDEODRIVER": "windows"} if RUN else {}))
 text = (home / "log.txt").read_text(errors="replace") if (home / "log.txt").exists() else ""
 check("a normal start keeps running", rc is None, (rc, log[-300:], text[-500:]))
 check("it opens a window and audio", "video:" in text and "audio" in text, text[-600:])

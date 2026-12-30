@@ -183,27 +183,13 @@ static double quad_dt(double *last, double t) {
     return dt < 0 ? 0 : dt > 0.05 ? 0.05 : dt;
 }
 
-/* panel-based stick mappings for the instrument surface */
-static void panel_stick_params(int panel, int out[6]) {
-    for (int i = 0; i < 6; i++) out[i] = -1;
-    switch (panel) {
-    case 0: out[0]=P_M1; out[1]=P_M2; out[2]=P_M3; out[3]=P_M4; out[4]=P_DETUNE; out[5]=P_LEVEL2; break;
-    case 1: out[0]=P_M5; out[1]=P_M6; out[2]=P_FDEC; out[3]=P_VELF; out[4]=P_DRIVE; out[5]=P_FKEY; break;
-    case 2: out[0]=P_ATK; out[1]=P_DEC; out[2]=P_SUS; out[3]=P_REL; out[4]=P_VOL; out[5]=P_ADEPTH; break;
-    case 3: out[0]=P_FATK;out[1]=P_FDCY;out[2]=P_FSUS;out[3]=P_FREL;out[4]=P_M7;out[5]=P_FCURVE;break;
-    case 4: out[0]=P_LFO_RATE;out[1]=P_LFO_AMT;out[2]=P_LFO_DEST;out[3]=P_LFO_SHAPE;break;
-    case 5: out[0]=P_LFO2_RATE;out[1]=P_LFO2_AMT;out[2]=P_LFO2_DEST;out[3]=P_LFO2_SHAPE;break;
-    default: break;
-    }
-}
-
 static void stick_knobs(double t) {
     static double last; static Quad q;
     double dt = quad_dt(&last, t);
     int active = g_ui.tab == TAB_SYNTH && !g_ui.overlay && g_ui.syn_row >= 2 && g_ui.syn_row <= 4;
     /* also active on the instrument surface panel view (e <= ENG_PLUCK) */
     int tr_idx = g_ui.track;
-    int inst_surf = active && tr_idx >= 0 && tr_idx < MAX_TRACKS && g_song.tr[tr_idx].engine <= ENG_PLUCK;
+    int inst_surf = active && tr_idx >= 0 && tr_idx < MAX_TRACKS && synth_surface(&g_song.tr[tr_idx]);
     if (!active) { atomic_store(&g_play.stick_edit, 0); memset(&q, 0, sizeof q); if (g_ui.tab == TAB_SYNTH) g_ui.quad_on = 0; return; }
     atomic_store(&g_play.stick_edit, 1);
     g_ui.quad_on = 1;
@@ -211,10 +197,8 @@ static void stick_knobs(double t) {
     if (tr < 0 || tr >= MAX_TRACKS) return;
     float ax[4]; quad_axes(ax);
     if (inst_surf) {
-        /* Four axes edit a four-knob window over six controls; LFOs stay 1-4. */
-        int params[6];
-        panel_stick_params(g_ui.syn_panel, params);
-        int bank = g_ui.syn_panel < 4 ? g_ui.syn_knob_bank : 0;
+        int params[6], bank;                          /* four of the panel's settings: synth_panel */
+        synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, params, &bank);
         for (int i = 0; i < 4; i++) {
             int k = params[i + bank];
             if (k < 0) continue;
@@ -242,12 +226,6 @@ static void stick_knobs(double t) {
 
 /* MIX: the strip under the cursor follows the sticks, no modifier needed (the track's own
  * stick assignments pause meanwhile). */
-static uint8_t *mix_fx_ref(int ch, int row) {
-    if (ch == MIX_FX_A) return row == 0 ? &g_song.dly_time : row == 1 ? &g_song.dly_fb : row == 2 ? &g_song.ret_a : NULL;
-    if (ch == MIX_FX_B) return row == 0 ? &g_song.rev_size : row == 1 ? &g_song.rev_damp : row == 2 ? &g_song.ret_b : NULL;
-    if (ch == MIX_MASTER) return row == 0 ? &g_song.comp : row == 6 ? &g_song.master_vol : NULL;
-    return NULL;
-}
 /* the four rows each axis drives on this strip (-1 = none); MIX_ROW_PARAM order:
  * 0 COMP, 1 SEND A, 2 SEND B, 3 EQ LO, 4 EQ HI, 5 PAN, 6 VOL */
 void mix_quad_rows(int ch, int row, int out[4]) {
@@ -255,7 +233,7 @@ void mix_quad_rows(int ch, int row, int out[4]) {
     if (ch >= 0 && ch < g_song.track_count) {
         if (row == 0 || row == 3 || row == 4 || row == 11 || row == 12) { out[0] = 0; out[1] = 3; out[2] = 11; out[3] = 4; }
         else if (row >= 0 && row <= 6) { out[0] = 5; out[1] = 6; out[2] = 2; out[3] = 1; }
-    } else if (ch == MIX_FX_A || ch == MIX_FX_B) { out[0] = 0; out[1] = 1; out[3] = 2; }
+    } else if (ch == MIX_FX_A || ch == MIX_FX_B) { out[0] = 0; out[1] = 1; out[2] = 3; out[3] = 2; }
     else if (ch == MIX_MASTER) { out[0] = 0; out[1] = 6; }
 }
 static void mix_stick_knobs(double t) {
@@ -273,13 +251,8 @@ static void mix_stick_knobs(double t) {
         if (row < 0) continue;
         int st = quad_step(&q, i, (ch + 4) * 100 + row, ax[i], dt, 210.f);
         if (!st) continue;
-        uint8_t *ref = ch >= 0 && ch < g_song.track_count ? &g_song.tr[ch].p[MIX_ROW_PARAM[row]] : mix_fx_ref(ch, row);
-        if (!ref) continue;
-        int nv = clampi(*ref + st, 0, 127);
-        if (nv == *ref) continue;
-        undo_push(850 + (ch + 4) * 100 + row);
-        song_lock(); *ref = (uint8_t)nv; song_unlock();
-        g_ui.dirty = 1;
+        uint8_t *ref = mix_ref(ch, row);
+        if (ref && clampi(*ref + st, 0, 127) != *ref) mix_turn(ch, row, st);
     }
 }
 
@@ -296,7 +269,7 @@ static int erase_hits(const Clip *c, const Note *n, double x0, double x1) {   /*
 static void erase_notes(double x0, double x1) {
     for (int t = 0; t < g_song.track_count; t++) {
         if (!g_song.tr[t].armed) continue;
-        for (int ci = 0; ci < MAX_CLIPS; ci++) {
+        for (int ci = 0; ci < g_song.clip_top; ci++) {
             Clip *c = &g_song.clip[ci];
             if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
             if (c->start >= x1 || c->start + c->len <= x0) continue;
@@ -353,8 +326,8 @@ static void countin_tick(void) {
 static uint64_t song_hash(void) {
     const unsigned char *b = (const unsigned char *)&g_song;
     uint64_t h = 1469598103934665603ull;
-    for (size_t i = 0; i + 4 <= sizeof g_song; i += 4) {
-        uint32_t w; memcpy(&w, b + i, 4);
+    for (size_t i = 0, n = song_size(&g_song); i + 8 <= n; i += 8) {
+        uint64_t w; memcpy(&w, b + i, 8);
         h = (h ^ w) * 1099511628211ull;
     }
     for (int i = 0; i < MAX_SAMPLES; i++)
@@ -380,10 +353,13 @@ static void autosave_tick(double t) {
 }
 
 void edit_tick(double t) {
+    { int see = g_ui.tab == TAB_SYNTH && is_wave_track(g_ui.track) ? g_ui.track : -1;      /* the scope */
+      if (atomic_exchange(&g_play.scope_track, see) != see) atomic_store(&g_play.scope_live, 0); }
     if (g_aud.track >= 0 && t >= g_aud.off_at) { cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 }); g_aud.track = -1; }
     if (g_render_at > 0 && t >= g_render_at) { g_render_at = 0; if (g_ui.clip >= 0) audio_clip_render(g_ui.clip); g_ui.dirty = 1; }
     atomic_store(&g_play.cur_track, g_ui.track);
     atomic_store(&g_play.fx_layer, pad_fx() ? 1 : g_ui.tab == TAB_PERFORM && !g_ui.overlay ? 2 : 0);
+    live_sticks();
     stick_grid(t);
     stick_zoom_loop(t);
     int bits = 0;
@@ -397,6 +373,7 @@ void edit_tick(double t) {
     gen_sticks(t);
     gen_frame();
     wave_sync();
+    kits_sync();
     rec_sticks();
     int pl = playing();
     if (g_rec_was_playing && !pl && atomic_load(&g_rec_on) && atomic_load(&g_rec_frames) > 0) {
@@ -418,8 +395,14 @@ static void app_settings_save(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
     FILE *f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\ndesktop_layout %d\nui_scale %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock), g_ui_config.desktop_layout, g_ui_config.scale);
+    fprintf(f, "link %d\ntheme %d\nengine %d\nwavemax %d\ncountin %d\nrecmode %d\nrecq %d\ntour %d\naudioblock %d\nmidiclock %d\ndesktop_layout %d\nui_scale %d\nui_size %d\nsplit %d\nkeys %d\nwin_w %d\nwin_h %d\nfull %d\n", link_enabled(), theme_current(), g_wave_mode, wave_max(), g_countin, g_rec_replace, g_rec_quant, g_tour >= 0 ? 0 : 1, g_audio_block_pref, atomic_load(&g_midi_clock), g_ui_config.desktop_layout, ui_config_old_scale(g_ui_config.size), g_ui_config.size, g_ui_config.split, g_ui_config.keys, g_ui_config.win_w, g_ui_config.win_h, g_ui_config.full);
     fclose(f);
+}
+void ui_size_set(int size) {
+    if (size == g_ui_config.size) { ui_toast("UI size %d %%: this screen allows no more", size); return; }
+    g_ui_config.size = size;
+    ui_relayout(); app_settings_save();
+    ui_toast("UI size %d %%", size);
 }
 static void app_settings_load(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/settings.conf", g_data);
@@ -430,7 +413,7 @@ static void app_settings_load(void) {
         if (!strcmp(k, "link") && v) { link_enable(1); link_set_tempo(g_song.bpm); }
         else if (!strcmp(k, "theme")) theme_set(v);
         else if (!strcmp(k, "engine")) g_wave_mode = v ? 1 : 0;   /* no line = LITE (first start) */
-        else if (!strcmp(k, "wavemax")) wave_set_max(clampi(v, 1, 8));
+        else if (!strcmp(k, "wavemax")) wave_set_max(clampi(v, 1, WAVE_MAX_TRACKS));
         else if (!strcmp(k, "countin")) g_countin = clampi(v, 0, 2);
         else if (!strcmp(k, "recmode")) g_rec_replace = v ? 1 : 0;
         else if (!strcmp(k, "recq")) g_rec_quant = clampi(v, 0, 2);
@@ -468,7 +451,7 @@ void demo_load_audio(void) {
         if (ci >= 0) g_song.clip[ci].sample = (int16_t)si;
     }
     song_unlock();
-    for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i);
+    for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].kind == CLIP_AUDIO) audio_clip_render(i);
     d4a_log("demo audio: DEMO_LOOP.wav (CC0 placeholder) on %s", g_song.tr[t].name);
 }
 

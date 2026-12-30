@@ -138,7 +138,7 @@ static void rec_sticks(void) {
     /* First choice: matrix slots whose source is a stick. The lane stores the
      * destination value the performance reaches, so it plays back without the
      * stick being held. */
-    for (int m = 0; m < MAX_MODS && wrote < NLANES; m++) {
+    for (int m = 0; m < tr->nmod && wrote < NLANES; m++) {
         const ModSlot *ms = &tr->mod[m];
         if (!ms->amount || ms->src < MOD_LX || ms->src > MOD_RY || ms->dst >= NPARAMS) continue;
         int axis = ms->src - MOD_LX;
@@ -157,8 +157,7 @@ static void rec_sticks(void) {
     /* No stick matrix? Keep the two assignable left-stick parameters working. */
     if (wrote == 0) {
         for (int a = 0; a < NLANES; a++) {
-            int v = atomic_load(&g_play.stick[a]);
-            if (a == 1) v = -v;
+            int v = stick_channel(a);
             if (v > -60 && v < 60) continue;
             int k = tr->stick_p[a];
             if (k >= NPARAMS) continue;

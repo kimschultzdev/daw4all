@@ -10,7 +10,7 @@
  *      (sample-accurate: a note starts on its own sample inside the block)
  *   -> per track: synth voices (mono) + audio clips (stereo)
  *      -> 2-band EQ -> volume / pan -> mute / solo -> send A, send B
- *   -> send A = tempo-synced ping-pong delay, send B = reverb
+ *   -> send A and send B: one effect each, a delay and a reverb unless changed (fx.c)
  *   -> master: stick FX (DJ filter, echo throw, beat roll), glue
  *      compressor, peak limiter, volume
  *   -> metronome, recorder, output.
@@ -25,20 +25,34 @@
  * audio_render() is the whole engine: the SDL callback, the offline test
  * mode and the WAV export all call it, so they all sound the same. */
 #include "daw.h"
+#include "fx.h"
+#include "live.h"
 #include "wave.h"
 #include "midiclock.h"
 #include <math.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sched.h>
+#endif
 
 #if defined(__aarch64__)
 /* flush denormals to zero: decaying filters / reverbs otherwise hit slow
  * denormal maths on ARM cores and the CPU load jumps in quiet passages */
 static void ftz_on(void) { uint64_t r; __asm__ volatile("mrs %0, fpcr" : "=r"(r)); r |= 1 << 24; __asm__ volatile("msr fpcr, %0" ::"r"(r)); }
+static uint64_t fp_get(void) { uint64_t r; __asm__ volatile("mrs %0, fpcr" : "=r"(r)); return r; }
+static void fp_set(uint64_t r) { __asm__ volatile("msr fpcr, %0" ::"r"(r)); }
+static void cpu_pause(void) { __asm__ volatile("yield"); }
 #elif defined(__x86_64__) || defined(__i386__)
 #include <xmmintrin.h>
 static void ftz_on(void) { _mm_setcsr(_mm_getcsr() | 0x8040); }
+static uint64_t fp_get(void) { return _mm_getcsr() & ~0x3Fu; }      /* without the sticky error flags */
+static void fp_set(uint64_t r) { _mm_setcsr((unsigned)r); }
+static void cpu_pause(void) { _mm_pause(); }
 #else
 static void ftz_on(void) {}
+static uint64_t fp_get(void) { return 0; }
+static void fp_set(uint64_t r) { (void)r; }
+static void cpu_pause(void) {}
 #endif
 
 PlayState g_play;
@@ -46,12 +60,19 @@ int g_rate = 44100;
 
 /* synth.c */
 extern float g_tp[MAX_TRACKS][NPARAMS];
-extern int   g_teng[MAX_TRACKS];
+extern int   g_teng[MAX_TRACKS], g_tvoice[MAX_TRACKS];
 void synth_init(int rate);
 void synth_note_on(int t, int note, int vel, int delay, int gate);
 void synth_note_off(int t, int note);
 void synth_all_off(int hard);
 int  synth_render_track(int t, float *l, float *r, int n);
+int  synth_render_job(int t, float *l, float *r, int n);
+int  synth_job_on(int t);
+int  synth_wave_on(int t);
+int  synth_render_wave(int t, float *l, float *r, int n);
+#include "lite/lite.h"
+enum { JOB_LITE = 64 };                  /* job numbers from here on are LITE groups */
+int  synth_job_heavy(void);
 int  synth_active(void);
 void synth_midi_tick(int n);
 
@@ -81,13 +102,17 @@ static int cmd_recv(Cmd *c) {
  * even the mixer and the UI meters can keep using the previous block. */
 typedef struct {
     uint8_t track_count, muted[MAX_TRACKS];
-    uint8_t master_vol, dly_time, dly_fb, rev_size, rev_damp, comp, ret_a, ret_b;
+    float   trim[MAX_TRACKS];
+    uint8_t master_vol, comp, ret_a, ret_b;
+    FxSet   fx[NRETURNS];
+    uint8_t live_fx[LIVE_SLOTS], live_set[LIVE_SLOTS];
+    uint8_t duck_rel;                                     /* the source is a channel from 1.3.4 or later */
     int8_t  duck_src;                                     /* 1.25: the channel DUCK follows */
 } MixState;
 static MixState mix_state;
 
 /* ---- engine state (audio thread only) -------------------------------------- */
-#define BLK 64
+#define BLK 128              /* longest segment. Songs without a WAVE4ALL channel use 64, see audio_render */
 typedef struct { int mode, clip; double t0; int pend, pend_clip; double pend_at; } Launch;   /* PERFORM state per track */
 typedef struct { int ci; int32_t start, len; double launch_t0; int launched; } AudioPlay;
 static double g_link_beat0, g_link_tick0;
@@ -108,38 +133,14 @@ static struct {
     AudioPlay ap[MAX_TRACKS];
     float   eqlo[MAX_TRACKS][2], eqhi[MAX_TRACKS][2];   /* EQ filter states */
     float   eqm[MAX_TRACKS][2][2];                        /* 1.25 EQ MID: band-pass state per side */
-    float   duck_env, duck_g[MAX_TRACKS];                 /* 1.25 ducking: the source's level, each channel's gain */
+    float   duck_env, duck_ref, duck_g[MAX_TRACKS];                 /* 1.25 ducking: the source's level, each channel's gain */
     float   tc_env[MAX_TRACKS], tc_gain[MAX_TRACKS];    /* channel compressor: level follower, gain now */
-    float   peak[MAX_TRACKS + 1];
+    float   peak[NMETERS];
     float   mod_lfo[MAX_TRACKS];    /* phase of the matrix LFO, one per track */
     /* master */
     float   comp_env, lim_gain;
-    float   fic1[2], fic2[2];   /* DJ filter */
-    float   roll_buf[2 * 48000]; int roll_len, roll_pos, roll_on;
     int     rec_src;
 } E;
-
-/* send effects */
-#define DLY_MAX (2 * 48000 + 64)
-static float dly[2][DLY_MAX]; static int dly_w; static float dly_lp[2];
-/* Send B reverb: 4 allpasses per side diffuse the input into an 8-line
- * feedback delay network (13-56 ms at 44.1 kHz). A Hadamard matrix mixes the
- * lines without loss; each line's gain gives the RT60 SIZE asks for (the same
- * times as the old comb reverb) and a one-pole low-pass is DAMP. */
-#define NDIF 4
-#define DIF_MAX 1400
-#define FDN_N 8
-#define FDN_MAX 6000
-#define FDN_OUT 0.205f
-static const int DIF_L[NDIF] = { 547, 433, 331, 199 }, DIF_R[NDIF] = { 571, 457, 349, 211 };
-static const int FDN_LEN[FDN_N] = { 577, 797, 1051, 1307, 1601, 1913, 2203, 2477 };
-static float dif_buf[2][NDIF][DIF_MAX], fdn_buf[FDN_N][FDN_MAX], fdn_lp[FDN_N];
-static int dif_len[2][NDIF], dif_i[2][NDIF], fdn_len[FDN_N], fdn_i[FDN_N];
-static inline void fwht8(float *v) {
-    for (int h = 1; h < 8; h <<= 1)
-        for (int i = 0; i < 8; i += h << 1)
-            for (int j = i; j < i + h; j++) { float a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; }
-}
 
 /* recorder (REC_MIX / REC_INPUT): 16-bit stereo, buffer set up by the UI before arming */
 int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; double g_rec_start_tick;
@@ -179,23 +180,6 @@ static void click_build(void) {
     E.click_i = E.click_len;
 }
 
-static void fx_build(void) {
-    double k = g_rate / 44100.0;
-    for (int c = 0; c < 2; c++)
-        for (int i = 0; i < NDIF; i++) {
-            int n = (int)((c ? DIF_R : DIF_L)[i] * k);
-            dif_len[c][i] = n < 1 ? 1 : n > DIF_MAX ? DIF_MAX : n; dif_i[c][i] = 0;
-        }
-    for (int i = 0; i < FDN_N; i++) {
-        int n = (int)(FDN_LEN[i] * k);
-        fdn_len[i] = n < 1 ? 1 : n > FDN_MAX ? FDN_MAX : n; fdn_i[i] = 0;
-    }
-    memset(fdn_lp, 0, sizeof fdn_lp);
-    memset(dly_lp, 0, sizeof dly_lp);
-    dly_w = 0;
-    memset(dif_buf, 0, sizeof dif_buf); memset(fdn_buf, 0, sizeof fdn_buf); memset(dly, 0, sizeof dly);
-}
-
 static void set_tempo(double bpm) {
     E.bpm = bpm < 20 ? 20 : bpm > 300 ? 300 : bpm;
     E.spt = 60.0 * g_rate / (E.bpm * TPB);
@@ -220,9 +204,9 @@ static void apply(const Cmd *c) {
     case CMD_NOTE_ON: synth_note_on(c->i, c->j, c->k, 0, -1); break;
     case CMD_NOTE_OFF: synth_note_off(c->i, c->j); break;
     case CMD_ALL_OFF: synth_all_off(c->i); break;
-    case CMD_LAUNCH: {   /* i = track, j = clip (or LAUNCH_FOLLOW / LAUNCH_STOP), quantised to the next bar */
+    case CMD_LAUNCH: {   /* i = track, j = clip (or LAUNCH_FOLLOW / LAUNCH_STOP), k = the grid it waits for in ticks, 0 = now */
         Launch *l = &E.ln[c->i];
-        double at = E.playing ? ceil((E.tick + 0.01) / BAR_TICKS) * BAR_TICKS : E.tick;
+        double at = E.playing && c->k > 0 ? ceil((E.tick + 0.01) / c->k) * c->k : E.tick;
         l->pend = 1; l->pend_clip = c->j; l->pend_at = at;
         break;
     }
@@ -274,7 +258,7 @@ static void sched_clip(int t, const Clip *c, double l0, double l1, double base, 
 static int first_clip[MAX_TRACKS], next_clip[MAX_CLIPS];
 static void index_clips(const Song *s) {
     for (int t = 0; t < MAX_TRACKS; t++) first_clip[t] = -1;
-    for (int i = MAX_CLIPS - 1; i >= 0; i--) {
+    for (int i = s->clip_top - 1; i >= 0; i--) {
         const Clip *c = &s->clip[i];
         if (!c->used || c->track >= s->track_count) continue;
         next_clip[i] = first_clip[c->track];
@@ -332,7 +316,7 @@ static int active_clip(int t, double tick, int kind, double *local) {
 }
 
 /* per-block parameter update, song locked: song value -> automation -> stick */
-static float mod_source(int src, int t, float lfo) {
+static float mod_source(int src, float lfo) {
     int bits = atomic_load_explicit(&g_play.mod_buttons, memory_order_relaxed);
     switch (src) {
     case MOD_LFO: return lfo;
@@ -350,7 +334,6 @@ static float mod_source(int src, int t, float lfo) {
     case MOD_BTN_L2: return (bits & 64) ? 1.f : 0.f;
     case MOD_BTN_R2: return (bits & 128) ? 1.f : 0.f;
     }
-    (void)t;
     return 0;
 }
 
@@ -368,7 +351,8 @@ static uint64_t sm_mask(int engine, int wave) {
         static const uint8_t ALWAYS[] = { P_LEVEL1, P_LEVEL2, P_DETUNE, P_DRIVE, P_LFO_RATE, P_LFO_AMT, P_NOISE,
                                           P_VOL, P_PAN, P_SENDA, P_SENDB, P_EQLO, P_EQHI, P_COMP, P_EQMID, P_DUCK,
                                           P_FATK, P_FDCY, P_FSUS, P_FREL, P_FKEY, P_ADEPTH, P_FCURVE,
-                                          P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, P_LFO_SHAPE };
+                                          P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, P_LFO_SHAPE,
+                                          P_FM, P_CHORUS };
         for (unsigned i = 0; i < sizeof ALWAYS; i++) all |= 1ull << ALWAYS[i];
         for (int e = 0; e < NENGINES; e++) {
             uint64_t m = all;
@@ -398,25 +382,27 @@ static void update_params(int locked, int n) {
     const Song *s = &g_song;
     if (E.playing) index_clips(s);
     mix_state = (MixState){ .track_count = s->track_count, .master_vol = s->master_vol,
-        .dly_time = s->dly_time, .dly_fb = s->dly_fb, .rev_size = s->rev_size,
-        .rev_damp = s->rev_damp, .comp = s->comp, .ret_a = s->ret_a, .ret_b = s->ret_b,
-        .duck_src = (int8_t)duck_source(s) };
+        .comp = s->comp, .ret_a = s->ret_a, .ret_b = s->ret_b,
+        .fx = { { .type = s->fx_type[0], .p = { s->dly_time, s->dly_fb, s->fx_p3[0] }, .key = s->key, .major = s->scale },
+                { .type = s->fx_type[1], .p = { s->rev_size, s->rev_damp, s->fx_p3[1] }, .key = s->key, .major = s->scale } },
+        .duck_src = (int8_t)duck_source(s), .duck_rel = s->tr[duck_source(s)].voice };
     if (E.playing && s->menv.n) {                 /* master lane */
         uint8_t v = (uint8_t)(env_value(&s->menv, E.tick) + 0.5f);
         if (s->menv.param == MENV_VOL) mix_state.master_vol = v;
         else if (s->menv.param == MENV_RET_A) mix_state.ret_a = v;
         else mix_state.ret_b = v;
     }
+    memcpy(mix_state.live_fx, s->live_fx, sizeof s->live_fx); memcpy(mix_state.live_set, s->live_set, sizeof s->live_set);
     int any_solo = 0;
-    for (int t = 0; t < s->track_count; t++) any_solo |= s->tr[t].solo;
+    for (int t = 0; t < s->track_count; t++) { any_solo |= s->tr[t].solo; mix_state.trim[t] = s->tr[t].trim ? exp2f(s->tr[t].trim * 0.0830482f) : 1; }   /* half dB */
     float sm_a = n > 0 ? 1.f - expf(-(float)n / (SMOOTH_MS * 0.001f * g_rate)) : 0.f;
     int cur = atomic_load_explicit(&g_play.cur_track, memory_order_relaxed);
-    float sx = atomic_load_explicit(&g_play.stick[0], memory_order_relaxed) / 1000.f;
-    float sy = -atomic_load_explicit(&g_play.stick[1], memory_order_relaxed) / 1000.f;
+    float sx = atomic_load_explicit(&g_play.live[0], memory_order_relaxed) / 1000.f;
+    float sy = -atomic_load_explicit(&g_play.live[1], memory_order_relaxed) / 1000.f;
     for (int t = 0; t < s->track_count; t++) {
         const Track *tr = &s->tr[t];
         mix_state.muted[t] = tr->mute || (any_solo && !tr->solo);
-        g_teng[t] = tr->engine;
+        g_teng[t] = tr->engine; g_tvoice[t] = tr->voice;
         if (tr->engine == ENG_SA) synth_sa_snapshot(t, tr);
         for (int k = 0; k < NPARAMS; k++) g_tp[t][k] = tr->p[k] * (1.f / 127);
         if (E.playing && tr->env.n && tr->env.param < NPARAMS)   /* channel lane; clip lanes below win */
@@ -443,6 +429,7 @@ static void update_params(int locked, int n) {
         int zoom_layer = atomic_load_explicit(&g_play.zoom_layer, memory_order_relaxed);
         if (t == cur && !stick_edit && fx_layer != 1 && !zoom_layer) {   /* left stick: moves two settings from where they are */
             float d[2] = { sx, sy };
+            if (fx_layer == 2) for (int a = 0; a < 2; a++) d[a] = live_channel_axis(s->live_fx, a, d[a]);
             for (int a = 0; a < 2; a++) {
                 int k = tr->stick_p[a];
                 if (k >= NPARAMS || d[a] == 0) continue;
@@ -454,15 +441,20 @@ static void update_params(int locked, int n) {
         float rate = 0.05f * exp2f(8.643856f * tr->p[P_LFO_RATE] / 127.f);
         E.mod_lfo[t] += rate * n / g_rate;
         if (E.mod_lfo[t] >= 1) E.mod_lfo[t] -= (int)E.mod_lfo[t];
-        float lfo = sinf(6.2831853f * E.mod_lfo[t]);
-        for (int m = 0; m < MAX_MODS; m++) {
+        if (tr->nmod || t == cur) {
+        float srcs[NMODSRC];
+        const float lfo = sinf(6.2831853f * E.mod_lfo[t]);
+        for (int k = 0; k < NMODSRC; k++) srcs[k] = mod_source(k, lfo);
+        if (t == cur) for (int k = 0; k < NMODSRC; k++) atomic_store_explicit(&g_play.mod_now[k], (int)(srcs[k] * 1000), memory_order_relaxed);
+        for (int m = 0; m < tr->nmod; m++) {
             const ModSlot *ms = &tr->mod[m];
             if (!ms->amount || ms->dst >= NPARAMS) continue;
             if (zoom_layer == 2 && ((ms->src >= MOD_LX && ms->src <= MOD_RY) || ms->src == MOD_BTN_R2)) continue;
-            float srcv = mod_source(ms->src, t, lfo);
+            float srcv = srcs[ms->src < NMODSRC ? ms->src : 0];
             if (srcv == 0) continue;
             float v = g_tp[t][ms->dst] + srcv * ((float)ms->amount / 127.f);
             g_tp[t][ms->dst] = v < 0 ? 0 : v > 1 ? 1 : v;
+        }
         }
         smooth_params(t, tr, sm_a);
         /* audio clip snapshot for this block */
@@ -476,18 +468,151 @@ static void update_params(int locked, int n) {
 }
 
 /* ---- the render loop ---------------------------------------------------------- */
-static float tbuf[2][BLK], abuf[2][BLK], mix[2][BLK], snda[2][BLK], sndb[2][BLK];
+static float abuf[2][BLK], mix[2][BLK], snda[2][BLK], sndb[2][BLK];
 
 static inline float soft(float x) { return x > 1.5f ? 1 : x < -1.5f ? -1 : x - x * x * x * (4.f / 27); }
 
+/* ---- voices on more than one core -----------------------------------------------
+ * One WAVE4ALL engine costs up to a whole core of the R36, so each channel's engine is a job; the LITE
+ * voices of all channels are cut into groups of four, each a job (lite/render.h). The audio
+ * thread renders everything else, takes jobs too, waits for the rest and mixes in channel order:
+ * the result is the same whichever thread did what. Helpers sleep between callbacks and poll
+ * inside one, because a segment is over before a sleeping thread would wake up. */
+static float tbuf[MAX_TRACKS][2][BLK], wbuf[MAX_TRACKS][2][BLK];
+static int   tvoices[MAX_TRACKS], wvoices[MAX_TRACKS];
+static struct {
+    SDL_sem *wake;
+    SDL_Thread *th[6];
+    int helpers, n; uint8_t track[128];   /* a channel, or JOB_LITE + a group of LITE voices */
+    uint64_t fp;                          /* the audio thread's float mode, so helpers round alike */
+    atomic_int open, done, quit;
+    atomic_uint ticket;                   /* segment number << 16 | jobs << 8 | next job */
+} J;
+
+int audio_cores(void) {
+    static int n;
+    if (!n) {
+        const char *e = getenv("D4A_CORES");
+        n = e ? atoi(e) : D4A_CONSOLE ? 1 : SDL_GetCPUCount();
+        if (n < 1) n = 1;
+    }
+    return n;
+}
+static int job_take(void) {               /* one job, if there is one */
+    unsigned k = atomic_load_explicit(&J.ticket, memory_order_acquire);
+    if ((k & 255) >= (k >> 8 & 255)) return 0;
+    if (!atomic_compare_exchange_strong_explicit(&J.ticket, &k, k + 1, memory_order_acq_rel, memory_order_relaxed)) return 1;
+    int t = J.track[k & 255];             /* the job is ours: track, n and fp stay put until it is done */
+    fp_set(J.fp);
+    if (t >= JOB_LITE) lite_group(t - JOB_LITE);          /* four LITE voices, of any channels */
+    else { memset(wbuf[t], 0, sizeof wbuf[t]); wvoices[t] = synth_render_wave(t, wbuf[t][0], wbuf[t][1], J.n); }
+    atomic_fetch_add_explicit(&J.done, 1, memory_order_release);
+    return 1;
+}
+static void jobs_close(void) { atomic_store_explicit(&J.open, 0, memory_order_release); }
+static void job_idle(int *spins) {
+    if (++*spins < 64) cpu_pause(); else {                         /* let the screen have the core if it wants it */
+        *spins = 0;
+#ifdef _WIN32
+        SDL_Delay(0);
+#else
+        sched_yield();
+#endif
+    }
+}
+static int job_thread(void *u) {
+    (void)u;
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
+    for (;;) {
+        SDL_SemWait(J.wake);
+        if (atomic_load_explicit(&J.quit, memory_order_acquire)) return 0;
+        for (int spins = 0; atomic_load_explicit(&J.open, memory_order_acquire); ) {
+            if ((atomic_load_explicit(&J.ticket, memory_order_acquire) & 255) < (atomic_load_explicit(&J.ticket, memory_order_acquire) >> 8 & 255)) {
+                if (job_take()) spins = 0;
+            } else job_idle(&spins);
+        }
+    }
+}
+/* before SDL_Quit, which forgets its threads: a helper must not call SDL while the process is torn down */
+static void jobs_quit(void) {
+    atomic_store_explicit(&J.quit, 1, memory_order_release);
+    jobs_close();
+    for (int i = 0; i < J.helpers; i++) SDL_SemPost(J.wake);
+    for (int i = 0; i < J.helpers; i++) SDL_WaitThread(J.th[i], NULL);
+    J.helpers = 0;
+}
+static void jobs_init(void) {
+    if (J.wake) return;
+    J.wake = SDL_CreateSemaphore(0);
+    int want = audio_cores() >= 4 ? audio_cores() - 2 : audio_cores() - 1;      /* on four cores: one stays free for the screen */
+    if (want > 6) want = 6;
+    for (int i = 0; J.wake && i < want; i++) {
+        if (!(J.th[i] = SDL_CreateThread(job_thread, "wave", NULL))) break;
+        J.helpers++;
+    }
+}
+static void jobs_open(void) {
+    atomic_store_explicit(&J.open, 1, memory_order_release);
+    for (int i = 0; i < J.helpers; i++) SDL_SemPost(J.wake);
+}
+/* every channel's sound for this segment -> tbuf, tvoices */
+/* D4A_BENCH: where the time goes, by part */
+int g_parts_on; double g_parts[NPARTS_T]; static Uint64 g_part_t;
+static void part_mark(int k) { Uint64 t = SDL_GetPerformanceCounter(); if (k >= 0) g_parts[k] += (double)(t - g_part_t); g_part_t = t; }
+#define PART(k) do { if (g_parts_on) part_mark(k); } while (0)
+/* the channel the SYNTH page shows, for its picture. Costs nothing while nobody looks. */
+static void scope_put(int t, const float *l, const float *r, int n) {
+    if (t != atomic_load_explicit(&g_play.scope_track, memory_order_relaxed)) return;
+    unsigned at = atomic_load_explicit(&g_play.scope_at, memory_order_relaxed);
+    if (!l && !atomic_load_explicit(&g_play.scope_live, memory_order_relaxed)) return;
+    int loud = 0;
+    for (int i = 0; i < n; i++) {
+        float x = l ? (l[i] + r[i]) * 16000 : 0; int v = (int)(x > 32000 ? 32000 : x < -32000 ? -32000 : x);
+        loud |= v; atomic_store_explicit(&g_play.scope[(at + (unsigned)i) % SCOPE_N], (short)v, memory_order_relaxed);
+    }
+    static int quiet; quiet = loud ? 0 : quiet + n;                  /* the ring is empty before the picture stops */
+    atomic_store_explicit(&g_play.scope_live, quiet < SCOPE_N, memory_order_relaxed);
+    atomic_store_explicit(&g_play.scope_at, at + (unsigned)n, memory_order_release);
+}
+static void render_tracks(int tracks, int n) {
+    int jobs = 0;
+    for (int t = 0; t < tracks; t++) if (synth_wave_on(t)) J.track[jobs++] = (uint8_t)t;
+    const int wave = jobs, groups = lite_begin(tracks, (const float (*)[NPARAMS])g_tp, n, g_engine_bpm);
+    for (int g = 0; g < groups; g++) J.track[jobs++] = (uint8_t)(JOB_LITE + g);
+    if (jobs) {
+        J.n = n; J.fp = fp_get();
+        atomic_store_explicit(&J.done, 0, memory_order_relaxed);
+        unsigned seg = atomic_load_explicit(&J.ticket, memory_order_relaxed) >> 16;
+        atomic_store_explicit(&J.ticket, (seg + 1) << 16 | (unsigned)jobs << 8, memory_order_release);
+    }
+    for (int t = 0; t < tracks; t++) {
+        memset(tbuf[t][0], 0, sizeof(float) * n); memset(tbuf[t][1], 0, sizeof(float) * n);
+        tvoices[t] = synth_render_track(t, tbuf[t][0], tbuf[t][1], n);
+    }
+    if (jobs) {
+        while (job_take()) {}
+        for (int spins = 0; atomic_load_explicit(&J.done, memory_order_acquire) < jobs; ) job_idle(&spins);
+    }
+    for (int j = 0; j < wave; j++) {
+        int t = J.track[j];
+        if (!wvoices[t]) continue;
+        for (int c = 0; c < 2; c++) for (int i = 0; i < n; i++) tbuf[t][c][i] += wbuf[t][c][i];
+        tvoices[t] = 1;
+    }
+    for (int t = 0; t < tracks; t++) if (lite_end(t, tbuf[t][0], tbuf[t][1])) tvoices[t] = 1;
+}
+
 static void render_seg(float *out, int n) {
     const MixState *s = &mix_state;
+    render_tracks(s->track_count, n);
+    PART(PT_VOICES);
     memset(mix, 0, sizeof mix); memset(snda, 0, sizeof snda); memset(sndb, 0, sizeof sndb);
     int duck_src = s->duck_src;
     float duck_pk = 0;
+    static float kl, kh, mg, c_rl; static int at_rate;          /* the same for every channel, for ever */
+    if (at_rate != g_rate) { at_rate = g_rate; kl = 1 - expf(-6.2832f * 250 / g_rate); kh = 1 - expf(-6.2832f * 4000 / g_rate); mg = tanf(3.14159f * 1000 / g_rate); c_rl = expf(-1.f / (0.120f * g_rate)); }
     for (int t = 0; t < s->track_count; t++) {
-        memset(tbuf[0], 0, sizeof(float) * n); memset(tbuf[1], 0, sizeof(float) * n);
-        int voices = synth_render_track(t, tbuf[0], tbuf[1], n);
+        int voices = tvoices[t];
         int have_audio = 0;
         /* audio clip: copy from its rendered cache (trim / pitch / stretch already baked in) */
         AudioPlay *ap = &E.ap[t];
@@ -505,8 +630,9 @@ static void render_seg(float *out, int n) {
                 have_audio = 1;
             }
         }
-        const float *p = g_tp[t];
+        const float *p = g_tp[t], trim = s->trim[t];          /* exactly 1 in songs from before 1.3.4 */
         int muted = s->muted[t];
+        if (muted || (!voices && !have_audio)) scope_put(t, NULL, NULL, n);
         if (muted || (!voices && !have_audio)) {   /* no signal: keep the EQ / compressor state clean and skip the strip */
             E.eqlo[t][0] = E.eqlo[t][1] = E.eqhi[t][0] = E.eqhi[t][1] = 0;
             memset(E.eqm[t], 0, sizeof E.eqm[t]);
@@ -515,7 +641,6 @@ static void render_seg(float *out, int n) {
         }
         /* EQ: low shelf (one-pole at ~250 Hz) and high shelf (~4 kHz), +-12 dB */
         float gl = exp2f((p[P_EQLO] - 0.5f) * 4) - 1, gh = exp2f((p[P_EQHI] - 0.5f) * 4) - 1;
-        float kl = 1 - expf(-6.2832f * 250 / g_rate), kh = 1 - expf(-6.2832f * 4000 / g_rate);
         float v = p[P_VOL] * 1.27f; v *= v;                  /* 100 = unity, 127 = +4 dB */
         float pan = p[P_PAN];
         float pl = v * sqrtf(1 - pan) * 1.4142f, pr = v * sqrtf(pan) * 1.4142f;
@@ -532,51 +657,71 @@ static void render_seg(float *out, int n) {
         float camt = p[P_COMP];
         float thr_db = -4 - 20 * camt, slope = 1 - 1 / (2 + 4 * camt);
         float makeup_db = -thr_db * slope * 0.75f;
-        float c_rl = expf(-1.f / (0.120f * g_rate));
         float env = E.tc_env[t], cg = E.tc_gain[t] > 0 ? E.tc_gain[t] : 1, cg_to = cg;
-        float *el0 = &E.eqlo[t][0], *eh0 = &E.eqhi[t][0], *el1 = &E.eqlo[t][1], *eh1 = &E.eqhi[t][1];
         /* 1.25 EQ MID: a +-12 dB bell at 1 kHz (TPT state-variable band-pass, Q 0.8) */
-        float gm = exp2f((p[P_EQMID] - 0.5f) * 4) - 1, mg = tanf(3.14159f * 1000 / g_rate), mk = 1 / 0.8f;
+        float gm = exp2f((p[P_EQMID] - 0.5f) * 4) - 1, mk = 1 / 0.8f;
         float ma1 = 1 / (1 + mg * (mg + mk)), ma2 = mg * ma1;
         int eqm_on = fabsf(gm) > 0.01f;
         /* 1.25 DUCK: the gain follows the source channel's level (one segment behind, ~1 ms) */
         float dk = p[P_DUCK], dg0 = E.duck_g[t] > 0 ? E.duck_g[t] : 1, dg1 = 1;
-        if (dk > 0.004f && t != duck_src) { float lv = E.duck_env * 2.5f; if (lv > 1) lv = 1; dg1 = 1 - dk * 0.9f * lv; }
+        if (dk > 0.004f && t != duck_src) { float lv = s->duck_rel ? E.duck_ref > 0.003f ? 1.25f * E.duck_env / E.duck_ref : 0 : E.duck_env * 2.5f; if (lv > 1) lv = 1; dg1 = 1 - dk * 0.9f * lv; }
         float ddg = (dg1 - dg0) / n;
         float *stem = g_stem_on && g_stem[t] ? g_stem[t] + 2 * g_stem_off : NULL;
-        for (int i = 0; i < n; i++) {
-            float x0 = tbuf[0][i] + (have_audio ? abuf[0][i] : 0);
-            float x1 = tbuf[1][i] + (have_audio ? abuf[1][i] : 0);
-            *el0 += (x0 - *el0) * kl; *eh0 += (x0 - *eh0) * kh;
-            *el1 += (x1 - *el1) * kl; *eh1 += (x1 - *eh1) * kh;
-            float y0 = x0 + gl * *el0 + gh * (x0 - *eh0);
-            float y1 = x1 + gl * *el1 + gh * (x1 - *eh1);
-            if (eqm_on) {
-                for (int k = 0; k < 2; k++) {
-                    float *st = E.eqm[t][k], x = k ? y1 : y0;
-                    float v1 = ma1 * st[0] + ma2 * (x - st[1]), v2 = st[1] + mg * v1;
-                    st[0] = 2 * v1 - st[0]; st[1] = 2 * v2 - st[1];
-                    if (k) y1 += gm * mk * v1; else y0 += gm * mk * v1;
-                }
-            }
-            if (camt > 0.004f) {
-                float a0 = fabsf(y0), a1 = fabsf(y1), lv = a0 > a1 ? a0 : a1;
-                int now = lv > env;
-                if (now) env = lv; else env *= c_rl;
-                if (now || (i & 3) == 0) {
-                    float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
-                    cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
-                }
-                if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
-                y0 *= cg; y1 *= cg;
-            }
-            y0 *= pl; y1 *= pr;
-            if (dk > 0.004f) { dg0 += ddg; y0 *= dg0; y1 *= dg0; }
-            if (stem) { stem[2 * i] = y0; stem[2 * i + 1] = y1; }
-            mix[0][i] += y0; snda[0][i] += y0 * sa; sndb[0][i] += y0 * sb;
-            mix[1][i] += y1; snda[1][i] += y1 * sa; sndb[1][i] += y1 * sb;
-            float a = fabsf(y0) > fabsf(y1) ? fabsf(y0) : fabsf(y1); if (a > pk) pk = a;
+        /* One thing at a time over the whole segment, so each loop keeps its state in registers and the
+         * plain ones run four samples at once. The arithmetic and its order are those of 1.0: songs
+         * from then render the same samples. */
+        float y[2][BLK];
+        for (int c = 0; c < 2; c++) {
+            const float *restrict v0 = tbuf[t][c], *restrict au = abuf[c]; float *restrict x = y[c];
+            if (have_audio) for (int i = 0; i < n; i++) x[i] = v0[i] * trim + au[i];
+            else for (int i = 0; i < n; i++) x[i] = v0[i] * trim + 0;
         }
+        {
+            float l0 = E.eqlo[t][0], h0 = E.eqhi[t][0], l1 = E.eqlo[t][1], h1 = E.eqhi[t][1];
+            for (int i = 0; i < n; i++) {
+                float x0 = y[0][i], x1 = y[1][i];
+                l0 += (x0 - l0) * kl; h0 += (x0 - h0) * kh;
+                l1 += (x1 - l1) * kl; h1 += (x1 - h1) * kh;
+                y[0][i] = x0 + gl * l0 + gh * (x0 - h0);
+                y[1][i] = x1 + gl * l1 + gh * (x1 - h1);
+            }
+            E.eqlo[t][0] = l0; E.eqhi[t][0] = h0; E.eqlo[t][1] = l1; E.eqhi[t][1] = h1;
+        }
+        if (eqm_on) for (int k = 0; k < 2; k++) {
+            float s0 = E.eqm[t][k][0], s1 = E.eqm[t][k][1];
+            for (int i = 0; i < n; i++) {
+                float x = y[k][i], v1 = ma1 * s0 + ma2 * (x - s1), v2 = s1 + mg * v1;
+                s0 = 2 * v1 - s0; s1 = 2 * v2 - s1;
+                y[k][i] = x + gm * mk * v1;
+            }
+            E.eqm[t][k][0] = s0; E.eqm[t][k][1] = s1;
+        }
+        if (camt > 0.004f) for (int i = 0; i < n; i++) {
+            float a0 = fabsf(y[0][i]), a1 = fabsf(y[1][i]), lv = a0 > a1 ? a0 : a1;
+            int now = lv > env;
+            if (now) env = lv; else env *= c_rl;
+            if (now || (i & 3) == 0) {
+                float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
+                cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
+            }
+            if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
+            y[0][i] *= cg; y[1][i] *= cg;
+        }
+        for (int i = 0; i < n; i++) y[0][i] *= pl;
+        for (int i = 0; i < n; i++) y[1][i] *= pr;
+        if (dk > 0.004f) for (int i = 0; i < n; i++) { dg0 += ddg; y[0][i] *= dg0; y[1][i] *= dg0; }
+        scope_put(t, y[0], y[1], n);
+        if (stem) for (int i = 0; i < n; i++) { stem[2 * i] = y[0][i]; stem[2 * i + 1] = y[1][i]; }
+        int32_t top = 0;                                      /* the highest |sample|, compared as integers: same order, and vectorises */
+        for (int c = 0; c < 2; c++) {
+            const float *restrict x = y[c]; float *restrict m = mix[c], *restrict ga = snda[c], *restrict gb = sndb[c];
+            for (int i = 0; i < n; i++) m[i] += x[i];
+            if (sa != 0) for (int i = 0; i < n; i++) ga[i] += x[i] * sa;
+            if (sb != 0) for (int i = 0; i < n; i++) gb[i] += x[i] * sb;
+            int32_t b[BLK]; memcpy(b, x, sizeof(float) * n);
+            for (int i = 0; i < n; i++) { int32_t a = b[i] & 0x7fffffff; top = a > top ? a : top; }
+        }
+        memcpy(&pk, &top, sizeof pk);
         E.tc_env[t] = env; E.tc_gain[t] = cg;
         E.duck_g[t] = dk > 0.004f ? dg1 : 1;
         if (t == duck_src) duck_pk = pk;
@@ -585,90 +730,27 @@ static void render_seg(float *out, int n) {
     {   /* 1.25 DUCK: the source's level, instant attack, 150 ms release, for the next segment */
         float rl = expf(-n / (0.150f * g_rate));
         E.duck_env = duck_pk > E.duck_env ? duck_pk : E.duck_env * rl;
+        /* 1.3.4: against the source's own peaks of the last seconds, so a quiet kick ducks as deep as a loud one */
+        E.duck_ref = E.duck_env > E.duck_ref ? E.duck_env : E.duck_ref * expf(-n / (4.f * g_rate));
     }
-    /* send A: ping-pong delay, time in note values, low-passed feedback */
-    static const float DIV[8] = { 0.25f, 0.5f, 0.75f, 1, 1.5f, 2, 3, 4 };   /* beats */
-    int dt = (int)(DIV[s->dly_time * 8 / 128] * TPB * E.spt);
-    if (dt > DLY_MAX - 1) dt = DLY_MAX - 1;
-    if (dt < 1) dt = 1;
-    float fb = s->dly_fb / 127.f * 0.85f;
-    float ret_a = s->ret_a / 127.f * 1.25f, ret_b = s->ret_b / 127.f * 1.25f;
-    /* send B: SIZE keeps the decay times of the old comb reverb (0.5 .. 5.4 s) */
-    float rt60 = 0.0285f * 6.9078f / -logf(0.7f + s->rev_size / 127.f * 0.27f);
-    float rdamp = 0.15f + s->rev_damp / 127.f * 0.6f, fdn_g[FDN_N];
-    for (int k = 0; k < FDN_N; k++) fdn_g[k] = expf(-6.9078f * fdn_len[k] / (rt60 * g_rate)) * 0.35355339f;
+    PART(PT_STRIPS);
     int fx = atomic_load_explicit(&g_play.fx_layer, memory_order_relaxed);
-    float sx = atomic_load_explicit(&g_play.stick[2], memory_order_relaxed) / 1000.f;
-    float sy = -atomic_load_explicit(&g_play.stick[3], memory_order_relaxed) / 1000.f;
-    float lx = atomic_load_explicit(&g_play.stick[0], memory_order_relaxed) / 1000.f;
-    float ly = -atomic_load_explicit(&g_play.stick[1], memory_order_relaxed) / 1000.f;
-    float send_a = (fx == 1 && lx > 0) ? lx * 0.6f : 0;
-    float send_b = (fx == 1 && ly > 0) ? ly * 0.6f : 0;
-    if (!fx) { sx = 0; sy = 0; }
-    float throw_amt = sx > 0 ? sx : 0;
-    float *stem_a = g_stem_on && g_stem[MAX_TRACKS] ? g_stem[MAX_TRACKS] + 2 * g_stem_off : NULL;
-    float *stem_b = g_stem_on && g_stem[MAX_TRACKS + 1] ? g_stem[MAX_TRACKS + 1] + 2 * g_stem_off : NULL;
-    for (int i = 0; i < n; i++) {
-        int r = dly_w - dt; if (r < 0) r += DLY_MAX;
-        float dl = dly[0][r], dr = dly[1][r];
-        dly_lp[0] += (dl - dly_lp[0]) * 0.45f; dly_lp[1] += (dr - dly_lp[1]) * 0.45f;
-        float inl = snda[0][i] + mix[0][i] * (throw_amt + send_a), inr = snda[1][i] + mix[1][i] * (throw_amt + send_a);
-        dly[0][dly_w] = inr * 0.7f + dly_lp[1] * fb;        /* cross-feed: ping-pong */
-        dly[1][dly_w] = inl * 0.7f + dly_lp[0] * fb;
-        if (++dly_w == DLY_MAX) dly_w = 0;
-        mix[0][i] += dl * ret_a; mix[1][i] += dr * ret_a;
-        if (stem_a) { stem_a[2 * i] = dl * ret_a; stem_a[2 * i + 1] = dr * ret_a; }
-        float d[2], v[FDN_N];
-        for (int c = 0; c < 2; c++) {
-            float x = sndb[c][i] + mix[c][i] * send_b;
-            for (int k = 0; k < NDIF; k++) {
-                float *b = dif_buf[c][k]; int *ix = &dif_i[c][k];
-                float y = b[*ix];
-                b[*ix] = x + y * 0.6f;
-                x = y - x * 0.6f;
-                if (++*ix >= dif_len[c][k]) *ix = 0;
-            }
-            d[c] = x;
-        }
-        for (int k = 0; k < FDN_N; k++) v[k] = fdn_buf[k][fdn_i[k]];
-        mix[0][i] += (v[0] - v[2] + v[4] - v[6]) * (FDN_OUT * ret_b);   /* kept as one expression: same rounding as 1.23 */
-        mix[1][i] += (v[1] - v[3] + v[5] - v[7]) * (FDN_OUT * ret_b);
-        if (stem_b) { stem_b[2 * i] = (v[0] - v[2] + v[4] - v[6]) * (FDN_OUT * ret_b); stem_b[2 * i + 1] = (v[1] - v[3] + v[5] - v[7]) * (FDN_OUT * ret_b); }
-        for (int k = 0; k < FDN_N; k++) { fdn_lp[k] += (v[k] - fdn_lp[k]) * (1 - rdamp); v[k] = fdn_lp[k] * fdn_g[k]; }
-        fwht8(v);
-        for (int k = 0; k < FDN_N; k++) {
-            fdn_buf[k][fdn_i[k]] = v[k] + d[k & 1] * ((k & 2) ? -0.5f : 0.5f);
-            if (++fdn_i[k] >= fdn_len[k]) fdn_i[k] = 0;
-        }
+    float stk[4]; LiveMix lm; memset(&lm, 0, sizeof lm);
+    for (int k = 0; k < 4; k++) stk[k] = atomic_load_explicit(&g_play.live[k], memory_order_relaxed) / (k & 1 ? -1000.f : 1000.f);
+    if (fx) live_collect(&lm, s->live_fx, s->live_set, stk, fx == 1 ? 4 : 0);       /* live.c */
+    float thrown[2] = { lm.amt[LIVE_FXA] * lm.set[LIVE_FXA] / 127.f, lm.amt[LIVE_FXB] * lm.set[LIVE_FXB] / 127.f };
+    if (fx == 1) for (int k = 0; k < 2; k++) if (stk[k] > 0) thrown[k] += stk[k] * 0.6f;          /* ARRANGE: the left stick is the two sends */
+    /* the two returns, FX A then FX B (fx.c). PERFORM and the ARRANGE FX layer throw the whole mix in. */
+    float ret_a = s->ret_a / 127.f * 1.25f, ret_b = s->ret_b / 127.f * 1.25f;
+    for (int k = 0; k < NRETURNS; k++) {
+        float (*in)[BLK] = k ? sndb : snda, thr = thrown[k];
+        if (thr > 0) for (int c = 0; c < 2; c++) for (int i = 0; i < n; i++) in[c][i] = in[c][i] + mix[c][i] * thr;
+        FxSet set = s->fx[k]; set.spt = E.spt; set.tick = E.tick; set.playing = E.playing;
+        float top = fx_render(k, &set, in, mix, k ? ret_b : ret_a, g_stem_on && g_stem[MAX_TRACKS + k] ? g_stem[MAX_TRACKS + k] + 2 * g_stem_off : NULL, n);
+        if (top > E.peak[MAX_TRACKS + 1 + k]) E.peak[MAX_TRACKS + 1 + k] = top;
     }
-    /* master: right-stick FX -- up = high-pass, down = low-pass (DJ filter),
-     * right = echo throw (above), left = beat roll (repeats the last 1/8). */
-    if (fx && (sy > 0.05f || sy < -0.05f)) {
-        float hz = sy > 0 ? 20 * exp2f(8.643856f * sy) : 18000 * exp2f(5.906891f * sy);
-        float g = tanf(3.14159f * (hz > g_rate * 0.45f ? g_rate * 0.45f : hz) / g_rate), k = 1.2f;
-        float a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
-        for (int c = 0; c < 2; c++)
-            for (int i = 0; i < n; i++) {
-                float x = mix[c][i], v3 = x - E.fic2[c];
-                float v1 = a1 * E.fic1[c] + a2 * v3, v2 = E.fic2[c] + a2 * E.fic1[c] + a3 * v3;
-                E.fic1[c] = 2 * v1 - E.fic1[c]; E.fic2[c] = 2 * v2 - E.fic2[c];
-                mix[c][i] = sy < 0 ? v2 : x - k * v1 - v2;
-            }
-    } else E.fic1[0] = E.fic1[1] = E.fic2[0] = E.fic2[1] = 0;
-    int roll_len = (int)(TPB / 2 * E.spt);
-    if (roll_len > 48000) roll_len = 48000;
-    if (fx && sx < -0.5f) {
-        if (!E.roll_on) { E.roll_on = 1; E.roll_pos = 0; E.roll_len = roll_len; }
-        for (int i = 0; i < n; i++) {
-            if (E.roll_pos < E.roll_len && E.roll_on == 1) {          /* first pass: capture */
-                E.roll_buf[2 * E.roll_pos] = mix[0][i]; E.roll_buf[2 * E.roll_pos + 1] = mix[1][i];
-            } else {
-                if (E.roll_on == 1) { E.roll_on = 2; E.roll_pos = 0; }
-                mix[0][i] = E.roll_buf[2 * E.roll_pos]; mix[1][i] = E.roll_buf[2 * E.roll_pos + 1];
-            }
-            if (++E.roll_pos >= E.roll_len && E.roll_on == 2) E.roll_pos = 0;
-        }
-    } else E.roll_on = 0;
+    PART(PT_RETURNS);
+    live_render(mix, n, &lm, fx, E.spt, E.tick, E.playing);
     /* glue compressor (COMP knob) + peak limiter at -0.5 dB: never clips */
     float mv = s->master_vol / 100.f; mv *= mv;
     float camt = s->comp / 127.f, thr = 1 - camt * 0.7f;
@@ -689,6 +771,7 @@ static void render_seg(float *out, int n) {
         if (a * E.lim_gain > pkm) pkm = a * E.lim_gain;
     }
     if (pkm > E.peak[MAX_TRACKS]) E.peak[MAX_TRACKS] = pkm;
+    PART(PT_MASTER);
 }
 
 static void click_seg(float *out, int n, double t0, int force) {
@@ -806,9 +889,14 @@ void audio_render(float *out, int frames) {
             if (E.tick - E.sched > TPB) E.sched = E.tick;   /* very late: skip, don't burst */
         }
     } else g_x_wait = 0;
+    /* The WAVE4ALL engine does a fixed amount of work per segment, so 128 frames cost a third less
+     * than 64. A song without it keeps 64, and sounds exactly as it always did. */
+    int jobs = 0, blk = 64;
+    for (int t = 0; t < MAX_TRACKS; t++) jobs |= synth_job_on(t) || (g_tvoice[t] && g_teng[t] <= ENG_PLUCK);
+    if (jobs) { blk = BLK; if (synth_job_heavy()) jobs_open(); }
     int done = 0;
     while (done < frames) {
-        int n = frames - done < BLK ? frames - done : BLK;
+        int n = frames - done < blk ? frames - done : blk;
         const Song *s = &g_song;
         midi_out_frame0(heard0 + done / (double)g_rate, g_rate);   /* before anything below queues MIDI */
         int locked = song_trylock();
@@ -868,11 +956,14 @@ void audio_render(float *out, int frames) {
         } else {
             for (int t = 0; t < tracks; t++) if (E.ln[t].pend) { E.ln[t].pend = 0; E.ln[t].mode = E.ln[t].pend_clip; E.ln[t].t0 = 0; }
         }
+        PART(-1);
         update_params(locked, n);
+        PART(PT_PARAMS);
         if (E.playing && locked) { sched_range(E.sched, t1, t0, 0); E.sched = t1; }
         g_engine_bpm = E.bpm;
         gen_audio(t0, t1, E.spt, E.playing, E.bpm, locked);   /* GEN channels: seq4all's engines, on this grid */
         if (locked) song_unlock();
+        PART(PT_NOTES);
         if (cmode == MCLK_SEND && E.playing) {
             /* MIDI clock out: 24 pulses per beat (every 4 ticks), each on its own sample.
                Starting (or after a locate): song position, then start (bar 1) or continue. */
@@ -904,9 +995,10 @@ void audio_render(float *out, int frames) {
         if (E.playing) E.tick = t1;
         done += n;
     }
+    if (jobs) jobs_close();
     if (g_clk_on && (cmode != MCLK_SEND || !E.playing)) { midi_out_rt(0xFC, 0); g_clk_on = 0; g_clk_reloc = 0; }
     /* publish to the UI */
-    for (int t = 0; t <= MAX_TRACKS; t++) {
+    for (int t = 0; t < NMETERS; t++) {
         int v = (int)(E.peak[t] * 1000);
         if (v > atomic_load_explicit(&g_play.peak[t], memory_order_relaxed)) atomic_store_explicit(&g_play.peak[t], v, memory_order_relaxed);
         E.peak[t] = 0;
@@ -995,7 +1087,7 @@ void audio_offline_start(double tick) {
     memset(E.tc_gain, 0, sizeof E.tc_gain);
     E.playing = 1; E.pre = 0; E.tick = E.sched = tick; E.metronome = 0;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ln[t].pend = 0; }
-    fx_build(); E.lim_gain = 1; E.comp_env = 0;
+    fx_init(g_rate); live_init(g_rate); E.lim_gain = 1; E.comp_env = 0;
 }
 void audio_offline_end(int metronome) {
     E.playing = 0; E.pre = 0; synth_all_off(1); E.metronome = metronome; E.tick = E.sched = 0;
@@ -1004,6 +1096,7 @@ void audio_offline_end(int metronome) {
 
 int audio_init(int rate, int block, int open_device) {
     g_rate = rate;
+    jobs_init();
     E.metronome = 0; E.lim_gain = 1;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ap[t].ci = -1; }
     set_tempo(120);
@@ -1017,7 +1110,7 @@ int audio_init(int rate, int block, int open_device) {
     }
     synth_init(g_rate);
     click_build();
-    fx_build();
+    fx_init(g_rate);
     set_tempo(120);
     atomic_store(&g_play.bpm_x100, 12000);
     if (g_dev) SDL_PauseAudioDevice(g_dev, 0);
@@ -1028,4 +1121,5 @@ void audio_close(void) {
     if (g_cap) SDL_CloseAudioDevice(g_cap);
     if (g_dev) SDL_CloseAudioDevice(g_dev);
     g_dev = g_cap = 0;
+    jobs_quit();
 }

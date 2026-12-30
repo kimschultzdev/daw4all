@@ -70,6 +70,14 @@ static int plugin_put(Track *n, int t, int plug, int id) {
     n->stick_p[1] = (uint8_t)plugin_stick(n->engine, 1);
     return 1;
 }
+int sound_put(int t, int plug, int id) {
+    if (t < 0 || t >= g_song.track_count || id < 0) return 0;
+    Track n = g_song.tr[t];
+    if (!plugin_put(&n, t, plug, id)) return 0;
+    undo_push(0); song_lock(); g_song.tr[t] = n; song_unlock();
+    if (plug != PLG_WAVE) wave_detach(t);
+    return 1;
+}
 static void plugins_load(void) {
     int t = g_pb_track, plug = g_ui.pb_plug, id = plg_id(plug, g_ui.pb_cat, g_ui.pb_pre);
     Track *tr = &g_song.tr[t], n = g_pb_saved;
@@ -84,6 +92,8 @@ static void plugins_load(void) {
     }
     song_lock(); *tr = n; song_unlock();      /* WAVE4ALL full: the channel keeps its own sound */
     if (plg_of(tr) != PLG_WAVE) wave_detach(t);
+    if (track_kit(tr)) kits_ahead(tr->preset);
+    kits_sync();
     if (!plugins_full()) audition(t, track_note(t), 100);
 }
 static void plugins_cancel(void) {
@@ -131,18 +141,59 @@ static void plugins_action(int a) {
     }
 }
 
-static void step_preset(int t, int d) {      /* the next sound of the same category */
+/* The next sound of the plugin. The end of a category leads into the next one, so left / right alone
+ * reaches every sound. */
+static void step_preset(int t, int d) {
     Track *tr = &g_song.tr[t], n = *tr;
-    int plug = plg_of(tr), cat = plg_track_cat(tr), count = plg_count(plug, cat), row = plg_row(plug, cat, plg_track_id(tr));
+    int plug = plg_of(tr), cat = plg_track_cat(tr), cats = plg_cats(plug), row = plg_row(plug, cat, plg_track_id(tr));
     if (plug == PLG_WAVE && !wave_free_for(t)) { wave_full_toast(); return; }
-    if (count < 2) return;
-    row = row < 0 ? (d > 0 ? 0 : count - 1) : (row + d + count) % count;
+    if (plg_count(plug, 0) < 2) return;
+    row = row < 0 ? (d > 0 ? 0 : plg_count(plug, cat) - 1) : row + d;
+    for (int i = 0; i < cats && cats > 1 && (row < 0 || row >= plg_count(plug, cat)); i++) {
+        cat = 1 + (cat - 1 + d + cats - 1) % (cats - 1);            /* 0 is ALL */
+        row = d > 0 ? 0 : plg_count(plug, cat) - 1;
+    }
+    if (cats == 1) { int count = plg_count(plug, cat); row = (row + count) % count; }
     if (!plugin_put(&n, t, plug, plg_id(plug, cat, row))) return;
     undo_push(401 + t * 1000);
     memcpy(n.stick_p, tr->stick_p, sizeof n.stick_p);
     song_lock(); *tr = n; song_unlock();
+    kits_sync();
     audition(t, track_note(t), 100);
     if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
+}
+/* The next plugin: WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER, MIDI. BASS stays BASS where the plugin
+ * has it, and going back to a plugin brings back the sound this channel had there, edits included. */
+static void step_plugin(int t, int d) {
+    static Track last[MAX_TRACKS][NPLG];
+    static uint8_t have[MAX_TRACKS][NPLG];
+    Track *tr = &g_song.tr[t], n = *tr;
+    int from = plg_of(tr), to = from, cat = plg_track_cat(tr);
+    last[t][from] = *tr; have[t][from] = 1;
+    do to = (to + d + NPLG) % NPLG; while (to == PLG_WAVE && (!wave_preset_count() || !wave_free_for(t)) && to != from);
+    if (to == from) return;
+    int skipped = (from + d + NPLG) % NPLG != to;
+    int back = have[t][to] && !strcmp(last[t][to].name, tr->name);
+    if (back) {
+        const Track *l = &last[t][to];
+        n.engine = l->engine; n.preset = l->preset; n.wave = l->wave; n.wsound = l->wsound;
+        memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
+        for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) n.p[k] = l->p[k];   /* the mixer strip stays */
+        n.voice = l->voice; n.trim = l->trim;
+        memcpy(n.stick_p, l->stick_p, sizeof n.stick_p);
+        if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), NULL)) return;
+    } else {
+        int c = plg_cats(to) - 1;
+        while (c > 0 && strcmp(plg_cat_name(to, c), plg_cat_name(from, cat))) c--;
+        if (!plugin_put(&n, t, to, plg_id(to, c, 0))) return;
+    }
+    undo_push(400);
+    song_lock(); *tr = n; song_unlock();
+    if (to != PLG_WAVE) wave_detach(t);
+    g_ui.syn_col = 0;
+    kits_sync();
+    audition(t, track_note(t), 100);
+    if (skipped && !wave_free_for(t)) wave_full_toast();
 }
 static void assign_sample(int t, int si) {
     Track *tr = &g_song.tr[t];
@@ -158,15 +209,17 @@ static void assign_sample(int t, int si) {
 /* 1.25: a kit's pads have their own settings. In THIS PAD mode (A on the knob rows) the knobs,
  * envelope and sticks edit the selected pad; a setting the pad never had follows the channel. */
 static int syn_pad_mode(const Track *tr) { return track_kit(tr) && g_ui.sa_scope; }
+static int pp_index(int k) { return k == P_PAN ? SAP_PAN : sa_pp_index(k); }
 static int syn_get(int t, int k) {
     const Track *tr = &g_song.tr[t];
-    int q = sa_pp_index(k);
+    int q = pp_index(k);
+    if (k == P_PAN && syn_pad_mode(tr)) return tr->sa_pp[g_ui.sa_pad][SAP_PAN] ? tr->sa_pp[g_ui.sa_pad][SAP_PAN] - 1 : 64;   /* a pad's PAN adds to the channel's */
     if (syn_pad_mode(tr) && q >= 0 && tr->sa_pp[g_ui.sa_pad][q]) return tr->sa_pp[g_ui.sa_pad][q] - 1;
     return tr->p[k];
 }
 static void syn_set(int t, int k, int v) {
     Track *tr = &g_song.tr[t];
-    int q = sa_pp_index(k);
+    int q = pp_index(k);
     if (syn_pad_mode(tr) && q >= 0) {
         song_lock(); tr->sa_pp[g_ui.sa_pad][q] = (uint8_t)(clampi(v, 0, 127) + 1); song_unlock();
         g_ui.dirty = 1;
@@ -182,6 +235,44 @@ static void syn_pad_pan(int t, int d) {
     song_lock(); *pp = (uint8_t)(clampi(v + d, 0, 127) + 1); song_unlock();
 }
 
+/* SAMPLE4ALL's own panels. Returns 1 when the button is used up. */
+static int sample_action(int t, int a, int held) {
+    Track *tr = &g_song.tr[t];
+    int panel = g_ui.syn_panel, kit = track_kit(tr), pad = kit ? g_ui.sa_pad : 0;
+    if (panel == 0 && held && kit) {                      /* hold A + d-pad walks over the 4 x 4 pads */
+        int r = pad / 4, c = pad % 4;
+        if (a == ACT_UP) r = (r + 3) % 4;
+        if (a == ACT_DOWN) r = (r + 1) % 4;
+        if (a == ACT_LEFT) c = (c + 3) % 4;
+        if (a == ACT_RIGHT) c = (c + 1) % 4;
+        if (a < ACT_UP || a > ACT_RIGHT) return 0;
+        g_ui.sa_pad = r * 4 + c; g_ui.sa_bank = g_ui.sa_pad / 8;
+        audition(t, track_note(t), 104);
+        return 1;
+    }
+    if (held) return 0;
+    if (a == ACT_BACK && panel == 6) { assign_sample(t, -1); return 1; }
+    if (a != ACT_OK) return 0;
+    if (panel == 4 && kit) {
+        g_ui.sa_scope ^= 1;
+        ui_toast(g_ui.sa_scope ? "Knobs edit %s only" : "Knobs edit the whole kit%s", g_ui.sa_scope ? sa_pad_names[pad] : "");
+    } else if (panel == 4) do_action(ACT_PADS);
+    else if (panel == 5 && kit) {
+        undo_push(0); song_lock(); memset(tr->sa_pp[pad], 0, SA_PP); song_unlock();
+        ui_toast("%s follows the kit again", sa_pad_names[pad]);
+    } else if (panel == 5) assign_sample(t, -1);
+    else if (panel == 6) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = 2; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
+    else if (panel == 1) return 0;
+    else audition(t, track_note(t), 104);
+    return 1;
+}
+static int mix_default(int ch, int row); static int mix_row_of(int k);
+static int wave_buttons(int t, int panel) {               /* WAVE4ALL's three cells */
+    if (panel < 4 || !is_wave_track(t)) return 0;
+    if (panel == 4) plugins_open(); else if (panel == 5) g_ui.tab = TAB_MATRIX;
+    else { g_ui.overlay = OV_SETTINGS; g_ui.set_page = SET_SONG; g_ui.ov_sel = 13; g_ui.ov_scroll = 0; }
+    return 1;
+}
 static void synth_action(int a) {
     int t = g_ui.track, held = ok_held();
     Track *tr = &g_song.tr[t];
@@ -199,19 +290,22 @@ static void synth_action(int a) {
         return;
     }
     if (a == ACT_BACK && e == ENG_SA && row == 1) { assign_sample(t, -1); return; }
+    if (e == ENG_SA && row >= 2 && sample_action(t, a, held)) return;
     if (a == ACT_ALT) {
         if (e == ENG_SAMPLER || e == ENG_SA) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = e == ENG_SA ? 2 : 1; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
         else plugins_open();
         return;
     }
     if (a == ACT_MENU) { audition(t, track_note(t), 100); return; }
-    if (a == ACT_OK && !held && e <= ENG_PLUCK && row >= 2 && g_ui.syn_panel < 4) {
-        g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % 3;
+    int pp[6], first, steps = synth_surface(tr) && row >= 2 ? synth_panel(g_ui.syn_panel, 0, pp, &first) : 0;
+    if (a == ACT_OK && !held && steps > 1) {
+        g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % steps;
         g_ui.dirty = 1;
         return;
     }
     if (a == ACT_OK && !held) {
         if (row <= 1) { plugins_open(); return; }
+        if (synth_surface(tr) && wave_buttons(t, g_ui.syn_panel)) return;
         if (track_kit(tr) && row == 5 && g_ui.sa_scope && g_ui.syn_col == 1) {   /* RESET PAD */
             undo_push(0); song_lock(); memset(tr->sa_pp[g_ui.sa_pad], 0, SA_PP); song_unlock();
             ui_toast("%s follows the channel again", sa_pad_names[g_ui.sa_pad]); return;
@@ -227,22 +321,14 @@ static void synth_action(int a) {
     }
     if (row <= 1 && (a == ACT_LEFT || a == ACT_RIGHT)) {
         int d = a == ACT_RIGHT ? 1 : -1;
-        if (row == 1) { step_preset(t, d); return; }
-        int bank = (e + d + NENGINES) % NENGINES;
-        if (tr->wave && bank <= ENG_PLUCK && !wave_free_for(t)) { wave_full_toast(); return; }
-        undo_push(400);
-        if (tr->wave && bank <= ENG_PLUCK) {              /* WAVE4ALL stays WAVE4ALL */
-            Track n = *tr;
-            if (wave_apply(&n, t, wave_preset_first(bank))) { song_lock(); *tr = n; song_unlock(); }
-        } else { song_lock(); track_set_engine(t, bank, 0); song_unlock(); }
-        g_ui.syn_col = 0;
-        audition(t, track_note(t), 100);
+        if (row == 1) step_preset(t, d);
+        else step_plugin(t, d);
         return;
     }
     /* instrument surface panel navigation (e <= ENG_PLUCK, rows >= 2) */
-    int inst_surf = e <= ENG_PLUCK && row >= 2;
+    int inst_surf = synth_surface(tr) && row >= 2;
     if (!held && inst_surf && (a == ACT_UP || a == ACT_DOWN || a == ACT_LEFT || a == ACT_RIGHT)) {
-        if (a == ACT_UP && row == 2) {
+        if (a == ACT_UP && g_ui.syn_panel < 2) {
             /* leaving the instrument surface upward */
             g_ui.syn_row = 1;
             g_ui.syn_col = 0;
@@ -252,13 +338,48 @@ static void synth_action(int a) {
         panel_nav(a);
         return;
     }
+    if (inst_surf && held) {                              /* no sticks: hold A, left / right = first knob, up / down = second */
+        int k = pp[0], d = a == ACT_RIGHT || a == ACT_UP ? 1 : a == ACT_LEFT || a == ACT_DOWN ? -1 : 0;
+        synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
+        k = pp[first + (a == ACT_UP || a == ACT_DOWN)];
+        static double last; static int run;                /* single steps, faster while the button stays down */
+        double now = now_seconds(); run = now - last < 0.12 ? run + 1 : 0; last = now;
+        if (d && k >= 0) { undo_push(410 + k); syn_set(t, k, clampi(syn_get(t, k) + d * (run < 5 ? 1 : run < 12 ? 3 : 6), 0, 127)); }
+        return;
+    }
+    if (inst_surf && a == ACT_BACK) {                     /* B: these four back to the preset's values */
+        synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
+        Track was = *tr; unsigned char kn[WAVE_KNOBS];
+        if (e == ENG_SA) {                                /* a pad follows the kit again, the kit its preset */
+            if (pp[0] < 0) return;
+            preset_apply(&was, e, tr->preset); undo_push(0);
+            for (int i = 0; i < 4; i++) {
+                int k = pp[first + i];
+                if (k < 0) continue;
+                if (syn_pad_mode(tr)) { song_lock(); tr->sa_pp[g_ui.sa_pad][pp_index(k)] = 0; song_unlock(); }
+                else set_param(t, k, k == P_PAN ? 64 : was.p[k]);
+            }
+            return;
+        }
+        int wave = is_wave_track(t);
+        if (wave ? !wave_attach(t, wave_sound(tr), kn) : !tr->voice) return;      /* an old LITE channel: its preset is gone */
+        if (!wave) preset_apply(&was, e, tr->preset);
+        undo_push(0);
+        for (int i = 0; i < 4; i++) {
+            int k = pp[first + i];
+            if (k < 0 || (k == P_VOL && !wave)) continue;
+            set_param(t, k, wave && param_mixer(k) ? mix_default(t, mix_row_of(k)) : wave ? kn[k - P_M1] : was.p[k]);
+        }
+        ui_toast("Back to the preset: %s %s %s %s", synth_param_label(pp[first]), synth_param_label(pp[first + 1]), synth_param_label(pp[first + 2]), synth_param_label(pp[first + 3]));
+        return;
+    }
     if (!held) {
         if (a == ACT_UP) g_ui.syn_row = clampi(row - 1, 0, nrows - 1);
         if (a == ACT_DOWN) g_ui.syn_row = clampi(row + 1, 0, nrows - 1);
         if (a == ACT_LEFT) g_ui.syn_col--;
         if (a == ACT_RIGHT) g_ui.syn_col++;
         /* entering the instrument surface from above */
-        if (e <= ENG_PLUCK && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
+        if (synth_surface(tr) && g_ui.syn_row >= 2 && row < 2) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
         g_ui.syn_col = clampi(g_ui.syn_col, 0, syn_cols(g_ui.syn_row) - 1);
         if (a == ACT_BACK && row >= 2 && row <= 4) {        /* B: back to the preset's value (a pad: follow the channel) */
             int k = row == 4 ? P_ATK + g_ui.syn_col : P_M1 + (row - 2) * 4 + g_ui.syn_col;

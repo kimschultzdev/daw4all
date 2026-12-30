@@ -21,6 +21,7 @@
  * up from where scheduling stopped, so nothing is lost, only delayed by one
  * block (~1.5 ms). The audio thread never waits. */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "../third_party/sample4all/sample4all.h"
 
@@ -29,14 +30,17 @@
 #define STEP_TICKS   (TPB / 4)   /* one 1/16 step */
 #define BAR_TICKS    (TPB * 4)   /* 4/4 only */
 #define MAX_TRACKS   16
-#define MAX_CLIPS    160
-#define MAX_NOTES    192         /* per clip */
+#define NMETERS      (MAX_TRACKS + 3)       /* channels, master, FX A, FX B */
+/* Large on purpose: what a song costs in time and memory (undo, autosave, playback) depends on the
+ * clips it has (clip_top), not on these. */
+#define MAX_CLIPS    1024
+#define MAX_NOTES    512         /* per clip */
 #define MAX_CLIP_BARS 16
 #define MAX_STEPS    (MAX_CLIP_BARS * 16)   /* automation resolution: one point per 1/16 */
 #define NLANES       2           /* automation lanes per clip (the two stick axes) */
 #define LANE_EMPTY   255
 #define MAX_SAMPLES  48          /* loaded audio files */
-#define NSCENES      8           /* PERFORM slots per track */
+#define NSCENES      64          /* PERFORM slots per track */
 
 /* ---- instruments ------------------------------------------------------------
  * The main engine is the wavetable synthesizer (WAVETABLE). The names SYNTH,
@@ -75,7 +79,19 @@ enum { P_M1, P_M2, P_M3, P_M4, P_M5, P_M6, P_M7, P_M8,   /* engine macros */
        P_LFO2_RATE, P_LFO2_AMT, P_LFO2_DEST, P_LFO2_SHAPE, /* LFO 2 */
        P_LFO_SHAPE,                                  /* LFO 1 waveform */
        P_FKEY, P_ADEPTH, P_FCURVE,
+       /* 1.3.4, LITE only: 0 = off / as before */
+       P_FM,                                             /* oscillator 2 bends the phase of oscillator 1 */
+       P_FTYPE,                                          /* filter type (lite_filter_name) */
+       P_CHORUS,                                         /* stereo chorus on the whole channel */
+       P_GLIDE,                                          /* slide between held notes, 12 ms .. 0.5 s */
+       P_LSYNC,                                          /* LFO rates in note lengths instead of Hz */
+       P_PENV,                                           /* the filter envelope raises the pitch, up to 4 octaves */
+       P_POSENV,                                         /* the filter envelope moves POSITION 1 and 2 */
        NPARAMS };
+
+/* the mixer strip: a preset never touches these */
+int param_reaches(int t, int k);         /* synth.c: does it change the channel's sound? */
+static inline int param_mixer(int k) { return (k >= P_VOL && k <= P_COMP) || k == P_EQMID || k == P_DUCK; }
 
 typedef struct {
     uint16_t t, len;                     /* audible source ticks; scheduler and editors use these */
@@ -105,7 +121,7 @@ typedef struct { const char *name; const PickItem *items; int n; } PickCat;
 extern const PickCat g_mod_pick[MOD_PICK_CAT_N];
 extern const PickCat g_param_pick[PARAM_PICK_CAT_N];
 
-#define MAX_MODS 8
+#define MAX_MODS (NMODSRC * NPARAMS)       /* room for every source on every setting: nothing is out of reach */
 typedef struct { uint8_t src, dst; int8_t amount; } ModSlot;
 
 /* Non-destructive audio clip edits. The source sample is never changed:
@@ -169,12 +185,16 @@ enum { SAP_ATK = 8, SAP_PAN = 12, SA_PP = 13 };   /* per-pad settings of a sampl
 typedef struct {
     char    name[12];
     uint8_t engine, preset;
+    uint8_t voice;                       /* 1 = the sound was picked in 1.3.4 or later. LITE plays the new synthesizer (src/lite) then, 0 = the one
+                                          * older songs were made with; DUCK follows the channel by its own level then. A drum kit: 1 = recorded, 0 = computed */
+    int8_t  trim;                        /* gain before the strip in half dB, set with the sound (sound_trim); 0 in older songs */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
     uint8_t armed;                       /* record-enabled channel */
     uint8_t auto_write;                  /* write stick matrix automation while recording */
     uint8_t stick_p[2];                  /* parameters the left stick moves (x, y) */
-    ModSlot mod[MAX_MODS];               /* modulation matrix, 0 amount = free slot */
+    uint16_t nmod;                       /* modulation routes in use; the rest of mod[] is zero */
+    ModSlot mod[MAX_MODS];
     uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
     uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
     uint8_t  wave;                       /* synth channel: 1 = WAVE4ALL, 0 = WAVE4ALL LITE */
@@ -186,17 +206,27 @@ typedef struct {
     uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */
     Envelope env;                        /* channel automation over the song */
 } Track;
+int  mod_add(Track *tr, int src, int dst, int amount);     /* a new route at the end; its number, or -1 */
+void mod_remove(Track *tr, int i);
 /* sa_pp[pad][]: 0-7 the eight macros, 8-11 A D S R, 12 pan. k is a P_ index (-1: not per pad) */
 static inline int sa_pp_index(int k) { return k >= P_M1 && k <= P_M8 ? k - P_M1 : k >= P_ATK && k <= P_REL ? 8 + k - P_ATK : -1; }
 static inline int track_kit(const Track *tr) {
     return tr->engine == ENG_SA && sa_kit(tr->preset);
 }
 void synth_sa_snapshot(int t, const Track *tr);
+/* kits.c: the drum kits' files. UI thread */
+void kits_track(const Track *tr);            /* loads what this channel plays */
+void kits_sync(void);                        /* ... and all of the song's channels: every frame */
+void kits_ahead(int preset);                 /* the sound menu is open: read the others too, in the background */
+void kits_close(void);
+SaSource kits_source(const Track *tr, int pad);
 
 #define MAX_MARKS 16
 enum { NMARKNAME = 9 };
 extern const char *MARK_NAME[NMARKNAME];
 
+enum { NLAUNCHQ = 5 };
+extern const int LAUNCH_TICKS[NLAUNCHQ]; extern const char *const LAUNCH_NAME[NLAUNCHQ];
 enum { REC_NOTES, REC_MIX, REC_INPUT };
 typedef struct {
     char    name[32];
@@ -207,16 +237,24 @@ typedef struct {
     uint8_t track_count;                 /* active channels (1..MAX_TRACKS) */
     uint8_t master_vol, dly_time, dly_fb, rev_size, rev_damp, comp;
     uint8_t ret_a, ret_b;                /* send return levels (0..127) */
+    uint8_t fx_type[2], fx_p3[2];        /* the effect on FX A and FX B (fx.h) and its third setting; the first two are
+                                          * dly_time, dly_fb on A and rev_size, rev_damp on B, named after the effects they
+                                          * had until 1.3.4 */
     uint8_t rec_src;
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
+    uint8_t live_fx[8], live_set[8];     /* PERFORM: the effect on each stick direction and its setting (live.h) */
+    uint8_t launch_q;                    /* PERFORM: when a launched clip starts (LAUNCH_TICKS) */
     uint8_t duck_src;                    /* 1.25: the channel DUCK follows, + 1 (0 = the first drum kit, else channel 1) */
     uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
     int32_t mark_t[MAX_MARKS];
     uint8_t mark_name[MAX_MARKS];        /* index into MARK_NAME */
     Envelope menv;                       /* master automation: param is MENV_* */
     Track   tr[MAX_TRACKS];
+    uint32_t gen_id;                     /* which GEN state belongs to it (gen_keep): not saved */
+    uint16_t clip_top;                   /* clips from here on are unused */
     Clip    clip[MAX_CLIPS];
 } Song;
+static inline size_t song_size(const Song *s) { return offsetof(Song, clip) + s->clip_top * sizeof(Clip); }   /* bytes that say something */
 
 /* the sample pool: decoded audio, float stereo at the engine's rate */
 typedef struct {
@@ -332,5 +370,7 @@ int  plg_track_id(const Track *tr);                 /* -1 = the song's sound is 
 int  plg_track_cat(const Track *tr);
 const char *plg_track_name(const Track *tr);
 int  midi_channel(const Track *tr);                 /* 0..15 */
+int  sound_trim(const Track *tr);                   /* half dB that bring the channel's sound to the level of the others */
+int  sound_put(int t, int plg, int id);             /* what picking it in the menu does; 0 = no WAVE4ALL place free */
 const char *plugin_knob_text(int engine, int knob, int value, char *buf, int n);
 int  synth_selftest(void);

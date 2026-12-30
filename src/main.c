@@ -56,7 +56,7 @@ static void stick_set(int axis, int raw) {
     const int dz = 120;                                /* centre dead zone (worn sticks drift) */
     v = v > dz ? (v - dz) * 1000 / (1024 - dz) : v < -dz ? (v + dz) * 1000 / (1024 - dz) : 0;
     v = clampi(v, -1000, 1000);
-    if (atomic_load(&g_play.stick[axis]) != v) { atomic_store(&g_play.stick[axis], v); if (g_ui.tab == TAB_PERFORM || g_ui.tab == TAB_SYNTH || g_ui.rec) g_ui.dirty = 1; }
+    if (atomic_load(&g_play.stick[axis]) != v) { atomic_store(&g_play.stick[axis], v); if (g_ui.tab == TAB_PERFORM || g_ui.tab == TAB_SYNTH || g_ui.tab == TAB_MATRIX || g_ui.rec) g_ui.dirty = 1; }
 }
 static int g_axis_map[4] = { 0, 1, 2, 3 };             /* native joystick axes: LX LY RX RY (D4A_AXES overrides) */
 
@@ -205,6 +205,30 @@ static void run_cmd(char *c) {
 #define IS(k) (!strcmp(c, k))
     if (IS("tap"))        { int b = name_button(v); pad_press(b, g_vt); pad_release(b, g_vt); }
     else if (IS("down"))  pad_press(name_button(v), g_vt);
+    /* mouse: mdown=x.y.button.clicks.mods, mmove=x.y.mods, mup, wheel=x.y.dx.dy.mods; ctl=id says where a control is */
+    else if ((IS("mdown") || IS("mmove") || IS("wheel") || IS("ctl") || IS("arrgeo") || IS("rollgeo")) && (ui_draw(g_shot_r, now_seconds()), 0)) {}   /* where things are now */
+    else if (IS("mdown")) { int q[5] = { 0, 0, 0, 1, 0 }; sscanf(v, "%d.%d.%d.%d.%d", q, q + 1, q + 2, q + 3, q + 4); pointer_down(q[0], q[1], q[2], q[3], q[4]); }
+    else if (IS("mmove")) { int q[3] = { 0 }; sscanf(v, "%d.%d.%d", q, q + 1, q + 2); pointer_move(q[0], q[1], q[2]); }
+    else if (IS("mup"))   pointer_up();
+    else if (IS("wheel")) { int q[5] = { 0 }; sscanf(v, "%d.%d.%d.%d.%d", q, q + 1, q + 2, q + 3, q + 4); pointer_wheel(q[0], q[1], q[2], q[3], q[4]); }
+    else if (IS("ctl"))   { const UiControl *c = ui_input_find(&g_ui_input, atoi(v)); if (c) d4a_log("test: control %s at %d %d %d %d", v, c->rect.x, c->rect.y, c->rect.w, c->rect.h); else d4a_log("test: control %s is not there", v); }
+    else if (IS("arrgeo")) d4a_log("test: arrange %d %d %d %d %d %d", g_arr_geo.x, g_arr_geo.y, g_arr_geo.bar_w, g_arr_geo.rh, g_arr_geo.bar, g_arr_geo.first);
+    else if (IS("rollgeo")) d4a_log("test: roll %d %d %d %d %d %d %d %d", g_roll_geo.x, g_roll_geo.y, g_roll_geo.cw, g_roll_geo.rh, g_roll_geo.step, g_roll_geo.top, g_roll_geo.lane_y, g_roll_geo.lane_h);
+    /* keys: key=ctrl+shift+z taps, keydown= / keyup= hold */
+    else if (IS("key") || IS("keydown") || IS("keyup")) {
+        int mod = 0; const char *n = v;
+        for (;;) { if (!strncmp(n, "ctrl+", 5)) { mod |= KMOD_LCTRL; n += 5; } else if (!strncmp(n, "shift+", 6)) { mod |= KMOD_LSHIFT; n += 6; } else if (!strncmp(n, "alt+", 4)) { mod |= KMOD_LALT; n += 4; } else break; }
+        SDL_Keycode k = !strcmp(n, "comma") ? SDLK_COMMA : SDL_GetKeyFromName(n); int sc = SDL_GetScancodeFromKey(k);
+        g_ui.kb_hints = 1;
+        if (!IS("keyup") && !keys_down(k, sc, mod, 0, g_vt)) d4a_log("test: key %s does nothing", v);
+        if (!IS("keydown")) keys_up(sc, g_vt);
+    }
+    else if (IS("text")) keys_text(v);
+    else if (IS("route")) { int q[3] = { 0 }; sscanf(v, "%d.%d.%d", q, q + 1, q + 2); g_ui.mat_row = q[0]; g_ui.mat_col = q[1]; g_ok_key = 1; do_action(q[2] > 0 ? ACT_RIGHT : ACT_LEFT); g_ok_key = 0; }
+    else if (IS("dst"))   d4a_log("test: dst %d", g_song.tr[g_ui.track].mod[g_ui.mat_row].dst);
+    else if (IS("page"))  d4a_log("test: page %d", g_ui.tab);
+    else if (IS("sel"))   g_ui.ov_sel = atoi(v);
+    else if (IS("notes")) { int n[16], c = keys_held(n, 16); char b[80] = ""; for (int i = 0; i < c; i++) snprintf(b + strlen(b), sizeof b - strlen(b), " %d", n[i]); d4a_log("test: held%s", b); }
     else if (D4A_CONSOLE && IS("cdown")) controller_edge(name_button(v), 1, g_vt);   /* as the pad driver sends it */
     else if (D4A_CONSOLE && IS("cup"))   controller_edge(name_button(v), 0, g_vt);
     else if (D4A_CONSOLE && IS("padstate"))
@@ -277,13 +301,26 @@ static void run_cmd(char *c) {
                             d4a_log("test: PRINT track %d -> clip %d, %d notes", t, ci, ci >= 0 ? g_song.clip[ci].nnotes : 0); }
     else if (IS("warp") && g_ui.clip >= 0) { char m[96] = ""; int w = edit_warp(g_ui.clip, m, sizeof m); audio_clip_render(g_ui.clip);
                             d4a_log("test: warp %s (len %d bars, stretch %.3f)", w ? m : "not a loop", g_song.clip[g_ui.clip].len / BAR_TICKS, g_song.clip[g_ui.clip].ed.stretch); }
+    else if (IS("sound")) { int pl = 0, cat = 0, row = 0; sscanf(v, "%d/%d/%d", &pl, &cat, &row);      /* plugin/category/row of the preset menu */
+                            int ok = sound_put(g_ui.track, pl, plg_id(pl, cat, row)); d4a_log("test: sound %s | %s%s", PLG_NAME[clampi(pl, 0, NPLG - 1)], plg_track_name(&g_song.tr[g_ui.track]), ok ? "" : " (not changed)"); }
+    else if (IS("trim"))  { song_lock(); g_song.tr[g_ui.track].trim = (int8_t)clampi(atoi(v), -48, 24); song_unlock(); }
+    else if (IS("sounds")) {    /* the whole preset menu: plugin/category/row, engine, name */
+        for (int pl = 0; pl < NPLG; pl++) for (int c = plg_cats(pl) > 1; c < plg_cats(pl); c++) for (int i = 0; i < plg_count(pl, c); i++)
+            d4a_log("test: menu %d/%d/%d | %d | %d | %s", pl, c, i, plg_cat_engine(pl, c), plg_id(pl, c, i) % 256, plg_name(pl, plg_id(pl, c, i))); }
+    else if (IS("peaks")) {     /* the loudest sample of every channel and the master since the last time, in dB */
+        char s[240] = ""; for (int t = 0; t < NMETERS; t++) { if (t >= g_song.track_count && t < MAX_TRACKS) continue;
+            float pk = atomic_exchange(&g_play.peak[t], 0) / 1000.f; snprintf(s + strlen(s), sizeof s - strlen(s), " %.1f", pk > 0 ? 20 * log10f(pk) : -99.f); }
+        d4a_log("test: peaks%s", s); }
     else if (IS("setpage")) { g_ui.set_page = atoi(v); g_ui.ov_sel = 0; }
     else if (IS("stick")) { sscanf(v, "%d.%d", &x, &y); if (x >= 0 && x < 4) atomic_store(&g_play.stick[x], y); }
     else if (IS("demo"))  { song_demo(); demo_load_audio(); track_clamp_ui(); }
     else if (IS("addtrack")) { int nt = song_add_track(); if (nt >= 0) { g_ui.track = nt; g_ui.mix_ch = nt; track_clamp_ui(); } }
     else if (IS("deltrack")) { song_delete_track(g_ui.track); track_clamp_ui(); }
     else if (IS("movetrack")) { g_ui.track = song_move_track(g_ui.track, atoi(v)); track_clamp_ui(); }
+    else if (IS("strips")) mix_log();
+    else if (IS("launched")) d4a_log("test: launched %d pending %d at %.0f", atomic_load(&g_play.ln_mode[g_ui.track]), atomic_load(&g_play.ln_pend[g_ui.track]), atomic_load(&g_play.tick_x1000) / 1000.0);
     else if (IS("tracks")) d4a_log("tracks: %d", g_song.track_count);
+    else if (IS("undopush")) undo_push(0);
     else if (IS("new"))   { song_new(); track_clamp_ui(); g_ui.clip = -1; g_ui.arr_sel_clip = -1; }
     else if (IS("sample")) { int si = sample_load(v); if (si >= 0) { song_lock(); int ci = clip_alloc(g_ui.track, g_ui.bar * BAR_TICKS, 2 * BAR_TICKS, CLIP_AUDIO); if (ci >= 0) g_song.clip[ci].sample = (int16_t)si; song_unlock(); if (ci >= 0) { audio_clip_render(ci); g_ui.clip = ci; } } }
     else if (IS("sampler")) { if (sample_load(v) >= 0) { song_lock(); track_set_engine(g_ui.track, ENG_SAMPLER, 0); song_unlock(); g_ui.dirty = 1; } }
@@ -304,10 +341,11 @@ static void run_cmd(char *c) {
                             int ok = export_render(m, v, 0, song_end(), &ns) == 0; d4a_log("test: stems %s, %d stems, end %d ticks", ok ? "OK" : "FAILED", ns, song_end()); }
     else if (IS("midiexport")) { char m[240]; int k = midi_file_export(v, m, sizeof m); d4a_log("test: midiexport %d: %s", k, m); }
     else if (IS("midiimport")) { char m[240]; int k = midi_file_import(v, 0, m, sizeof m); track_clamp_ui(); d4a_log("test: midiimport %d: %s", k, m); }
+    else if (IS("uisize")) { if (atoi(v)) ui_size_set(atoi(v)); else ui_size_set(ui_size_step(*v == '+' ? 1 : -1)); d4a_log("test: ui size %d unit %d", g_ui_config.size, g_lay.u); }
     else if (IS("theme")) { extern void theme_set(int); theme_set(atoi(v)); }
     else if (IS("pad"))   { g_ui.sa_pad = clampi(atoi(v), 0, SA_PADS - 1); g_ui.sa_bank = g_ui.sa_pad / 8; }
     else if (IS("held"))  { extern int synth_held(void); d4a_log("test: held %d", synth_held()); }
-    else if (IS("notes")) { int nn = 0, nc = 0; for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_MIDI) { nc++; nn += g_song.clip[i].nnotes; }
+    else if (IS("notes")) { int nn = 0, nc = 0; for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_MIDI) { nc++; nn += g_song.clip[i].nnotes; }
                             d4a_log("test: notes %d in %d clips, %d channels, %.2f BPM", nn, nc, g_song.track_count, g_song.bpm); }
     else if (IS("midiclock")) atomic_store(&g_midi_clock, clampi(atoi(v), MCLK_OFF, MCLK_FOLLOW));
     else if (IS("extclock")) { g_xbpm = atof(v); g_xnext = g_vt; }
@@ -337,6 +375,12 @@ static void run_cmd(char *c) {
     else if (IS("noteoff")) note_live(0, atoi(v), 0);
     else if (IS("toast")) ui_toast("%s", v);
     else if (IS("shot"))  screenshot(v);
+    else if (IS("docs"))  { if (docs_write(v)) d4a_log("test: cannot write %s", v); }
+    else if (IS("drawbench")) {              /* milliseconds a frame of this page takes to draw */
+        Uint64 t0 = SDL_GetPerformanceCounter(); int n = atoi(v) > 0 ? atoi(v) : 50;
+        for (int i = 0; i < n; i++) { ui_draw(g_shot_r, now_seconds()); SDL_RenderFlush(g_shot_r); }
+        d4a_log("test: page %d draws in %.2f ms", g_ui.tab, 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency() / n);
+    }
     else if (IS("quit"))  g_ui.quit = 1;
     else d4a_log("test: unknown command '%s'", c);
 #undef IS
@@ -390,33 +434,7 @@ static void logical_pointer(SDL_Renderer *r, int wx, int wy, int *x, int *y) {
     SDL_RenderWindowToLogical(r, wx, wy, &lx, &ly);
     *x = (int)lx; *y = (int)ly;
 }
-static void pointer_activate(int id, int px, int py) {
-    if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + NPARAMS) {
-        const UiControl *c = &g_ui_input.controls[0];
-        for (int i = 0; i < g_ui_input.count; i++) if (g_ui_input.controls[i].id == id) { c = &g_ui_input.controls[i]; break; }
-        edit_pointer_knob(id - UI_CTL_SYNTH_KNOB_BASE, py, c->rect.y, c->rect.h);
-        return;
-    }
-    if (id >= UI_CTL_TAB_BASE && id < UI_CTL_TAB_BASE + NTABS) {
-        g_ui.tab = id - UI_CTL_TAB_BASE;
-        g_ui.dirty = 1;
-        return;
-    }
-    if (id == UI_CTL_PLAY) do_action(ACT_PLAY_STOP);
-    else if (id == UI_CTL_DESKTOP_BROWSER) {
-        g_ui.overlay = OV_BROWSER; g_ui.browse_for = 0; g_ui.ov_sel = g_ui.ov_scroll = 0; g_ui.dirty = 1;
-    } else if (id == UI_CTL_DESKTOP_SETTINGS) {
-        do_action(ACT_SETTINGS);
-    } else if (id >= UI_CTL_SETTINGS_TAB_BASE && id < UI_CTL_SETTINGS_TAB_BASE + SET_COUNT) {
-        static const int pages[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
-        g_ui.set_page = pages[id - UI_CTL_SETTINGS_TAB_BASE];
-        g_ui.ov_sel = g_ui.ov_scroll = 0;
-        g_ui.dirty = 1;
-    } else if (id >= UI_CTL_OVERLAY_ROW_BASE && id < UI_CTL_OVERLAY_ROW_BASE + 400) {
-        g_ui.ov_sel = id - UI_CTL_OVERLAY_ROW_BASE;
-        do_action(ACT_OK);
-    }
-}
+static int pointer_mods(void) { int m = SDL_GetModState(); return (m & KMOD_SHIFT ? 1 : 0) | (m & (KMOD_CTRL | KMOD_GUI) ? 2 : 0) | (m & KMOD_ALT ? 4 : 0); }
 static void export_progress(double f) {
     if (!g_main_r) return;
     ui_toast("Exporting... %d %%", (int)(f * 100));
@@ -451,6 +469,11 @@ int main(int argc, char **argv) {
     mapping_defaults();
 
     int pw = 720, ph = 720, lw, lh;
+#ifdef __ANDROID__
+    g_keyboard = 1;                       /* pads arrive as pads there, so keys are a real keyboard */
+#else
+    g_keyboard = !envi("D4A_HANDHELD", 0);
+#endif
     if (g_test) {
         if (SDL_Init(SDL_INIT_EVENTS) != 0) { d4a_log("SDL_Init: %s", SDL_GetError()); return 1; }
         parse_res(getenv("D4A_RES"), &pw, &ph);
@@ -486,21 +509,40 @@ int main(int argc, char **argv) {
             int secs = envi("D4A_BENCH", 10);
             int frames = secs * g_rate;
             float *buf = malloc(sizeof(float) * 2 * 512);
-            audio_offline_start(0);
+            const char *sp = getenv("D4A_SONG");     /* any song file; D4A_LOOP=1 goes round it, D4A_LOOP=n round its last n bars */
+            if (sp && song_load(sp) != 0) { d4a_log("bench: cannot load %s", sp); return 1; }
+            for (int t = 0; t < MAX_TRACKS; t++) wave_sync();
+            kits_sync();
+            int lp = envi("D4A_LOOP", 0), end = 0;
+            for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].start + g_song.clip[i].len > end) end = g_song.clip[i].start + g_song.clip[i].len;
+            if (lp && end > 0) { g_song.loop_on = 1; g_song.loop_start = lp > 1 && lp * BAR_TICKS < end ? end - lp * BAR_TICKS : 0; g_song.loop_len = end - g_song.loop_start; } else g_song.loop_on = 0;
+            audio_offline_start(lp ? g_song.loop_start : 0);
+            g_parts_on = envi("D4A_PARTS", 0);
             Uint64 t0 = SDL_GetPerformanceCounter();
             int maxv = 0;
+            double worst = 0;                    /* the dearest block: one above 100 % is a crackle, whatever the average says */
             for (int done = 0; done < frames; done += 512) {
+                Uint64 b0 = SDL_GetPerformanceCounter();
                 audio_render(buf, 512);
+                double b = (double)(SDL_GetPerformanceCounter() - b0);
+                if (b > worst) worst = b;
                 int v = synth_active();
                 if (v > maxv) maxv = v;
             }
             double wall = (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
             d4a_log("bench: %.1f s audio in %.2f s (%.1fx realtime), max %d voices", (double)frames / g_rate, wall, (double)frames / g_rate / wall, maxv);
+            d4a_log("bench: load %.1f %%, worst block %.1f %%", 100 * wall * g_rate / frames, 100 * worst / SDL_GetPerformanceFrequency() * g_rate / 512);
+            if (g_parts_on) {                        /* % of real time on the thread that waits for the others */
+                static const char *const N[NPARTS_T] = { "parameters", "notes", "voices", "strips", "returns", "master" };
+                for (int k = 0; k < NPARTS_T; k++) d4a_log("bench: %-10s %6.3f %%", N[k], 100 * g_parts[k] / SDL_GetPerformanceFrequency() / secs);
+            }
             free(buf);
+            audio_close(); kits_close();
             SDL_Quit();
             return 0;
         }
         int rc = test_main(lw, lh);
+        audio_close(); kits_close();
         SDL_Quit();
         return rc;
     }
@@ -509,7 +551,7 @@ int main(int argc, char **argv) {
     int native = pad_native();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_BATCHING, "1");
-    if (D4A_CONSOLE) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   /* a touch would also be a click = button A */
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");               /* the first finger is the mouse: pointer.c serves both */
 #ifdef __ANDROID__
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");      /* Back closes menus, see SDLK_AC_BACK */
     SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");     /* tilting the device must not move the sticks */
@@ -546,15 +588,17 @@ int main(int argc, char **argv) {
 
     SDL_DisplayMode dm;
     int have_dm = SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0;
-    int full = envi("D4A_FULLSCREEN", handheld);
+    int full = envi("D4A_FULLSCREEN", handheld || (!D4A_CONSOLE && g_ui_config.full));
     if (parse_res(getenv("D4A_RES"), &pw, &ph)) {}
     else if (full && have_dm) { pw = dm.w; ph = dm.h; }
+    else if (!D4A_CONSOLE && g_ui_config.win_w && g_ui_config.win_h && have_dm && g_ui_config.win_w <= dm.w && g_ui_config.win_h <= dm.h) { pw = g_ui_config.win_w; ph = g_ui_config.win_h; }
+    else if (!D4A_CONSOLE && have_dm && dm.w >= 1600 && dm.h >= 960) { pw = 1280; ph = 800; }
     else if (have_dm && dm.h < 820) pw = ph = dm.h * 85 / 100;
     pick_logical(pw, ph, &lw, &lh);
     layout_compute(lw, lh);
     Uint32 wf = SDL_WINDOW_SHOWN | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Window *win = SDL_CreateWindow("daw4all", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, pw, ph, wf);
-    if (!win) { d4a_log("window: %s", SDL_GetError()); return 1; }
+    if (!win) { d4a_log("window: %s", SDL_GetError()); audio_close(); kits_close(); return 1; }
 #ifdef __ANDROID__
     /* the window starts smaller than the display, until Android hides its bars */
     SDL_GetWindowSize(win, &pw, &ph);
@@ -565,14 +609,14 @@ int main(int argc, char **argv) {
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     g_main_r = r;
     g_export_progress = export_progress;
-    if (!r) { d4a_log("renderer: %s", SDL_GetError()); return 1; }
+    if (!r) { d4a_log("renderer: %s", SDL_GetError()); audio_close(); kits_close(); return 1; }
     SDL_RendererInfo ri; SDL_GetRendererInfo(r, &ri);
     d4a_log("video: %s, renderer %s, screen %dx%d, layout %dx%d (unit %d)", SDL_GetCurrentVideoDriver(), ri.name, pw, ph, lw, lh, g_lay.u);
     SDL_RenderSetLogicalSize(r, lw, lh);
     SDL_ShowWindow(win);
     SDL_RaiseWindow(win);
     SDL_ShowCursor(full ? SDL_DISABLE : SDL_ENABLE);
-    if (ui_init(r) != 0) { d4a_log("ui init failed"); return 1; }
+    if (ui_init(r) != 0) { d4a_log("ui init failed"); audio_close(); kits_close(); return 1; }
     if (!D4A_CONSOLE) SDL_StartTextInput();   /* there it opens the on-screen keyboard */
 
     if (!native)
@@ -613,7 +657,7 @@ int main(int argc, char **argv) {
         if (!g_ui.dirty) {
             /* Wake on SDL input between frames. A pad hit shouldn't have
              * to wait for the next 30 Hz playhead redraw. */
-            int animated = playing || t <= g_ui.toast_until + .1;
+            int animated = playing || t <= g_ui.toast_until + .1 || (g_ui.tab == TAB_MATRIX && g_song.tr[g_ui.track].nmod) || atomic_load(&g_play.scope_live);   /* its LFO bars move */
             wait_ms = animated ? clampi((int)ceil(1000 * (last_draw + 1./30 - t)), 0, 34) : 250;
             for (int b = 0; b < B_COUNT; b++)
                 if (g_pad.down[b] && g_pad.rep_next[b] > 0 && ACT_REPEAT[g_pad.action[b]]) { double w = (g_pad.rep_next[b] - t) * 1000; if (w < wait_ms) wait_ms = w < 1 ? 1 : (int)w; }
@@ -646,9 +690,11 @@ int main(int argc, char **argv) {
             case SDL_WINDOWEVENT:
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     pad_cancel(); tr[0] = tr[1] = prev_hat = 0;
+                    keys_release_all(); pointer_up();
                 }
                 if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                     int nw, nh; SDL_GetWindowSize(win, &nw, &nh);
+                    if (!handheld && !D4A_CONSOLE && !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP)) { g_ui_config.win_w = nw; g_ui_config.win_h = nh; }
                     int nlw, nlh; pick_logical(nw, nh, &nlw, &nlh);
 #ifdef __ANDROID__
                     settle = t + 0.5;
@@ -659,17 +705,21 @@ int main(int argc, char **argv) {
                     if (nlw != g_lay.W || nlh != g_lay.H) {
                         layout_compute(nlw, nlh);
                         SDL_RenderSetLogicalSize(r, nlw, nlh);
-                        int th = D4A_CONSOLE ? theme_current() : 0;
                         ui_init(r);          /* re-bake the font atlas at the new unit size */
-                        if (D4A_CONSOLE) theme_set(th);   /* docking resizes the screen; keep the user's theme */
                     }
                 }
                 g_ui.dirty = 1;
                 break;
-            case SDL_KEYDOWN:
+            case SDL_KEYDOWN: {
+                const SDL_Keycode k = e.key.keysym.sym;
+                const int daw_keys = g_keyboard && !g_ui_config.keys;
+                if (g_ui.overlay == OV_BROWSER && k == SDLK_BACKSPACE) { browser_query_backspace(); break; }
+                if (!handheld && !e.key.repeat && (k == SDLK_F11 || (k == SDLK_RETURN && e.key.keysym.mod & KMOD_ALT))) {
+                    g_ui_config.full = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP);
+                    SDL_SetWindowFullscreen(win, g_ui_config.full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); break;       /* saved with the rest on the way out */
+                }
+                if (daw_keys) { g_ui.kb_hints = 1; if (keys_down(k, e.key.keysym.scancode, e.key.keysym.mod, e.key.repeat, t)) break; }
                 if (e.key.repeat) break;
-                if (g_ui.overlay == OV_BROWSER && e.key.keysym.sym == SDLK_BACKSPACE) { browser_query_backspace(); break; }
-                if (e.key.keysym.sym == SDLK_ESCAPE && !handheld) { g_ui.quit = 1; break; }
 #ifdef __ANDROID__
                 if (e.key.keysym.sym == SDLK_AC_BACK) {   /* closes a menu; elsewhere B would delete the clip */
                     if (g_ui.overlay) { pad_press(B_B, t); pad_release(B_B, t); }
@@ -678,63 +728,46 @@ int main(int argc, char **argv) {
                     break;
                 }
 #endif
-                if (key_button(e.key.keysym.sym) < 0 && e.key.keysym.sym != SDLK_TAB) break;
-                g_ui.kb_hints = !handheld;
-                if (e.key.keysym.sym == SDLK_TAB) { fn_source(FN_KEYBOARD, 1, t); break; }
-                pad_press(key_button(e.key.keysym.sym), t);
+                if (daw_keys) break;
+                if (k == SDLK_ESCAPE && !handheld) { g_ui.quit = 1; break; }
+                if (key_button(k) < 0 && k != SDLK_TAB) break;
+                g_ui.kb_hints = g_keyboard;
+                if (k == SDLK_TAB) { fn_source(FN_KEYBOARD, 1, t); break; }
+                pad_press(key_button(k), t);
                 break;
+            }
             case SDL_TEXTINPUT:
                 if (g_ui.overlay == OV_BROWSER) browser_query_append(e.text.text);
+                else keys_text(e.text.text);
                 break;
             case SDL_KEYUP:
+                keys_up(e.key.keysym.scancode, t);                    /* also right after switching the layout */
+                if (g_keyboard && !g_ui_config.keys) break;
                 if (e.key.keysym.sym == SDLK_TAB) fn_source(FN_KEYBOARD, 0, t);
                 else pad_release(key_button(e.key.keysym.sym), t);
                 break;
-            case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
-                int px, py;
-                logical_pointer(r, e.button.x, e.button.y, &px, &py);
-                if (e.type == SDL_MOUSEBUTTONDOWN) {
-                    int id = ui_input_hit(&g_ui_input, px, py);
-                    if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id, px, py); break; }
-                } else if (ui_input_captured(&g_ui_input) >= 0) {
-                    ui_input_release(&g_ui_input); break;
-                }
-                int b = e.button.button == SDL_BUTTON_LEFT ? B_A : e.button.button == SDL_BUTTON_RIGHT ? B_B :
-                        e.button.button == SDL_BUTTON_MIDDLE ? B_Y : -1;
-                if (e.type == SDL_MOUSEBUTTONDOWN) pad_press(b, t); else pad_release(b, t);
+            /* SDL turns the first finger on a touch screen into the mouse, so this is touch too */
+            case SDL_MOUSEBUTTONDOWN: {
+                int px, py; logical_pointer(r, e.button.x, e.button.y, &px, &py);
+                SDL_CaptureMouse(SDL_TRUE);
+                pointer_down(px, py, e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_RIGHT ? 1 : 2, e.button.clicks, pointer_mods());
                 break;
             }
+            case SDL_MOUSEBUTTONUP:
+                SDL_CaptureMouse(SDL_FALSE); pointer_up();
+                if (e.button.which == SDL_TOUCH_MOUSEID) { ui_input_set_hover(&g_ui_input, -1, -1); g_ui.dirty = 1; }      /* the finger is gone */
+                break;
             case SDL_MOUSEMOTION: {
                 int px, py; logical_pointer(r, e.motion.x, e.motion.y, &px, &py);
+                int was = ui_input_hover(&g_ui_input);
                 ui_input_set_hover(&g_ui_input, px, py);
-                int captured = ui_input_captured(&g_ui_input);
-                if (captured >= UI_CTL_SYNTH_KNOB_BASE && captured < UI_CTL_SYNTH_KNOB_BASE + NPARAMS)
-                    pointer_activate(captured, px, py);
-                g_ui.dirty = 1;
+                if (e.motion.state) pointer_move(px, py, pointer_mods());
+                else if (ui_input_hover(&g_ui_input) != was) g_ui.dirty = 1;
                 break;
             }
-            case SDL_FINGERMOTION: {
-                int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
-                int captured = ui_input_captured(&g_ui_input);
-                if (captured >= UI_CTL_SYNTH_KNOB_BASE && captured < UI_CTL_SYNTH_KNOB_BASE + NPARAMS)
-                    pointer_activate(captured, px, py);
-                g_ui.dirty = 1;
-                break;
-            }
-            case SDL_FINGERDOWN: {
-                int px = (int)(e.tfinger.x * g_lay.W), py = (int)(e.tfinger.y * g_lay.H);
-                int id = ui_input_hit(&g_ui_input, px, py);
-                if (id >= 0) { ui_input_capture(&g_ui_input, id); pointer_activate(id, px, py); }
-                break;
-            }
-            case SDL_FINGERUP:
-                ui_input_release(&g_ui_input);
-                break;
             case SDL_MOUSEWHEEL: {
-                int dy = e.wheel.y, dx = e.wheel.x;
-                if (SDL_GetModState() & KMOD_ALT) { dx = dy; dy = 0; }
-                int b = dy ? (dy > 0 ? B_UP : B_DOWN) : dx ? (dx > 0 ? B_RIGHT : B_LEFT) : -1;
-                if (b >= 0 && !g_pad.down[b]) { pad_press(b, t); pad_release(b, t); }
+                int wx, wy, px, py; SDL_GetMouseState(&wx, &wy); logical_pointer(r, wx, wy, &px, &py);
+                if (e.wheel.x || e.wheel.y) pointer_wheel(px, py, e.wheel.x, e.wheel.y, pointer_mods());
                 break;
             }
             case SDL_JOYBUTTONDOWN: case SDL_JOYBUTTONUP: {
@@ -834,7 +867,7 @@ int main(int argc, char **argv) {
     d4a_log("quit");
     fn_close();
     edit_quit();
-    audio_close();
+    audio_close(); kits_close();
     if (g_gc) SDL_GameControllerClose(g_gc);
     if (g_joy) SDL_JoystickClose(g_joy);
     SDL_DestroyRenderer(r);

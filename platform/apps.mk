@@ -66,7 +66,7 @@ endif
 APP_SRC = $(SRC) src/console.c
 APP_OBJ = $(patsubst third_party/sample4all/%.c,$(AB)/sa/%.o,$(APP_SRC:src/%.c=$(AB)/%.o)) \
           $(patsubst %.c,$(AB)/s4a/%.o,$(notdir $(S4A_SRC))) $(patsubst %.c,$(AB)/rs/%.o,$(notdir $(RS_SRC))) \
-          $(addprefix $(AB)/,link.o wave.o wavetables.o vital.o pffft.o dsp.o)
+          $(addprefix $(AB)/,link.o wave.o wavetables.o vital.o pffft.o dsp.o lite.o)
 
 .PHONY: app
 app: $(APP_OUT)
@@ -101,6 +101,9 @@ $(AB)/pffft.o: $(W4_DIR)/pffft_unit.c
 $(AB)/dsp.o: src/dsp.cpp
 	@mkdir -p $(@D)
 	$(ACXX) $(DSP_CXX) -c $< -o $@
+$(AB)/lite.o: $(LITE_SRC)
+	@mkdir -p $(@D)
+	$(ACXX) $(LITE_CXX) -c src/lite/lite.cpp -o $@
 
 $(APP_OUT): $(APP_OBJ) $(APP_RES)
 	$(ACXX) -o $@ $(APP_OBJ) $(APP_LIBS)

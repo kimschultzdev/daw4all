@@ -47,10 +47,13 @@ script = ("0:load=" + A + "/in.d4a,0:track=0,0:bar=0,0:clip=0,0:cell=0.60,0.05:t
           held_tap(.60, "RIGHT") + sv(.65, "right") +
           held_tap(.70, "LEFT") + sv(.75, "left"))
 run(script)
-for shot in ("roll-default.png", "roll-zoomed.png", "roll-region.png"):
+def check_shot(shot):
     with open(A + "/" + shot, "rb") as f:
         png = f.read()
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (720, 720), "native ROLL screenshot is missing or not 720x720"
+
+check_shot("roll-default.png")
+check_shot("roll-zoomed.png")
 with open(A + "/roll-default.png", "rb") as f:
     before = f.read()
 with open(A + "/roll-zoomed.png", "rb") as f:
@@ -89,6 +92,7 @@ assert long_region[1] >= 384, "right-stick X is too slow to reach retained notes
 assert "n 1536 60 64 100" in long_saved, "scrolling discarded the retained tail note"
 # SELECT + right-stick Y shortens the active window; X moves it without changing clip bounds.
 run("0:load=" + A + "/in.d4a,0:clip=0,0:tab=1,0.05:down=SELECT,0.10:stick=3.1000,0.48:stick=3.0,0.50:stick=2.1000,0.90:shot=" + A + "/roll-region.png,0.92:stick=2.0,0.94:up=SELECT,0.98:save=" + A + "/stick-region.d4a")
+check_shot("roll-region.png")
 with open(A + "/stick-region.d4a") as f:
     stick_saved = f.read()
 region = next(tuple(map(int, l.split()[1:4])) for l in stick_saved.splitlines() if l.startswith("region "))

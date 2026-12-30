@@ -37,14 +37,14 @@ def loud(pcm):
     assert max(pcm) > 400 and min(pcm) < -400
     assert max(map(abs, pcm)) < 31000
 
-# A new SUB track -> FN + L3 -> bank left twice -> SAMPLE4ALL.
-kit = '0:new,0:down=FN,0:tap=L3,0:up=FN,0:tap=LEFT,0:tap=LEFT,'
+# A new SUB track (LITE) -> FN + L3 -> one plugin to the right -> SAMPLE4ALL.
+kit = '0:new,0:down=FN,0:tap=L3,0:up=FN,0:tap=RIGHT,'
 pcm = run(kit + '0:down=FN,0:tap=A,0:tap=B,0:tap=X,0:tap=R2,0:tap=UP,0:tap=RIGHT,'
           '0:save=@/channel,0:tap=B,0:tap=X,0:tap=L2,0:tap=R3,0:up=FN,'
           '0.4:down=START,0.4:tap=A,0.4:up=START,0.5:tap=START,'
           '0.6:tap=B,0.75:tap=LEFT,0.9:tap=Y,1:tap=R2,1.1:tap=A,1.4:save=@/drums')
 assert 'track 0 8 1 1 1 4 5 SUB' in song('channel')
-assert 'arm 0 1 0' in song('channel') and 'bpm 124.000' in song('channel')
+assert any(l.startswith('arm 0 1 0') for l in song('channel')) and 'bpm 124.000' in song('channel')
 assert {int(line.split()[3]) for line in song('drums') if line.startswith('n ')} == {36,42,38,63}
 loud(pcm[26500:40000])
 # A gamepad-only sample replacement and two save/load cycles, followed by restore.
@@ -57,7 +57,7 @@ assert not any(line.startswith('sample4all ') for line in song('restored'))
 # Holding A must not arm the strip. Navigate past both FX returns to MASTER.
 run('0:new,0:tap=L1,0:tap=L1,0:down=A,0:tap=RIGHT,0:up=A,0:tap=LEFT,'
     '0:down=A,0:tap=RIGHT,0:up=A,0:save=@/mix')
-assert 'arm 0 0 0' in song('mix')
+assert any(l.startswith('arm 0 0 0') for l in song('mix'))
 assert next(line for line in song('mix') if line.startswith('tp 0 ')).split()[2 + 26] == '1'   # P_COMP
 assert next(line for line in song('mix') if line.startswith('master ')).split()[6] == "31"
 # FN remap through the menu, persistence, a legacy custom map, and the old stock map.
@@ -71,7 +71,7 @@ old = '\n'.join(l for l in mapping.read_text().splitlines() if not l.startswith(
 old = old.replace('start.X = SETTINGS','start.X = LOOP').replace('start.R2 = LOOP','start.R2 = SETTINGS').replace('start.R3 = PANIC','start.R3 = NONE')
 mapping.write_text(old.replace('plain.X = ALT','plain.X = MUTE'))
 run('0:new,0:tap=X,0:down=FN,0:tap=A,0:up=FN,0:save=@/legacy')
-assert 'arm 0 1 0' in song('legacy') and 'track 0 1 0 1 0 4 5 SUB' in song('legacy')
+assert any(l.startswith('arm 0 1 0') for l in song('legacy')) and 'track 0 1 0 1 0 4 5 SUB' in song('legacy')
 mapping.write_text(old)
 run('0:new,0:down=START,0:tap=R2,0:up=START,0:save=@/stock')
 assert 'loop 0 1536 1' in song('stock')   # 4 bars at 96 ticks per beat
@@ -92,11 +92,14 @@ def bank_values(toggles, name):
     line = next(x for x in song(name) if x.startswith('tp 0 '))
     return list(map(int, line.split()[2:]))
 
-# Three banks expose all six controls; A wraps, and focus changes reset to bank 1.
+# Three steps expose the first six controls, two more LEVEL 1 .. NOISE; A wraps, and focus changes reset to step 1.
 first = bank_values(False, 'knobs-1-4')
 second = bank_values(1, 'knobs-2-5')
 third = bank_values(2, 'knobs-3-6')
-back = bank_values(3, 'knobs-wrap-to-1-4')
+fourth, fifth = bank_values(3, 'knobs-7-10'), bank_values(4, 'knobs-9-12')
+assert fourth[8] != first[8] and fourth[0] == 64, (fourth[8], first[8])          # LEVEL 1
+assert fifth[7] != first[7] and fifth[8] == first[8], (fifth[7], first[7])       # UNISON
+back = bank_values(5, 'knobs-wrap-to-1-4')
 assert first[0] > 64 and first[1] == 64, (first[0], first[1])
 assert second[0] == 64 and second[1] > 64, (second[0], second[1])
 assert third[0] == 64 and third[1] == 64 and third[2] > 64, (third[0], third[1], third[2])
@@ -106,7 +109,7 @@ run('0:new,0:param=0/43/17,0:param=0/44/33,0:param=0/45/96,0.1:save=@/new-params
     '0.2:load=@/new-params,0.3:save=@/new-params-roundtrip,0.4:quit', seconds=1, name='new-params')
 params_a = list(map(int, next(x for x in song('new-params') if x.startswith('tp 0 ')).split()[2:]))
 params_b = list(map(int, next(x for x in song('new-params-roundtrip') if x.startswith('tp 0 ')).split()[2:]))
-assert params_a == params_b and params_a[-3:] == [17, 33, 96], (params_a[-3:], params_b[-3:])
+assert params_a == params_b and params_a[43:46] == [17, 33, 96], (params_a[43:46], params_b[43:46])
 run('0:new,0:tab=2,0:syn=2.0,0:param=0/4/64,0:param=0/5/64,0:tap=A,0:tap=RIGHT,'
     '0.05:stick=0.900,0.65:stick=0.0,0.7:save=@/knobs-focus-reset,0.9:quit',
     seconds=1, name='bank-focus-reset')

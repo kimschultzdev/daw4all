@@ -185,6 +185,7 @@ void console_init(void) {
 
     set_path("D4A_SAMPLES", home, "samples");
     set_path("D4A_WAVE", bundle(), "wave");
+    set_path("D4A_KITS", bundle(), "kits");
 #if defined(__SWITCH__)
     setenv("D4A_MUSIC", "sdmc:/music", 1);
 #elif defined(D4A_DESKTOP)

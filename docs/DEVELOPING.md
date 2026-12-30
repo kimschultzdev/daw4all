@@ -33,6 +33,7 @@ make linux       # dist/daw4all-<version>-Linux-x86_64.tar.gz (zig)
 make macos       # dist/daw4all-<version>-macOS-AppleSilicon.zip and -Intel.zip (builds SDL2 once)
 make android     # dist/daw4all-<version>-Android.apk (first: make android-tools)
 make console-sim # build/daw4all.console: the Switch code paths on the desktop, for test/console.py
+make docs-json   # docs/daw4all.json, written by the app from its own tables
 make sd          # copy the handheld build to the SD card (SDCARD=...)
 ```
 
@@ -64,6 +65,7 @@ keystore in `$ANDROID_KEYSTORE` (default: `debug.jks` in the tools folder). Keep
 ```sh
 D4A_PLUGTEST=1 ./build/daw4all.host        # every preset renders, non-silent
 D4A_TEST=1 D4A_BENCH=5 D4A_DEMO=1 ./build/daw4all.host   # offline render benchmark
+D4A_TEST=1 D4A_BENCH=60 D4A_LOOP=8 D4A_PARTS=1 D4A_CORES=1 D4A_SONG=x.d4a ./build/daw4all.host   # a song's last 8 bars, time by part
 ```
 
 The benchmark is host-only; use `port/daw4all bench.sh` on the R36 for the real
@@ -92,10 +94,14 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
 | File | Responsibility |
 |---|---|
 | `src/main.c` | SDL init, window/renderer, event loop, pad mapping, test/benchmark/offline drivers, WAV writers |
-| `src/audio.c` | 64-frame engine, song try-lock, scheduler, automation/matrix application, FX, limiter, FX A/B, recorder, offline render |
-| `src/synth.c` | wavetable + sampler voices, presets, macro names, LUTs, selftest |
+| `src/audio.c` | 64-frame engine, song try-lock, scheduler, automation/matrix application, voice jobs, channel strips, limiter, recorder, offline render |
+| `src/fx.c`, `src/fx.h` | the 12 effects FX A and FX B can hold |
+| `src/live.c`, `src/live.h` | the effects on the sticks (PERFORM) |
+| `src/lite/` | the WAVE4ALL LITE voice and its sounds, see [ARCHITECTURE](ARCHITECTURE.md#synth) |
+| `src/docs.c` | writes `docs/daw4all.json` |
+| `src/synth.c` | note routing to the engines, the LITE voice of songs before 1.3.4, sampler voices, preset menu, names and units of settings, selftest |
 | `src/song.c` | song/track/clip model, undo, save/load, samples, audio clip rendering, demo |
-| `src/edit.c` + `src/edit/*.c` | every non-drawing action: `arrange`, `roll`, `cut`, `synth`, `mix`, `matrix`, `gen`, `perform`, `settings`, `browser`, `record`, `lanes` (automation + linked clips), `tour`, `actions` (do_action), `frame` (per-frame work, autosave) |
+| `src/edit.c` + `src/edit/*.c` | every non-drawing action: `arrange`, `roll`, `cut`, `synth`, `mix`, `matrix`, `gen`, `perform`, `settings`, `browser`, `record`, `lanes` (automation + linked clips), `tour`, `pointer` (mouse and touch), `keys` (computer keyboard), `actions` (do_action), `frame` (per-frame work, autosave) |
 | `src/ui.c` + `src/ui/*.c` | `base` (themes, primitives, fonts, layout), `bars` (top bar, hints, HUDs), one file per tab, `overlays`, `frame` (ui_draw) |
 | `src/input.c` | physical buttons -> actions, four mapping layers, repeat |
 | `src/console.c`, `src/console.h` | what apps without a launcher script do differently (Switch, Android, desktop downloads): folders and bundled files, replacing a file where `rename()` never overwrites (Switch, Windows), audio thread, FN on L3. `D4A_CONSOLE`, `D4A_APP` and `D4A_NO_OVERWRITE` are constant 0 in the handheld build |
@@ -127,7 +133,7 @@ a helper two tabs share goes in `edit/common.c` or `ui/base.c`.
   - use `g_play` atomics + `Cmd` for everything else.
 - **Song lock** is a spin lock (`song_lock`/`song_unlock`). Keep the locked
   region tiny. UI code copies/edits a field then unlocks.
-- **Undo** is a full `Song` memcpy ring (64 steps each way, ~34 MB). `undo_push(coalesce_key)` must be called
+- **Undo** is a ring of 64 steps each way; a step holds `song_size()` bytes, what the song uses, not what it could hold. `undo_push(coalesce_key)` must be called
   before a user-visible edit; use a stable key while a value is being dragged.
 - **Audio device** is locked by `audio_lock()` when the UI must change sample or
   cache data the callback can read. Prefer the command ring.
@@ -155,7 +161,8 @@ is always in frames; convert with `E.spt`.
 
 ## Audio engine
 
-- Device block 512 frames; engine renders in `BLK` (64-frame) sub-blocks. All
+- Device block 512 frames; the engine renders 64-frame segments, or 128 (`BLK`) when a WAVE4ALL channel is on.
+  WAVE4ALL channels are jobs for helper threads (`render_tracks` in `src/audio.c`); `D4A_CORES=1` turns that off. All
   timing/automation/FX is evaluated per sub-block, so note starts are accurate.
 - `update_params()`: song value -> automation lane -> left-stick assignment ->
   matrix. Result is normalized `g_tp[track][param]` (0..1).
@@ -168,8 +175,8 @@ is always in frames; convert with `E.spt`.
   64-harmonic table the display uses), mono legato glides `freq` to `freq_to`, SVF filter, ADSR, LFO. `render_sampler()` uses the same voice pool.
 - LUTs (`knob_hz`, `knob_time`, `tan`) are built once in `synth_init()`; the hot
   loops use table lookup + interpolation instead of `powf`/`tanf`.
-- FX: channel delay/reverb sends and master DJ filter, echo, beat roll; all
-  state is preallocated. The reverb is an 8-line FDN (`fwht8`), line gains
+- FX: all state is preallocated. FX A and FX B run in `fx_render()`, the stick effects in `live_render()`. Add an effect at
+  the END of its enum: songs store the number. The reverb is an 8-line FDN (`fwht8`), line gains
   from the SIZE RT60 (same times as the earlier comb reverb), `FDN_OUT`
   level-matched to it. Limiter and meters run at the end of `audio_render()`.
 - Count-in: `CMD_PLAY` with `i` = ticks. The engine holds the playhead,
@@ -195,10 +202,8 @@ is always in frames; convert with `E.spt`.
   geometry calls. Draw functions must not allocate per frame.
 - Only redraw when dirty (`main.c`), plus ~30 fps while playing and while a
   toast is visible. Expensive previews (waveforms) use cached peaks.
-- **Themes** live in `src/ui.c`: `ThemeDef` -> `g_theme`; the `BG/PANEL/TEXT/...`
-  macros and `TRACKC`/`CATC` are resolved through it. Add a theme by adding a
-  `THEME_DEFS` row + `THEME_NAME`, bump `NTHEMES`, and add the same number of
-  `track[16]`/`cat[8]` entries. The THEME settings tab persists the id.
+- **Themes** live in `src/ui/themes.json`. Add one at the END (songs do not care, `settings.conf` stores the number), run
+  `python3 tools/themes.py`: it checks the contrast and writes `themes.h`. The order in SETTINGS is separate.
 - Settings is tabbed: SONG / RECORD / THEME / PADS / MIDI-LINK. L1/R1 switches
   category, up/down selects, left/right changes, A acts, B closes. PAD and MIDI
   edits save on tab switch/close.
@@ -207,6 +212,10 @@ is always in frames; convert with `E.spt`.
   L1/R1 switches category.
 
 ## Input and mapping
+
+Mouse and touch: give a new control a hit area with `ui_input_add()` where it is drawn, and an ID in `daw.h`; `pointer.c` turns
+IDs into edits. Keyboard: add a row to `SHORTCUT` in `keys.c`, and it is in the list on H and in `daw4all.json` too.
+Tests drive both with the script commands `mdown`, `mmove`, `mup`, `wheel` and `key` (`test/mouse-keys.py`).
 
 `input.c` maps plain, SELECT, START and FN. Modifier keys stay fixed.
 Append actions to `ACTIONS` in `daw.h` to preserve MIDI action IDs.
@@ -222,9 +231,9 @@ the editor and remember both note and channel for release.
 It skips while a pad button is held or a take is recording. `song_save()`
 fsyncs the temp file before renaming it over the old one.
 
-- Song: text `data/projects/*.d4a` (`daw4all 1.1` header, `tracks N`, `track`,
-  `mods`, `arm`, `clip`, `lane` lines). Parser is intentionally tolerant; keep
-  old files loading. Engine 8 is sample4all. Each optional
+- Song: text `data/projects/*.d4a`. [song-format.json](song-format.json) describes every line; `test/docs.py` fails when a
+  saved line is missing there. Add new values at the end of a line: older versions ignore them, but refuse unknown lines.
+  Keep old files loading. Engine 8 is sample4all. Each optional
   `sample4all track preset pad sampleIndex` record uses zero-based indices.
   In memory, zero means factory and positive values are pool index + 1.
   Remap these indices after loading the files, just like audio clip sources.
@@ -251,7 +260,7 @@ fsyncs the temp file before renaming it over the old one.
   definition of the feel: `sched_clip()` warps at schedule time, recording
   unwarps before quantising.
 - Device settings: `data/settings.conf` (`link`, `theme`, `engine`,
-  `wavemax`, `countin` bars, `recmode` 0 overdub / 1 replace, `recq`
+  `wavemax`, `ui_size` percent, `split`, `keys` 1 = pad buttons, `win_w`, `win_h`, `full`, `countin` bars, `recmode` 0 overdub / 1 replace, `recq`
   0 = 1/16, 1 = 1/32, 2 = off).
 - Mapping: `data/mapping.conf`; MIDI: `data/midi.conf`. Keep action/button names
   stable.
@@ -259,12 +268,14 @@ fsyncs the temp file before renaming it over the old one.
 ## Performance checklist
 
 1. No allocation/locks/file I/O in the audio callback.
-2. Per-block, not per-sample, parameter/FX updates where possible.
+2. Per-block, not per-sample, parameter/FX updates where possible. One stage at a time over the segment beats one sample
+   through all stages: the A35 runs in order and has 32 vector registers.
 3. Use the LUTs in `synth.c`; avoid `powf`/`tanf` in hot loops.
 4. Cache waveforms/caches (`g_cache`, peak overviews); never scan samples per frame.
 5. Batch UI drawing; only redraw when dirty.
 6. Flush denormals on ARM (`ftz_on`) and keep the limiter last.
-7. Benchmark with `D4A_TEST=1 D4A_BENCH=5 D4A_DEMO=1`; expect a high multiple
+7. LITE's inner loops carry marks for llvm-mca (`LITE_MCA`), which counts their cycles on a Cortex-A35 without a device.
+8. Benchmark with `D4A_TEST=1 D4A_BENCH=5 D4A_DEMO=1`; expect a high multiple
    on the host and use `bench.sh` for the R36.
 
 ## Packaging

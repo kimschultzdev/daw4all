@@ -1,115 +1,118 @@
 /* daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
 /* Part of edit.c (included there, in order: not compiled on its own). */
-/* ---- MIX ------------------------------------------------------------------------------ */
-/* MIX rows, top to bottom: 0 COMP, 1 SEND A, 2 SEND B, 3 EQ LO, 4 EQ HI, 5 PAN, 6 VOL, 7 MUTE, 8 SOLO.
- * SEND A and SEND B are the two effect returns: A = delay, B = reverb. They are
- * real strips with their own return level, and only the returns feed the master.
- * MASTER uses row 0 (COMP) and row 6 (VOL).
- * Channels are variable: the mixer shows a bank of up to MIX_VIS channels plus
- * FX A, FX B and MASTER. MIX_FX_A/B/MASTER are negative, so they never collide
- * with a channel number when the channel count changes. */
-#define MIX_VIS 8
+/* ---- MIX ------------------------------------------------------------------------------
+ * Strips: the channels, "+" (add a channel), then FX A, FX B and MASTER, which stay on screen at the
+ * right. A strip has the same width whatever the number of channels; g_ui.mix_bank is the first
+ * channel shown and follows the selection. The special strips have negative numbers, so they never
+ * collide with a channel.
+ *
+ * Row numbers are not screen order (mix_rows is), so newer rows could join without moving old ones.
+ * Channel: 0 COMP, 1 SEND A, 2 SEND B, 3 EQ LO, 4 EQ HI, 5 PAN, 6 VOL, 7 arm, 8 mute, 9 solo, 10 auto,
+ *          11 EQ MID, 12 DUCK
+ * Return:  0, 1, 3 the effect's settings, 2 RETURN, 4 the effect
+ * Master:  0 COMP, 6 VOL */
 #define MIX_ROWS 13
-/* 1.25: rows 11 EQ MID and 12 DUCK are new; they sit on screen at MIX_ORDER's places
- * (DUCK under COMP, EQ MID between EQ LO and EQ HI), so the older row numbers stay. */
 static const int MIX_ROW_PARAM[MIX_ROWS] = { P_COMP, P_SENDA, P_SENDB, P_EQLO, P_EQHI, P_PAN, P_VOL, -1, -2, -3, -4, P_EQMID, P_DUCK };
-static const int MIX_ORDER[MIX_ROWS] = { 0, 12, 1, 2, 3, 11, 4, 5, 6, 7, 8, 9, 10 };
-static int mix_row_step(int row, int d) {
-    int k = 0;
-    for (int i = 0; i < MIX_ROWS; i++) if (MIX_ORDER[i] == row) k = i;
-    return MIX_ORDER[clampi(k + d, 0, MIX_ROWS - 1)];
-}
-static int mix_nvis(void) {
-    int n = g_song.track_count - g_ui.mix_bank;
-    if (n > MIX_VIS) n = MIX_VIS;
-    if (n < 1) n = 1;
+int mix_rows(int ch, int out[MIX_ROWS]) {
+    static const int CH[MIX_ROWS] = { 0, 12, 1, 2, 3, 11, 4, 5, 6, 7, 8, 9, 10 }, FX[5] = { MIX_FX_TYPE, 0, 1, 3, 2 }, MA[2] = { 0, 6 };
+    const int *r = ch >= 0 ? CH : ch == MIX_MASTER ? MA : FX, n = ch >= 0 ? MIX_ROWS : ch == MIX_MASTER ? 2 : ch == MIX_ADD ? 0 : 5;
+    memcpy(out, r, sizeof(int) * (size_t)n);
     return n;
 }
-static int mix_strip_ch(int strip) {
-    int nv = mix_nvis();
-    if (strip < nv) return g_ui.mix_bank + strip;
-    if (strip == nv) return MIX_FX_A;
-    if (strip == nv + 1) return MIX_FX_B;
-    return MIX_MASTER;
-}
-static int mix_ch_strip(int ch) {
-    if (ch >= 0) return ch - g_ui.mix_bank;
-    if (ch == MIX_FX_A) return mix_nvis();
-    if (ch == MIX_FX_B) return mix_nvis() + 1;
-    return mix_nvis() + 2;
-}
-static uint8_t *mix_global(int ch, int row) {
+/* the setting behind a row; NULL = the row is a button, or not on this strip */
+uint8_t *mix_ref(int ch, int row) {
     Song *s = &g_song;
-    if (ch == MIX_FX_A) { uint8_t *F[MIX_ROWS] = { [0] = &s->dly_time, [1] = &s->dly_fb, [2] = &s->ret_a }; return F[row]; }
-    if (ch == MIX_FX_B) { uint8_t *F[MIX_ROWS] = { [0] = &s->rev_size, [1] = &s->rev_damp, [2] = &s->ret_b }; return F[row]; }
-    if (ch == MIX_MASTER) { uint8_t *M[MIX_ROWS] = { [0] = &s->comp, [6] = &s->master_vol }; return M[row]; }
+    if (row < 0 || row >= MIX_ROWS) return NULL;
+    if (ch >= 0) return ch < s->track_count && MIX_ROW_PARAM[row] >= 0 ? &s->tr[ch].p[MIX_ROW_PARAM[row]] : NULL;
+    if (ch == MIX_FX_A) return row == 0 ? &s->dly_time : row == 1 ? &s->dly_fb : row == 2 ? &s->ret_a : row == 3 ? &s->fx_p3[0] : NULL;
+    if (ch == MIX_FX_B) return row == 0 ? &s->rev_size : row == 1 ? &s->rev_damp : row == 2 ? &s->ret_b : row == 3 ? &s->fx_p3[1] : NULL;
+    if (ch == MIX_MASTER) return row == 0 ? &s->comp : row == 6 ? &s->master_vol : NULL;
     return NULL;
 }
+static int mix_row_of(int k) { for (int i = 0; i < MIX_ROWS; i++) if (MIX_ROW_PARAM[i] == k) return i; return 0; }
+static int mix_default(int ch, int row) {
+    static const uint8_t CH[MIX_ROWS] = { [1] = 0, [2] = 18, [3] = 64, [4] = 64, [5] = 64, [6] = 80, [11] = 64 };
+    if (ch >= 0) return CH[row];
+    if (ch == MIX_MASTER) return row == 6 ? 100 : 30;
+    return row == 2 ? 100 : fx_default(g_song.fx_type[ch == MIX_FX_B])[row == 3 ? 2 : row];
+}
+/* put an effect on a return, with its own starting settings */
+void mix_set_fx(int ch, int type) {
+    int k = ch == MIX_FX_B;
+    type = (type % NFX + NFX) % NFX;
+    const uint8_t *d = fx_default(type);
+    undo_push(540 + k); song_lock();
+    g_song.fx_type[k] = (uint8_t)type;
+    *mix_ref(ch, 0) = d[0]; *mix_ref(ch, 1) = d[1]; *mix_ref(ch, 3) = d[2];
+    song_unlock();
+    ui_toast("FX %c: %s  \xC2\xB7  %s", k ? 'B' : 'A', FX_NAME[type], FX_ABOUT[type]);
+}
+void mix_turn(int ch, int row, int d) {
+    if ((ch == MIX_FX_A || ch == MIX_FX_B) && row == MIX_FX_TYPE) { mix_set_fx(ch, g_song.fx_type[ch == MIX_FX_B] + (d > 0 ? 1 : -1)); return; }
+    uint8_t *v = mix_ref(ch, row);
+    if (!v) return;
+    undo_push(850 + (ch + 4) * 100 + row); song_lock(); *v = (uint8_t)clampi(*v + d, 0, 127); song_unlock();
+    g_ui.dirty = 1;
+}
+void mix_reset(int ch, int row) {
+    uint8_t *v = mix_ref(ch, row);
+    if (!v) return;
+    undo_push(0); song_lock(); *v = (uint8_t)mix_default(ch, row); song_unlock();
+    g_ui.dirty = 1;
+}
+/* the channel part of the mixer: how many there are to scroll through, "+" included */
+int mix_count(void) { return g_song.track_count + (g_song.track_count < MAX_TRACKS); }
+void mix_select(int ch) {
+    int row = g_ui.mix_row, rows[MIX_ROWS], n = mix_rows(ch, rows), ok = 0;
+    g_ui.mix_ch = ch;
+    for (int i = 0; i < n; i++) ok |= rows[i] == row;
+    if (!ok) g_ui.mix_row = ch == MIX_MASTER ? (row == 0 ? 0 : 6) : n ? rows[0] : 0;
+    int at = ch >= 0 ? ch : ch == MIX_ADD ? g_song.track_count : -1, fit = mix_fit(), top = mix_count() - fit;
+    if (at >= 0 && at < g_ui.mix_bank) g_ui.mix_bank = at;
+    if (at >= g_ui.mix_bank + fit) g_ui.mix_bank = at - fit + 1;
+    g_ui.mix_bank = clampi(g_ui.mix_bank, 0, top > 0 ? top : 0);
+    if (ch >= 0) g_ui.track = ch;
+    g_ui.dirty = 1;
+}
 static void mix_action(int a) {
-    int ch = g_ui.mix_ch, row = g_ui.mix_row, held = ok_held();
-    if (g_ui.mix_bank < 0) g_ui.mix_bank = 0;
-    if (g_ui.mix_bank > g_song.track_count - 1) g_ui.mix_bank = (g_song.track_count - 1) / MIX_VIS * MIX_VIS;
-    if (ch >= g_song.track_count) ch = g_ui.mix_ch = g_song.track_count - 1;
-    if (!held) {
-        switch (a) {
-        case ACT_LEFT: case ACT_RIGHT: {
-            int nv = mix_nvis(), seq = nv + 3;
-            if (ch >= 0 && (ch < g_ui.mix_bank || ch >= g_ui.mix_bank + nv)) ch = g_ui.mix_bank;
-            int strip = mix_ch_strip(ch);
-            strip = (strip + (a == ACT_RIGHT ? 1 : -1) + seq) % seq;
-            ch = mix_strip_ch(strip);
-            g_ui.mix_ch = ch;
-            if (ch < 0 && (row >= 11 || !mix_global(ch, row))) g_ui.mix_row = ch == MIX_MASTER && row >= 3 ? 6 : 0;
-            if (ch >= 0) g_ui.track = ch;
-            break;
+    if (g_ui.mix_ch >= g_song.track_count || (g_ui.mix_ch == MIX_ADD && g_song.track_count >= MAX_TRACKS)) g_ui.mix_ch = g_song.track_count - 1;
+    int ch = g_ui.mix_ch, row = g_ui.mix_row, held = ok_held(), rows[MIX_ROWS], n = mix_rows(ch, rows), at = 0;
+    for (int i = 0; i < n; i++) if (rows[i] == row) at = i;
+    if (held) { mix_turn(ch, row, a == ACT_RIGHT ? 1 : a == ACT_LEFT ? -1 : a == ACT_UP ? 4 : a == ACT_DOWN ? -4 : 0); return; }
+    switch (a) {
+    case ACT_LEFT: case ACT_RIGHT: {                 /* channels, +, FX A, FX B, MASTER, and round again */
+        int cn = mix_count(), all = cn + 3, i = ch >= 0 ? ch : ch == MIX_ADD ? cn - 1 : cn + (ch == MIX_FX_A ? 0 : ch == MIX_FX_B ? 1 : 2);
+        i = (i + (a == ACT_RIGHT ? 1 : -1) + all) % all;
+        mix_select(i < g_song.track_count ? i : i < cn ? MIX_ADD : i == cn ? MIX_FX_A : i == cn + 1 ? MIX_FX_B : MIX_MASTER);
+        break; }
+    case ACT_ZOOM_OUT: case ACT_ZOOM_IN:             /* L2 / R2: a screen of channels */
+        mix_select(clampi((ch >= 0 ? ch : g_ui.mix_bank) + (a == ACT_ZOOM_IN ? mix_fit() : -mix_fit()), 0, g_song.track_count - 1));
+        break;
+    case ACT_UP: case ACT_DOWN: if (n) g_ui.mix_row = rows[clampi(at + (a == ACT_UP ? -1 : 1), 0, n - 1)]; break;
+    case ACT_OK:
+        if (ch == MIX_ADD) {
+            undo_push(0); int nt = song_add_track();
+            if (nt >= 0) { track_clamp_ui(); g_ui.mix_row = 6; mix_select(nt); ui_toast("%s added", g_song.tr[nt].name); }
+        } else if (ch < 0) {
+            if (row == MIX_FX_TYPE && ch != MIX_MASTER) mix_set_fx(ch, g_song.fx_type[ch == MIX_FX_B] + 1);
+            else ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets");
         }
-        case ACT_ZOOM_OUT: case ACT_ZOOM_IN: {           /* L2 / R2: mixer bank */
-            int maxb = (g_song.track_count - 1) / MIX_VIS * MIX_VIS;
-            g_ui.mix_bank = clampi(g_ui.mix_bank + (a == ACT_ZOOM_IN ? MIX_VIS : -MIX_VIS), 0, maxb);
-            g_ui.mix_ch = g_ui.mix_bank;
-            g_ui.track = g_ui.mix_ch;
-            ui_toast("Mixer channels %d-%d", g_ui.mix_bank + 1, g_ui.mix_bank + mix_nvis());
-            break;
+        else if (row == 7) arm_toggle(ch);           /* A on R arms (FN + A arms anywhere) */
+        else if (row == 12) {                        /* A on DUCK: this channel becomes the source */
+            undo_push(0); song_lock(); g_song.duck_src = (uint8_t)(ch + 1); song_unlock();
+            ui_toast("DUCK now follows %s  \xC2\xB7  hold A + d-pad on other channels sets how deep", g_song.tr[ch].name);
         }
-        case ACT_UP: case ACT_DOWN:
-            if (ch == MIX_MASTER) g_ui.mix_row = a == ACT_DOWN ? 6 : 0;
-            else if (ch < 0) g_ui.mix_row = clampi(row + (a == ACT_UP ? -1 : 1), 0, 2);
-            else g_ui.mix_row = mix_row_step(row, a == ACT_UP ? -1 : 1);
-            break;
-        case ACT_OK:
-            if (ch >= 0 && ch < g_song.track_count) {
-                if (row == 7) arm_toggle(ch);             /* A on R arms (FN + A arms anywhere) */
-                else if (row == 12) {                     /* A on DUCK: this channel becomes the source */
-                    undo_push(0); song_lock(); g_song.duck_src = (uint8_t)(ch + 1); song_unlock();
-                    ui_toast("DUCK now follows %s  \xC2\xB7  hold A + d-pad on other channels sets how deep", g_song.tr[ch].name);
-                }
-                else if (row >= 11) ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets%s", row == 12 ? "  \xC2\xB7  A: this channel is the source" : "");
-                else if (row < 7) ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets  \xC2\xB7  " FN_KEY " + A arms the channel");
-                else if (row == 8) { undo_push(0); song_lock(); g_song.tr[ch].mute ^= 1; song_unlock(); }
-                else if (row == 9) { undo_push(0); song_lock(); g_song.tr[ch].solo ^= 1; song_unlock(); }
-                else if (row == 10) automation_add(ch);
-            }
-            break;
-        case ACT_BACK:
-            if (ch >= 0 && ch < g_song.track_count && MIX_ROW_PARAM[row] >= 0) {
-                static const int DEF[NPARAMS] = { [P_VOL] = 80, [P_PAN] = 64, [P_SENDA] = 0, [P_SENDB] = 18, [P_EQLO] = 64, [P_EQHI] = 64, [P_EQMID] = 64, [P_DUCK] = 0 };
-                undo_push(0); set_param(ch, MIX_ROW_PARAM[row], DEF[MIX_ROW_PARAM[row]]);
-            }
-            break;
-        case ACT_ALT:                                    /* add an automation mapping on the selected channel */
-            if (ch >= 0 && ch < g_song.track_count) automation_add(ch);
-            break;
-        case ACT_MENU: if (ch >= 0 && ch < g_song.track_count) { g_ui.track = ch; audition(ch, track_note(ch), 100); } break;
-        }
-        if (g_ui.mix_ch >= 0 && g_ui.mix_ch < g_song.track_count) g_ui.track = g_ui.mix_ch;
-        return;
-    }
-    int d = a == ACT_RIGHT ? 1 : a == ACT_LEFT ? -1 : a == ACT_UP ? 4 : a == ACT_DOWN ? -4 : 0;
-    if (!d) return;
-    if (ch >= 0 && ch < g_song.track_count && MIX_ROW_PARAM[row] >= 0) { undo_push(500 + row); set_param(ch, MIX_ROW_PARAM[row], g_song.tr[ch].p[MIX_ROW_PARAM[row]] + d); }
-    else if (ch < 0) {
-        uint8_t *v = mix_global(ch, row);
-        if (v) { undo_push(520 + row + ch * 8); song_lock(); *v = (uint8_t)clampi(*v + d, 0, 127); song_unlock(); }
+        else if (row == 8) { undo_push(0); song_lock(); g_song.tr[ch].mute ^= 1; song_unlock(); }
+        else if (row == 9) { undo_push(0); song_lock(); g_song.tr[ch].solo ^= 1; song_unlock(); }
+        else if (row == 10) automation_add(ch);
+        else ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets  \xC2\xB7  " FN_KEY " + A arms the channel");
+        break;
+    case ACT_BACK:
+        if ((ch == MIX_FX_A || ch == MIX_FX_B) && row == MIX_FX_TYPE) mix_set_fx(ch, ch == MIX_FX_A ? FX_DELAY : FX_REVERB);
+        else mix_reset(ch, row);
+        break;
+    case ACT_ALT: if (ch >= 0) automation_add(ch); else if (ch == MIX_FX_A || ch == MIX_FX_B) mix_set_fx(ch, g_song.fx_type[ch == MIX_FX_B] + 1); break;
+    case ACT_MENU: if (ch >= 0) { g_ui.track = ch; audition(ch, track_note(ch), 100); } break;
     }
 }

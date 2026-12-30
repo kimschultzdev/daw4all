@@ -16,6 +16,8 @@ int  gc_mode_selectable(int m);          /* SONG remains loadable for old tracks
 const char *gc_mode_name(int m);
 int  gc_mode_takes(int m, int src);
 int  gc_parts(void);
+int  gc_part_drums(void);                /* the part the engines' drums are sent on */
+int  gc_mode_src(int m);                 /* the src of its notes */
 const char *gc_part_name(int p);
 int  gc_running(int m);
 void gc_run(int m, int on);

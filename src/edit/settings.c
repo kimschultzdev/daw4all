@@ -4,7 +4,8 @@
 /* ---- settings ------------------------------------------------------------------------- */
 enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, SR_NAMED_SAVE, SR_NAMED_LOAD, SR_RECOVER, SR_RELINK, NSONG };
 enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
-enum { TH_THEME, TH_DESKTOP, TH_SCALE, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
+enum { TH_THEME, TH_SCALE, TH_SPLIT, TH_DESKTOP, TH_KEYS, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
+static int th_row(int i) { return i >= TH_KEYS && !g_keyboard ? i + 1 : i; }        /* no KEYBOARD row where there is none */
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG%d.d4a", g_proj_dir, slot + 1); }
 static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
@@ -91,7 +92,7 @@ int settings_rows(void) {
     if (g_ui.set_page == SET_PAD) return 1 + B_COUNT - 3;
     if (g_ui.set_page == SET_MIDI) { int n = MR_MAP0; for (int i = 0; i < MIDI_MAPS; i++) n += g_midi_map[i].used; return n; }
     if (g_ui.set_page == SET_RECORD) return NRECORD;
-    if (g_ui.set_page == SET_THEME) return NTHEME_ROWS;
+    if (g_ui.set_page == SET_THEME) return NTHEME_ROWS - !g_keyboard;
     return NSONG;
 }
 static int pad_row_button(int r) { int b = r - 1; if (b >= B_SELECT) b += 2; return b; }   /* skip SELECT / START */
@@ -145,11 +146,13 @@ const char *settings_row(int i, int *hdr) {
     }
     char p[1200];
     if (g_ui.set_page == SET_THEME) {
-        switch (i) {
+        switch (th_row(i)) {
         case TH_THEME: snprintf(b, sizeof b, "THEME  < %s >", theme_name(theme_current())); break;
         case TH_DESKTOP: snprintf(b, sizeof b, "DESKTOP LAYOUT  < %s >", g_ui_config.desktop_layout ? "ON" : "OFF"); break;
-        case TH_SCALE: snprintf(b, sizeof b, "UI SCALE  < %s >", g_ui_config.scale == UI_SCALE_AUTO ? "AUTO" : g_ui_config.scale == UI_SCALE_COMPACT ? "COMPACT" : "COMFORTABLE"); break;
-        case TH_PREVIEW: snprintf(b, sizeof b, "PREVIEW   panel / text / accent / track colours"); *hdr = 1; break;
+        case TH_SCALE: snprintf(b, sizeof b, "UI SIZE  < %d %% >   %s", g_ui_config.size, ui_size_step(-1) == g_ui_config.size ? "smallest that can be read here" : ui_size_step(1) == g_ui_config.size ? "biggest that fits here" : "smaller shows more at once"); break;
+        case TH_SPLIT: snprintf(b, sizeof b, "SPLIT VIEW  < %s >   %s", g_ui_config.split ? "OFF" : "AUTO", g_ui_config.split ? "one page at a time" : g_lay.split ? "two pages at once" : "two pages when both fit: a big screen or a smaller UI SIZE"); break;
+        case TH_KEYS: snprintf(b, sizeof b, "KEYBOARD  < %s >   %s", g_ui_config.keys ? "PAD BUTTONS" : "DAW SHORTCUTS", g_ui_config.keys ? "Z X S A = A B X Y" : "H lists them"); break;
+        case TH_PREVIEW: snprintf(b, sizeof b, "PREVIEW   panels, text, accent, play and the 16 channel colours"); *hdr = 1; break;
         case TH_INFO: snprintf(b, sizeof b, "Saved in data/settings.conf   \xC2\xB7   left/right or A changes"); *hdr = 1; break;
         }
         return b;
@@ -295,8 +298,9 @@ static void settings_action(int a) {
     }
     if (g_ui.set_page == SET_THEME) {
         if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
+        r = th_row(r);
         if (r == TH_THEME && (d || a == ACT_OK)) {
-            int n = (theme_current() + (d ? d : 1) + theme_count()) % theme_count();
+            int n = theme_next(theme_current(), d ? d : 1);
             theme_set(n); app_settings_save();
             ui_toast("Theme: %s", theme_name(n));
         }
@@ -306,11 +310,10 @@ static void settings_action(int a) {
             app_settings_save();
             ui_toast("Desktop layout: %s", g_ui_config.desktop_layout ? "on" : "off");
         }
+        if (r == TH_SPLIT && (d || a == ACT_OK)) { g_ui_config.split = !g_ui_config.split; ui_relayout(); app_settings_save(); }
+        if (r == TH_KEYS && (d || a == ACT_OK)) { g_ui_config.keys = !g_ui_config.keys; g_ui.typing = 0; app_settings_save(); ui_toast(g_ui_config.keys ? "Keyboard: the buttons of the pad" : "Keyboard: DAW shortcuts, H lists them"); }
         if (r == TH_SCALE && (d || a == ACT_OK)) {
-            g_ui_config.scale = (g_ui_config.scale + (d ? d : 1) + 3) % 3;
-            ui_relayout();
-            app_settings_save();
-            ui_toast("UI scale: %s", g_ui_config.scale == UI_SCALE_AUTO ? "auto" : g_ui_config.scale == UI_SCALE_COMPACT ? "compact" : "comfortable");
+            ui_size_set(d ? ui_size_step(d) : 100);
         }
         return;
     }
@@ -454,7 +457,7 @@ static void settings_action(int a) {
         app_settings_save();
     } break;
     case SR_WAVEMAX: if (d) {
-        wave_set_max(clampi(wave_max() + d, 1, 8));
+        wave_set_max(clampi(wave_max() + d, 1, WAVE_MAX_TRACKS));
         if (wave_count() > wave_max())   /* fewer allowed: the last channels play LITE */
             for (int t = MAX_TRACKS - 1; t >= 0 && wave_count() > wave_max(); t--) wave_detach(t);
         app_settings_save();

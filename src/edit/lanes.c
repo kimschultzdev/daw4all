@@ -104,29 +104,33 @@ static void env_action(int a) {
  * whose content no longer matches what was last seen is the source. */
 static uint32_t g_link_seen[MAX_CLIPS];
 static uint32_t clip_content_hash(const Clip *c) {
-    uint32_t h = 2166136261u;
-    const uint8_t *p = (const uint8_t *)c->notes;
-    for (size_t i = 0; i < sizeof(Note) * c->nnotes; i++) h = (h ^ p[i]) * 16777619u;
-    h = (h ^ c->nnotes) * 16777619u;
+    uint64_t h = 1469598103934665603ull, w;                    /* eight bytes at a time: this runs every frame */
+    const uint8_t *p = (const uint8_t *)c->notes; size_t n = sizeof(Note) * c->nnotes, i = 0;
+    for (; i + 8 <= n; i += 8) { memcpy(&w, p + i, 8); h = (h ^ w) * 1099511628211ull; h ^= h >> 32; }
+    for (; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    h = (h ^ c->nnotes) * 1099511628211ull;
     p = (const uint8_t *)c->lane_param;
-    for (size_t i = 0; i < sizeof c->lane_param + sizeof c->lane; i++) h = (h ^ p[i]) * 16777619u;   /* lane follows lane_param */
-    return h ? h : 1;
+    n = sizeof c->lane_param + sizeof c->lane;                 /* lane follows lane_param */
+    for (i = 0; i + 8 <= n; i += 8) { memcpy(&w, p + i, 8); h = (h ^ w) * 1099511628211ull; h ^= h >> 32; }
+    for (; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    h ^= h >> 32;
+    return (uint32_t)h ? (uint32_t)h : 1;
 }
 static int link_new_id(void) {
     uint8_t used[256] = { 0 };
-    for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used) used[g_song.clip[i].link] = 1;
+    for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used) used[g_song.clip[i].link] = 1;
     for (int g = 1; g < 256; g++) if (!used[g]) return g;
     return 0;
 }
 static void links_sync(void) {
     uint8_t done[256] = { 0 };
-    for (int i = 0; i < MAX_CLIPS; i++) {
+    for (int i = 0; i < g_song.clip_top; i++) {
         Clip *c = &g_song.clip[i];
         if (!c->used || !c->link || done[c->link]) continue;
         int g = c->link, mem[MAX_CLIPS], nm = 0, src = -1, same = 1;
         uint32_t h[MAX_CLIPS];
         done[g] = 1;
-        for (int j = i; j < MAX_CLIPS; j++) {
+        for (int j = i; j < g_song.clip_top; j++) {
             const Clip *d = &g_song.clip[j];
             if (!d->used || d->link != g) continue;
             if (d->kind != CLIP_MIDI) { song_lock(); g_song.clip[j].link = 0; song_unlock(); continue; }
@@ -161,7 +165,7 @@ static double g_env_rec_last = -1, g_env_rec_first = -1;
 static void rec_env_sticks(int t, double tick) {
     Track *tr = &g_song.tr[t];
     int k = -1, val = 0;
-    for (int m = 0; m < MAX_MODS && k < 0; m++) {
+    for (int m = 0; m < tr->nmod && k < 0; m++) {
         const ModSlot *ms = &tr->mod[m];
         if (!ms->amount || ms->src < MOD_LX || ms->src > MOD_RY || ms->dst >= NPARAMS) continue;
         int axis = ms->src - MOD_LX, v = atomic_load(&g_play.stick[axis]);
@@ -170,8 +174,7 @@ static void rec_env_sticks(int t, double tick) {
         k = ms->dst; val = clampi(tr->p[k] + v * ms->amount / 1000, 0, 127);
     }
     for (int a = 0; a < NLANES && k < 0; a++) {
-        int v = atomic_load(&g_play.stick[a]);
-        if (a == 1) v = -v;
+        int v = stick_channel(a);
         if ((v > -60 && v < 60) || tr->stick_p[a] >= NPARAMS) continue;
         k = tr->stick_p[a]; val = clampi(tr->p[k] + v * 64 / 1000, 0, 127);
     }

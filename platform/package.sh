@@ -15,7 +15,7 @@ fetch() {   # url folder sha256 : download once, check, unpack into the folder
     tar xzf "$file" -C "$2"
 }
 contents() {   # the app's own files, into $1
-    cp -r port/daw4all/wave port/daw4all/samples port/daw4all/licenses "$1/"
+    cp -r port/daw4all/wave port/daw4all/kits port/daw4all/samples port/daw4all/licenses "$1/"
     cp port/daw4all/CONTROLS.md port/daw4all/LICENSE port/daw4all/LICENSE.font-barlow.txt "$1/"
     cp platform/switch/licenses/SDL2-zlib.txt "$1/licenses/"
     if [ $T != macos ]; then cp platform/licenses/LLVM-libcxx-Apache-2.0.txt "$1/licenses/"; fi

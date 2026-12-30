@@ -5,7 +5,7 @@
  * Track headers on the left, bars across. Clips show their notes (scaled to
  * the clip's own pitch range) or their waveform (from the peak overview).
  * The yellow band on the ruler is the loop; the white line the playhead. */
-static float g_meter[MAX_TRACKS + 1];
+static float g_meter[NMETERS];
 static double play_tick(void) { return atomic_load(&g_play.tick_x1000) / 1000.0; }
 
 static void clip_body(const Clip *c, int ci, int x, int y, int w, int h, Col tc) {
@@ -188,13 +188,14 @@ static void draw_layer_hud(SDL_Rect b) {
         } else text_r(F_SEMI, S_SM, right_x + colw, foot, DIM, "RELEASE R2 TO CLOSE");
     } else if (kind == 2) {
         int colw = (w - 3 * pad) / 2;
-        text_fit(F_BOLD, S_SM, x + pad, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  DELAY / REVERB");
-        text_fit(F_BOLD, S_SM, x + pad + colw + pad, cy, colw, TEXT, "RIGHT STICK  \xC2\xB7  FILTER / ECHO / ROLL");
+        text_fit(F_BOLD, S_SM, x + pad, cy, colw, TEXT, "LEFT STICK  \xC2\xB7  SENDS");
+        text_fit(F_BOLD, S_SM, x + pad + colw + pad, cy, colw, TEXT, "RIGHT STICK  \xC2\xB7  LIVE EFFECTS");
         int yy = cy + lh + u / 2;
-        text(F_SEMI, S_SM, x + pad, yy, DIM, "send A  =  delay");
-        text(F_SEMI, S_SM, x + pad, yy + lh, DIM, "send B  =  reverb");
-        text(F_SEMI, S_SM, x + pad + colw + pad, yy, DIM, "vertical  =  HPF / LPF");
-        text(F_SEMI, S_SM, x + pad + colw + pad, yy + lh, DIM, "left / right  =  roll / echo");
+        char v[64];
+        snprintf(v, sizeof v, "right  =  %s", FX_NAME[g_song.fx_type[0]]); text(F_SEMI, S_SM, x + pad, yy, DIM, v);
+        snprintf(v, sizeof v, "up  =  %s", FX_NAME[g_song.fx_type[1]]); text(F_SEMI, S_SM, x + pad, yy + lh, DIM, v);
+        snprintf(v, sizeof v, "up / down  =  %s / %s", LIVE_NAME[g_song.live_fx[6]], LIVE_NAME[g_song.live_fx[7]]); text_fit(F_SEMI, S_SM, x + pad + colw + pad, yy, colw, DIM, v);
+        snprintf(v, sizeof v, "left / right  =  %s / %s", LIVE_NAME[g_song.live_fx[4]], LIVE_NAME[g_song.live_fx[5]]); text_fit(F_SEMI, S_SM, x + pad + colw + pad, yy + lh, colw, DIM, v);
     }
 }
 
@@ -231,6 +232,7 @@ static void env_draw(const Envelope *e, int lx, int x1, int y, int h, int sb, in
     }
 }
 
+ArrGeo g_arr_geo;
 static void draw_arrange(void) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, hw = u * 7, rul = u * 6 / 5;
@@ -304,6 +306,9 @@ static void draw_arrange(void) {
     }
     int ty0 = b.y + rul;
     fill(lx, ty0, lw, b.h - rul, BG);
+    g_arr_geo = (ArrGeo){ lx, ty0, bar_w, rh, sb, first, vis };
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { lx, b.y, lw, rul }, .id = UI_CTL_ARR_RULER });
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { lx, ty0, lw, b.h - rul }, .id = UI_CTL_ARR_CANVAS });
     /* Anchor to absolute ticks: whole-note triplets cross bar boundaries. */
     int step = arrange_snap_ticks();
     if (!g_ui.grid_free && step < BAR_TICKS) {
@@ -336,6 +341,10 @@ static void draw_arrange(void) {
         text_c(F_BOLD, S_SM, dx + u / 2.f, vcen(S_SM, y + 2, bh), tr->mute ? BG : DIM, "M");
         rbox(dx, y + rh - bh - 3, u, bh, 3, tr->solo ? INFO : LINE);
         text_c(F_BOLD, S_SM, dx + u / 2.f, vcen(S_SM, y + rh - bh - 3, bh), tr->solo ? BG : DIM, "S");
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { b.x, y, hw, rh }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { rx - 1, y, u + 2, bh + 4 }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 + 1 });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { dx - 1, y, u + 2, bh + 4 }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 + 2 });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { dx - 1, y + rh - bh - 5, u + 2, bh + 4 }, .id = UI_CTL_ARR_HEAD_BASE + t * 4 + 3 });
         int mh = (int)(g_meter[t] * (rh - 4));
         fill(b.x + hw - u * 3 / 5, y + 2, u / 4, rh - 4, LINE);
         if (mh > 0) fill(b.x + hw - u * 3 / 5, y + rh - 2 - (mh > rh - 4 ? rh - 4 : mh), u / 4, mh > rh - 4 ? rh - 4 : mh, g_meter[t] > 0.94f ? RECC : PLAYC);
@@ -346,7 +355,7 @@ static void draw_arrange(void) {
         if (first > 0) text_r(F_SEMI, S_SM, b.x + hw - u / 2, ty0 + 1, FAINT, "\xE2\x86\x91");
         if (first + vis < n) text_r(F_SEMI, S_SM, b.x + hw - u / 2, b.y + b.h - text_h(S_SM) - 1, FAINT, "\xE2\x86\x93");
     }
-    for (int ci = 0; ci < MAX_CLIPS; ci++) {
+    for (int ci = 0; ci < g_song.clip_top; ci++) {
         const Clip *c = &g_song.clip[ci];
         if (!c->used || c->track < first || c->track >= first + vis) continue;
         int x = lx + (int)((double)(c->start - sb * BAR_TICKS) * bar_w / BAR_TICKS), w = (int)((double)c->len * bar_w / BAR_TICKS);
@@ -369,9 +378,9 @@ static void draw_arrange(void) {
         SDL_Rect body = { x + 2, y + top + 1, w - 4, h - top - 3 };
         SDL_Rect viewport = { lx, ty0, lw, b.h - rul }, body_clip;
         if (SDL_IntersectRect(&body, &viewport, &body_clip)) {
-            geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &body_clip);
+            clip_to(&body_clip);
             clip_body(c, ci, body.x, body.y, body.w, body.h, tc);
-            geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+            clip_to(NULL);
         }
         if (g_ui.arr_group[ci]) {
             frame(vx, y - 1, vw, h + 2, 2, ACCENT);
@@ -382,9 +391,9 @@ static void draw_arrange(void) {
     for (int t = first; t < n && t < first + vis; t++) {   /* channel automation lanes, over the clips */
         int ed = g_ui.arr_env && g_ui.env_track == t;
         if (!g_song.tr[t].env.n && !ed) continue;
-        SDL_Rect clipr = { lx, ty0, lw, b.h - rul }; geo_flush(); text_flush(); SDL_RenderSetClipRect(R, &clipr);
+        SDL_Rect clipr = { lx, ty0, lw, b.h - rul }; clip_to(&clipr);
         env_draw(&g_song.tr[t].env, lx, b.x + b.w, ty0 + (t - first) * rh + 2, rh - 5, sb, bar_w, ed ? WARN : alpha(WARN, 150), ed, g_ui.env_pos);
-        geo_flush(); text_flush(); SDL_RenderSetClipRect(R, NULL);
+        clip_to(NULL);
     }
     if (g_ui.arr_env && g_ui.env_track < 0) {             /* MASTER lane: across the whole timeline */
         fill(lx, ty0, lw, b.h - rul, alpha(BG, 150));

@@ -45,7 +45,10 @@ static double  g_abs;                                     /* song ticks played s
 static _Atomic int64_t g_abs_x16;                         /* ... for the UI (PRINT), in 1/16 ticks */
 
 /* release what a channel still holds (engine stopped, re-routed, transport stopped) */
+static uint8_t a_any[MAX_TRACKS];         /* the channel may hold notes: nothing to look through otherwise */
 static void release_held(int t) {
+    if (!a_any[t]) return;
+    a_any[t] = 0;
     for (int n = 0; n < 128; n++) if (a_held[t][n]) { a_held[t][n] = 0; synth_note_off(t, n); }
 }
 
@@ -55,6 +58,22 @@ typedef struct { float tick; double abs; uint8_t t, note, vel; } CapNote;
 static CapNote cap_q[CAPN];
 static _Atomic unsigned cap_head, cap_tail;
 
+/* ---- a drum kit on a GEN channel (sounds picked in 1.3.4 or later; older songs keep what they had) --------
+ * The engines' own drums go to their pads. The melodic engines send notes of the scale, and most of those
+ * are no pad: PARTICLES lost three notes in four on a kit, MELODY and ALEATORIC all of them. Each step of
+ * the key gets a drum: the root the kick, the fifth the snare, the third the closed hat, the seventh the
+ * open hat. A melody leans on root and fifth on the strong beats, so its phrase comes out as a beat.
+ * The step sequencer has drum lanes: its bass and chord lanes stay out of a kit unless PART asks for them
+ * (the bass played TOM L). */
+static uint8_t r_kit[MAX_TRACKS];                         /* 0 = no kit, else 1 + the song's key */
+static double  k_tick[MAX_TRACKS][128];                   /* when each pad was last struck */
+static int kit_note(int t, int src, int part, int note) { /* -1: not for a kit */
+    static const uint8_t DRUM[12] = { 36, 37, 70, 42, 42, 47, 56, 38, 63, 63, 46, 46 };
+    if (part == gc_part_drums()) return note;
+    if (src == gc_mode_src(GM_STEPS) && r_part[t] < 0) return -1;
+    return DRUM[(note + 12 - (r_kit[t] - 1)) % 12];
+}
+
 static int g_ui_edit;                     /* under the lock: a UI edit is running, not the audio thread */
 static void on_note(int src, int part, int note, int vel) {
     for (int t = 0; t < r_count; t++) {
@@ -62,8 +81,13 @@ static void on_note(int src, int part, int note, int vel) {
         if (r_part[t] >= 0 && r_part[t] != part) continue;
         int out_note = note + g_song.tr[t].gen_octave * 12;
         out_note = out_note < 0 ? 0 : out_note > 127 ? 127 : out_note;
-        if (vel) { synth_note_on(t, out_note, vel, g_delay, -1); a_held[t][out_note] = 1;
-                   if (g_notelog) fprintf(stderr, "notelog gen %d %.2f %d\n", t, g_tick, note); }
+        if (r_kit[t]) {
+            if ((out_note = kit_note(t, src, part, note)) < 0) continue;
+            if (vel && k_tick[t][out_note] == g_tick && a_held[t][out_note]) continue;    /* two notes of a chord on one drum: one stroke */
+            if (vel) k_tick[t][out_note] = g_tick;
+        }
+        if (vel) { synth_note_on(t, out_note, vel, g_delay, -1); a_held[t][out_note] = a_any[t] = 1;
+                   if (g_notelog) fprintf(stderr, "notelog gen %d %.2f %d\n", t, g_tick, r_kit[t] ? out_note : note); }
         else {
             if (!a_held[t][out_note]) continue;
             if (g_ui_edit) cmd_send((Cmd){ CMD_NOTE_OFF, t, out_note, 0, 0 });   /* the voices belong to the audio thread */
@@ -88,7 +112,9 @@ void gen_audio(double t0, double t1, double spt, int playing, double bpm, int lo
         for (int t = 0; t < r_count; t++) {
             int8_t m = (int8_t)(s->tr[t].gen ? s->tr[t].gen - 1 : -1), pt = (int8_t)(s->tr[t].gen_part ? s->tr[t].gen_part - 1 : -1);
             int octave = s->tr[t].gen_octave;
-            if (m != r_mode[t] || pt != r_part[t] || octave != r_octave[t]) release_held(t); /* re-routed or transposed: release old notes */
+            uint8_t kit = track_kit(&s->tr[t]) && s->tr[t].voice ? (uint8_t)(1 + s->key % 12) : 0;
+            if (m != r_mode[t] || pt != r_part[t] || octave != r_octave[t] || kit != r_kit[t]) release_held(t); /* re-routed or transposed: release old notes */
+            r_kit[t] = kit;
             r_mode[t] = m; r_part[t] = pt; r_octave[t] = (int8_t)octave;
         }
     }
@@ -139,8 +165,20 @@ static uint8_t g_open_vel[MAX_TRACKS][128];
 static double g_open_abs[MAX_TRACKS][128];
 static uint32_t g_toast_seen;
 
+/* The engines' patterns, knobs and switches live outside the song (undo does not copy them), so a song
+ * carries a number for them: NEW keeps the old ones under it and starts from the fresh state, and
+ * undoing NEW gets them back. */
+static uint8_t g_fresh[16384]; static int g_fresh_n;
+static struct { uint32_t id; int n; uint8_t b[16384]; } g_kept[3];
+void gen_keep(uint32_t id) { gen_lock(); g_kept[id % 3].n = gc_save(g_kept[id % 3].b, sizeof g_kept[0].b); gen_unlock(); g_kept[id % 3].id = id; }
+void gen_reset(void) { gen_lock(); gc_load(g_fresh, g_fresh_n); gen_unlock(); }
+void gen_restore(uint32_t id) {
+    if (g_kept[id % 3].id != id || !g_kept[id % 3].n) { gen_reset(); return; }
+    gen_lock(); gc_load(g_kept[id % 3].b, g_kept[id % 3].n); gen_unlock();
+}
 void gen_init(void) {
     gc_init(on_note);
+    g_fresh_n = gc_save(g_fresh, sizeof g_fresh);
     for (int t = 0; t < MAX_TRACKS; t++) for (int n = 0; n < 128; n++) g_open[t][n] = -1;
     atomic_store(&g_ready, 1);
 }
@@ -257,7 +295,7 @@ int gen_print(int t, int bars) {
     int32_t at = a;
     if (clip_in_bar_range(t, at, at + len) >= 0) {   /* taken: after the channel's last clip */
         int32_t end = 0;
-        for (int i = 0; i < MAX_CLIPS; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].start + g_song.clip[i].len > end)
+        for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].start + g_song.clip[i].len > end)
             end = g_song.clip[i].start + g_song.clip[i].len;
         at = (end + BAR_TICKS - 1) / BAR_TICKS * BAR_TICKS;
     }

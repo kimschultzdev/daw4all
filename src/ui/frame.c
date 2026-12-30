@@ -85,21 +85,11 @@ static void draw_desktop_panel(void) {
     text_fit(F_SEMI, S_SM, x, fy + text_h(S_SM) * 2 + u / 2, w, FAINT, "right stick edits  ·  touch taps");
 }
 
-void ui_draw(SDL_Renderer *r, double t) {
-    R = r;
-    ui_input_begin(&g_ui_input);
-    col(BG); SDL_RenderClear(R);
-    /* level meters: take the peaks the audio thread collected, fall back smoothly */
-    for (int k = 0; k <= MAX_TRACKS; k++) {
-        /* meters read in dB like a DJ mixer: -42 dB .. 0 dB -> 0 .. 1, red above
-         * about -2.5 dB. A linear scale pinned the drum bus red all the time. */
-        float pk = atomic_exchange(&g_play.peak[k], 0) / 1000.f;
-        float db = pk > 0.008f ? 20.f * log10f(pk) : -42.f;
-        float v  = (db + 42.f) / 42.f; if (v > 1) v = 1; if (v < 0) v = 0;
-        g_meter[k] = v > g_meter[k] ? v : g_meter[k] - 0.025f;   /* ~1 dB per frame fall */
-        if (g_meter[k] < 0) g_meter[k] = 0;
-    }
-    switch (g_ui.tab) {
+static void draw_page(int tab, SDL_Rect where) {
+    g_lay.body = where;
+    g_ui_input.tag = tab + 1;                                   /* a click there moves the focus first */
+    g_clipped = g_lay.split; g_clip = where; clip_to(NULL);
+    switch (tab) {
     case TAB_ARRANGE: draw_arrange(); break;
     case TAB_ROLL:    draw_roll(); break;
     case TAB_SYNTH:   draw_synth(); break;
@@ -108,7 +98,37 @@ void ui_draw(SDL_Renderer *r, double t) {
     case TAB_MIX:     draw_mix(); break;
     case TAB_PERFORM: draw_perform(); break;
     }
+    g_clipped = 0; clip_to(NULL);
+}
+void ui_draw(SDL_Renderer *r, double t) {
+    R = r;
+    ui_input_begin(&g_ui_input);
+    col(BG); SDL_RenderClear(R);
+    /* level meters: take the peaks the audio thread collected, fall back smoothly */
+    for (int k = 0; k < NMETERS; k++) {
+        /* meters read in dB like a DJ mixer: -42 dB .. 0 dB -> 0 .. 1, red above
+         * about -2.5 dB. A linear scale pinned the drum bus red all the time. */
+        float pk = atomic_exchange(&g_play.peak[k], 0) / 1000.f;
+        float db = pk > 0.008f ? 20.f * log10f(pk) : -42.f;
+        float v  = (db + 42.f) / 42.f; if (v > 1) v = 1; if (v < 0) v = 0;
+        g_meter[k] = v > g_meter[k] ? v : g_meter[k] - 0.025f;   /* ~1 dB per frame fall */
+        if (g_meter[k] < 0) g_meter[k] = 0;
+    }
+    const int tab = g_ui.tab, up = tab == TAB_ARRANGE || tab == TAB_PERFORM;
+    if (up) g_ui.split_up = tab; else g_ui.split_low = tab;
+    if (g_lay.split) {                                         /* the page with the focus last: g_lay.body stays its own */
+        g_ui.tab = up ? g_ui.split_low ? g_ui.split_low : TAB_MIX : g_ui.split_up;
+        draw_page(g_ui.tab, g_lay.pane[up]);
+        g_ui.tab = tab;
+        draw_page(tab, g_lay.pane[!up]);
+        const SDL_Rect a = g_lay.pane[!up];
+        fill(a.x, g_lay.pane[1].y - 3, a.w, 3, LINE2);
+        frame(a.x, a.y, a.w, a.h, 2, alpha(ACCENT, 130));
+    } else draw_page(tab, g_lay.full);
+    g_ui_input.tag = 0;
     geo_flush(); text_flush();
+    const SDL_Rect mine = g_lay.body;
+    g_lay.body = g_lay.full;                                    /* menus cover both */
     draw_desktop_panel();
     draw_overlay();
     if (g_ui.mat_pick) draw_matrix_pick();
@@ -118,6 +138,8 @@ void ui_draw(SDL_Renderer *r, double t) {
     geo_flush(); text_flush();
     draw_rec_strip();
     draw_tour();
+    if (g_ui.keys_list && !g_ui.overlay) draw_keys_list();
     if (pad_layer() == LAYER_PLAIN || (pad_layer() == LAYER_EDIT && (g_ui.tab == TAB_ARRANGE || g_ui.tab == TAB_ROLL))) draw_toast(t);
     geo_flush(); text_flush();
+    g_lay.body = mine;
 }

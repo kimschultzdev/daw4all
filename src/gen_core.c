@@ -30,6 +30,11 @@ static char g_toast[2][48];
 static uint32_t g_toast_seq;
 static int g_quiet;                       /* an edit is running: its preview notes stay out of the song */
 
+/* GATE: how long a note is held, in % of what the engine wrote (10 staccato .. 200 overlapping). The
+ * core has one gate per part, which engines share, so each engine puts its own in before it plays. */
+enum { GATE_MIN = 10, GATE_MAX = 200, GATE_DEF = 90 };
+static uint8_t g_gate[NMODES][2];
+
 /* ---- what the core asks of a platform ---------------------------------------------------- */
 uint32_t pf_ms(void) { return now_ms; }
 void pf_midi(uint32_t ports, uint8_t st, uint8_t d1, uint8_t d2) {
@@ -65,6 +70,7 @@ void toast(const char *a, const char *b) {
     s4_strncpy(g_toast[1], b ? b : "", sizeof g_toast[1] - 1);
     g_toast_seq++;
 }
+static void gate_use(int m);
 static const char *mode_name(int m) { return m >= 0 && m < NMODES && ENG[m] ? (S.nerd ? ENG[m]->nerd : ENG[m]->normal) : "--"; }
 const char *app_mode_name(int m) { return mode_name(m % NMODES); }
 int app_launch_pulses(void) { return 0; }   /* daw4all starts engines at once; the song grid does the rest */
@@ -81,7 +87,7 @@ void engine_set_running(int m, int on) {
 void app_pulse(uint32_t p) {
     for (int m = 0; m < NMODES; m++) {
         Engine *e = ENG[m];
-        if (e && e->running && e->pulse) { out_src = e->src; e->pulse(p); }
+        if (e && e->running && e->pulse) { out_src = e->src; gate_use(m); e->pulse(p); }
     }
 }
 void app_transport(int running) {
@@ -132,6 +138,7 @@ void gc_init(gc_note_fn fn) {
     S.thru = 0;
     S.stop_others = 0;
     for (int p = 0; p < NPARTS; p++) { S.part[p].ports = PORT_USB; S.part[p].mute = 0; S.part[p].prog = 128; }
+    memset(g_gate, GATE_DEF, sizeof g_gate);
     clock_init();
     harmony_default_chord();
     for (int m = 0; m < NMODES; m++) {
@@ -152,6 +159,7 @@ int gc_mode_takes(int m, int src) {          /* does a channel following mode m 
     return ENG[m]->src == src;
 }
 int gc_parts(void) { return NPARTS; }
+int gc_part_drums(void) { return PART_DRUMS; }
 const char *gc_part_name(int p) { return p >= 0 && p < NPARTS ? PART_NAME[p] : "ALL"; }
 int gc_running(int m) { return m >= 0 && m < NMODES && ENG[m] && ENG[m]->running; }
 void gc_run(int m, int on) {
@@ -175,7 +183,7 @@ int  gc_playing(void) { return T.running; }
 void gc_pulse(uint32_t p) { clock_follow(p); }
 void gc_bg(uint32_t ms) {
     now_ms = ms;
-    for (int m = 0; m < NMODES; m++) if (ENG[m] && ENG[m]->running && ENG[m]->bg) ENG[m]->bg(now_ms);
+    for (int m = 0; m < NMODES; m++) if (ENG[m] && ENG[m]->running && ENG[m]->bg) { gate_use(m); ENG[m]->bg(now_ms); }
 }
 void gc_panic(void) { panic(); }
 
@@ -258,6 +266,9 @@ int gc_save(uint8_t *b, int max) {
         b[n++] = (uint8_t)(0x80 | m);
         for (int t = 0; t < NTRICK; t++) { b[n++] = ENG[m]->ts[t].on; for (int k = 0; k < 3; k++) b[n++] = (uint8_t)ENG[m]->ts[t].p[k]; }
     }
+    int same = 1;                                                   /* gates: 0x7F, how many, values. Up to 1.3 a chunk of an unknown engine is skipped */
+    for (unsigned i = 0; i < sizeof g_gate; i++) same &= ((uint8_t *)g_gate)[i] == GATE_DEF;
+    if (!same && n + 3 + (int)sizeof g_gate < max) { b[n] = 0x7F; b[n + 1] = sizeof g_gate; b[n + 2] = 0; memcpy(b + n + 3, g_gate, sizeof g_gate); n += 3 + (int)sizeof g_gate; }
     memcpy(b, "S4AD", 4);
     uint32_t total = (uint32_t)n;
     memcpy(b + 4, &total, 4);
@@ -268,6 +279,7 @@ void gc_load(const uint8_t *b, int len) {
     if (len < 8 || memcmp(b, "S4AD", 4)) return;
     memcpy(&total, b + 4, 4);
     if ((int)total > len) return;
+    memset(g_gate, GATE_DEF, sizeof g_gate);
     int n = 8;
     while (n + 3 <= (int)total) {
         int m = b[n];
@@ -281,6 +293,7 @@ void gc_load(const uint8_t *b, int len) {
         int l = b[n + 1] | (b[n + 2] << 8);
         n += 3;
         if (n + l > (int)total) break;
+        if (m == 0x7F) for (int i = 0; i < l && i < (int)sizeof g_gate; i++) ((uint8_t *)g_gate)[i] = (uint8_t)CLAMP(b[n + i], GATE_MIN, GATE_MAX);
         if (m < NMODES && ENG[m] && ENG[m]->load) ENG[m]->load(b + n, l);
         n += l;
     }
@@ -323,18 +336,24 @@ static const char *const FUNCTION_N[] = { "TONIC", "TONIC RELATIVE", "SUBDOMINAN
                                           "TRITONE SUB", "MODAL INTERCHANGE", "PASSING DIM.", "CHROMATIC" };
 
 /* a setting without a knob: the FM-1 encoder that turns it (gc_turn's numbers), or its OCT buttons */
-enum { BY_SELECT = 4, BY_ALGO, BY_PRESET, BY_OCT };
+enum { BY_SELECT = 4, BY_ALGO, BY_PRESET, BY_OCT, BY_GATE, BY_GATE2 };
 typedef struct { const char *label; int by, n; const char *const *name; } Setting;
 #define NAMES(a) COUNT(a), a
+static int gate_part(int m, int k) { return m == M_BUBBLES ? PART_BUBBLES : m == M_MOODS ? k ? PART_BASS : PART_CHORDS : m == M_TUNES ? PART_LEAD : PART_DICE; }
+static void gate_use(int m) {
+    for (int p = 0; p < NPARTS; p++) S.part[p].gate = GATE_DEF;
+    if (m == M_BUBBLES || m == M_MOODS || m == M_TUNES || m == M_DICE) for (int k = 0; k < (m == M_MOODS ? 2 : 1); k++) S.part[gate_part(m, k)].gate = g_gate[m][k];
+}
 static const Setting SETTING[NMODES][GEN_SETS] = {
-    [M_BUBBLES] = { { "PHYSICS", BY_ALGO, NAMES(PHYSICS_N) }, { "PARTICLE", BY_SELECT, NAMES(PARTICLE_N) }, { "RANGE", BY_PRESET, NAMES(OCTAVE_N) } },
-    [M_MOODS] = { { "VOICING", BY_ALGO, NAMES(VOICING_N) }, { "CHORD LENGTH", BY_PRESET, NAMES(CHORDLEN_N) }, { "BASS PATTERN", BY_OCT, NAMES(BASS_N) } },
-    [M_TUNES] = { { "STYLE", BY_SELECT, NAMES(STYLE_N) }, { "PHRASE LENGTH", BY_PRESET, NAMES(PHRASE_N) } },
-    [M_DICE] = { { "ALGORITHM", BY_SELECT, NAMES(ALGO_N) }, { "STEP RATE", BY_PRESET, NAMES(STEPRATE_N) } },
+    [M_BUBBLES] = { { "PHYSICS", BY_ALGO, NAMES(PHYSICS_N) }, { "PARTICLE", BY_SELECT, NAMES(PARTICLE_N) }, { "RANGE", BY_PRESET, NAMES(OCTAVE_N) }, { "GATE", BY_GATE, 0, 0 } },
+    [M_MOODS] = { { "VOICING", BY_ALGO, NAMES(VOICING_N) }, { "CHORD LENGTH", BY_PRESET, NAMES(CHORDLEN_N) }, { "BASS PATTERN", BY_OCT, NAMES(BASS_N) }, { "CHORD GATE", BY_GATE, 0, 0 }, { "BASS GATE", BY_GATE2, 0, 0 } },
+    [M_TUNES] = { { "STYLE", BY_SELECT, NAMES(STYLE_N) }, { "PHRASE LENGTH", BY_PRESET, NAMES(PHRASE_N) }, { "GATE", BY_GATE, 0, 0 } },
+    [M_DICE] = { { "ALGORITHM", BY_SELECT, NAMES(ALGO_N) }, { "STEP RATE", BY_PRESET, NAMES(STEPRATE_N) }, { "GATE", BY_GATE, 0, 0 } },
     [M_BREAKS] = { { "LOOP LENGTH", BY_ALGO, NAMES(LOOPLEN_N) } },
 };
 void gc_set_turn(int m, int i, int dir) {
     if (m < 0 || m >= NMODES || i < 0 || i >= GEN_SETS || !SETTING[m][i].label) return;
+    if (SETTING[m][i].by >= BY_GATE) { uint8_t *g = &g_gate[m][SETTING[m][i].by - BY_GATE]; *g = (uint8_t)CLAMP(*g + (dir > 0 ? 5 : -5), GATE_MIN, GATE_MAX); return; }
     if (SETTING[m][i].by == BY_OCT) gc_page(m, dir);
     else gc_turn(m, SETTING[m][i].by, dir);
 }
@@ -431,7 +450,9 @@ void gc_view(int m, GenView *v) {
     for (int i = 0; i < GEN_SETS && m >= 0 && m < NMODES && SETTING[m][i].label; i++) {
         const Setting *s = &SETTING[m][i];
         put(v->set_label[i], sizeof v->set_label[i], s->label);
-        put(v->set_value[i], sizeof v->set_value[i], s->name[CLAMP(val[i], 0, s->n - 1)]);
+        v->set_pct[i] = -1;
+        if (s->by >= BY_GATE) { int g = g_gate[m][s->by - BY_GATE]; s4_fmt(v->set_value[i], sizeof v->set_value[i], "%d%%", g); v->set_pct[i] = (int8_t)((g - GATE_MIN) * 100 / (GATE_MAX - GATE_MIN)); }
+        else put(v->set_value[i], sizeof v->set_value[i], s->name[CLAMP(val[i], 0, s->n - 1)]);
         v->nset = i + 1;
     }
 }

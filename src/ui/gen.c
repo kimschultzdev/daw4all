@@ -57,16 +57,23 @@ static void stage_title(SDL_Rect a, Col c, const char *l, const char *r) {
 /* the settings that have no knob: boxes at the foot of the picture. Returns what is left above. */
 static SDL_Rect stage_settings(const GenView *v, SDL_Rect a, Col c, int inside) {
     if (!v->nset) return a;
-    int u = g_lay.u, h = u * 5 / 2, y = a.y + a.h - h - u / 3, cw = (a.w - u) / v->nset;
+    const int u = g_lay.u, h = u * 5 / 2, two = v->nset > 4, first = two ? 3 : v->nset;      /* five do not fit side by side: 3 + 2 */
+    const int all = two ? 2 * h + u / 4 : h, y0 = a.y + a.h - all - u / 3;
     for (int i = 0; i < v->nset; i++) {
-        int x = a.x + u / 2 + i * cw, foc = inside && g_ui.gen_box == i;
+        const int lower = i >= first, n = lower ? v->nset - first : first, cw = (a.w - u) / n;
+        int y = y0 + lower * (h + u / 4), x = a.x + u / 2 + (lower ? i - first : i) * cw, foc = inside && g_ui.gen_box == i;
         rbox(x + 2, y, cw - 4, h, 5, foc ? PANEL2 : mixc(BG, LINE, 0.6f));
         if (foc) frame(x + 2, y, cw - 4, h, 2, ACCENT);
         text_fit(F_SEMI, S_SM, x + u / 2, y + 4, cw - u, DIM, v->set_label[i]);
         int size = text_w(F_BOLD, S_MD, v->set_value[i]) <= cw - u ? S_MD : S_SM;
-        text_fit(F_BOLD, size, x + u / 2, y + h - text_h(size) - 6, cw - u, foc ? TEXT : c, v->set_value[i]);
+        text_fit(F_BOLD, size, x + u / 2, y + h - text_h(size) - (v->set_pct[i] >= 0 ? 11 : 6), cw - u, foc ? TEXT : c, v->set_value[i]);
+        if (v->set_pct[i] >= 0) {                                   /* a length: the bar of a note, the mark is as written */
+            const int bx = x + u / 2, bw = cw - u, by = y + h - 7;
+            fill(bx, by, bw, 3, LINE); fill(bx, by, bw * v->set_pct[i] / 100, 3, foc ? ACCENT : c); fill(bx + bw * 90 / 190, by - 2, 1, 7, DIM);
+        }
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { x + 2, y, cw - 4, h }, .id = UI_CTL_GEN_SET_BASE + i });
     }
-    a.h -= h + u / 3;
+    a.h -= all + u / 3;
     return a;
 }
 
@@ -350,6 +357,8 @@ static void draw_gen(void) {
     x += text(F_BOLD, S_SM, x, vcen(S_SM, y, hh), sel ? ACCENT : FAINT, "<") + u / 2;
     x += text(F_BOLD, S_XL, x, vcen(S_XL, y, hh), m < 0 ? DIM : gen_col(m), m < 0 ? "GEN OFF" : gen_mode_name(m)) + u / 2;
     text(F_BOLD, S_SM, x, vcen(S_SM, y, hh), sel ? ACCENT : FAINT, ">");
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { x0, y, w / 4, hh }, .id = UI_CTL_GEN_PREV });
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { x0 + w / 4, y, w * 3 / 4, hh }, .id = UI_CTL_GEN_NEXT });
     y += hh + p;
     if (m < 0) { draw_gen_off(x0, y + u, w); return; }
 
@@ -357,11 +366,13 @@ static void draw_gen(void) {
     char lab[4][16], val[4][16];
     int pct[4], cw = u * 6, h = b.y + b.h - p - y, kh = (h - 3 * p) / 4, th = (h - 7 * p) / 8;
     gen_knobs(m, lab, val, pct);
+    for (int k = 0; k < 4; k++) ui_input_add(&g_ui_input, (UiControl){ .rect = { x0, y + k * (kh + p), cw, kh }, .id = UI_CTL_GEN_KNOB_BASE + k });
     for (int k = 0; k < 4; k++)
         gen_knob(m, k, (SDL_Rect){ x0, y + k * (kh + p), cw, kh }, lab[k], k == 0 && v.nickname[0] ? v.info : val[k], k == 0 ? v.nickname : "", pct[k], g_ui.gen_row == 1 && g_ui.gen_col == k);
     for (int k = 0; k < 8; k++) {
         SDL_Rect a = { x0 + w - cw, y + k * (th + p), cw, th };
         int on = gen_trick_on(m, k), foc = g_ui.gen_row == 2 && g_ui.gen_col == k;
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { a.x, a.y, a.w, a.h }, .id = UI_CTL_GEN_TRICK_BASE + k });
         rbox(a.x, a.y, a.w, a.h, 5, on ? gen_col(m) : foc ? PANEL2 : PANEL);
         if (foc) frame(a.x, a.y, a.w, a.h, 2, ACCENT);
         text_mid(S_SM, a, on ? BG : foc ? TEXT : DIM, gen_trick_name(m, k));
@@ -370,6 +381,7 @@ static void draw_gen(void) {
     Col c = gen_col(m);
     rbox(a.x, a.y, a.w, a.h, 6, PANEL);
     if (g_ui.gen_row == 3) frame(a.x, a.y, a.w, a.h, 2, inside ? mixc(PANEL, ACCENT, 0.5f) : ACCENT);
+    ui_input_add(&g_ui_input, (UiControl){ .rect = { a.x, a.y, a.w, a.h }, .id = UI_CTL_GEN_PICTURE });
     a = stage_settings(&v, a, c, inside);
     switch (m) {
     case GM_STEPS: stage_steps(&v, a, c, inside); break;
