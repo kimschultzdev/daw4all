@@ -1197,7 +1197,7 @@ int synth_selftest(void) {
             g_teng[0] = e;
             g_tvoice[0] = tmp.voice;
             memset(V, 0, sizeof V); memset(G, 0, sizeof G); lite_all_off(-1, 1);
-            if (e == ENG_SA) { kits_track(&tmp); synth_sa_snapshot(0, &tmp); }
+            if (e == ENG_SA) { tmp.engine = ENG_SA; kits_track(&tmp); synth_sa_snapshot(0, &tmp); }
             synth_note_on(0, e == ENG_SA && sa_kit(pr) ? 36 : 60, 100, 0, 48000);
             float peak = 0;
             for (int b = 0; b < 16; b++) {
