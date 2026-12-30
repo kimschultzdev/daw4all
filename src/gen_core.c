@@ -159,6 +159,7 @@ int gc_mode_takes(int m, int src) {          /* does a channel following mode m 
     return ENG[m]->src == src;
 }
 int gc_parts(void) { return NPARTS; }
+int gc_part_drums(void) { return PART_DRUMS; }
 const char *gc_part_name(int p) { return p >= 0 && p < NPARTS ? PART_NAME[p] : "ALL"; }
 int gc_running(int m) { return m >= 0 && m < NMODES && ENG[m] && ENG[m]->running; }
 void gc_run(int m, int on) {

@@ -1,36 +1,36 @@
 /* sample4all · Kim Schultz · @kimschultz.jpg · kimschultz.com.br
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "sample4all.h"
+#include "sample4all_kits.h"
 #include <math.h>
 #include <stdatomic.h>
 
 const char *const sa_macros[] = { "TUNE", "START", "LENGTH", "REVERSE", "TONE", "GAIN", "VELOCITY", "MODE" };
 const SaPreset sa_presets[] = {
     /*                 tune start len rev tone gain vel mode    A   D   S   R */
-    { "CLUB KIT",       {64, 0, 127, 0, 119,  87, 108,  0}, {0,  0,127, 23} },
-    { "DUST KIT",       {64, 0, 127, 0,  82,  92, 118,  0}, {0,  0,127, 19} },
-    { "ELECTRO KIT",    {64, 0, 127, 0, 127,  84,  88,  0}, {0,  0,127, 14} },
+    { "CLUB KIT",        {64, 0, 127, 0, 127,  85, 100,  0}, {0,  0,127, 23} },
+    { "DUST KIT",        {64, 0, 127, 0, 127,  85, 108,  0}, {0,  0,127, 24} },
+    { "ELECTRO KIT",     {64, 0, 127, 0, 127,  85,  92,  0}, {0,  0,127, 20} },
     { "FELT KEYS",      {64, 0, 127, 0, 102,  75, 112, 64}, {9, 74, 72, 76} },
     { "GLASS MALLET",   {64, 0, 127, 0, 121,  76, 100,  0}, {0, 75, 42, 76} },
     { "ROUND BASS",     {64, 0, 127, 0,  78,  91,  84, 64}, {3, 62,100, 50} },
     { "TAPE STRINGS",   {64, 0, 127, 0,  75,  68,  80, 64}, {68,92, 98, 90} },
-    /* 1.25 kits */
-    { "808 BOOM",       {64, 0, 127, 0, 112,  86, 104,  0}, {0,  0,127, 30} },
-    { "909 PUNCH",      {64, 0, 127, 0, 127,  84, 100,  0}, {0,  0,127, 22} },
-    { "LO-FI TAPE",     {64, 0, 127, 0,  76,  92, 112,  0}, {0,  0,127, 18} },
-    { "TECHNO STEEL",   {64, 0, 127, 0, 127,  82,  92,  0}, {0,  0,127, 16} },
-    { "TRAP CRISP",     {64, 0, 127, 0, 124,  84, 108,  0}, {0,  0,127, 28} },
-    { "ACOUSTIC ROOM",  {64, 0, 127, 0, 108,  88, 120,  0}, {0,  0,127, 26} },
-    { "HAND PERC",      {64, 0, 127, 0, 115,  88, 116,  0}, {0,  0,127, 20} },
-    /* 1.3.1 kits */
-    { "BAILE FUNK", {64, 0, 127, 0, 124,  84, 104, 0}, {0, 0,127, 18} },
-    { "DEEP HOUSE", {64, 0, 127, 0, 116,  86, 108, 0}, {0, 0,127, 22} },
-    { "TECHNO RUMBLE", {64, 0, 127, 0, 118,  84,  96, 0}, {0, 0,127, 28} },
-    { "SYNTHWAVE", {64, 0, 127, 0, 120,  84, 104, 0}, {0, 0,127, 26} },
-    { "CHIPTUNE", {64, 0, 127, 0, 127,  82,  90, 0}, {0, 0,127, 12} },
-    { "SOFT", {64, 0, 127, 0,  78,  94, 120, 0}, {0, 0,127, 24} },
-    { "GABBER", {64, 0, 127, 0, 122,  80,  84, 0}, {0, 0,127, 20} },
-    { "HARD TECHNO", {64, 0, 127, 0, 124,  82,  90, 0}, {0, 0,127, 22} }
+    /* 1.25 and 1.3.1 kits */
+    { "808 BOOM",        {64, 0, 127, 0, 127,  85, 100,  0}, {0,  0,127, 34} },
+    { "909 PUNCH",       {64, 0, 127, 0, 127,  85,  98,  0}, {0,  0,127, 28} },
+    { "LO-FI TAPE",      {64, 0, 127, 0, 127,  85, 104,  0}, {0,  0,127, 26} },
+    { "TECHNO STEEL",    {64, 0, 127, 0, 127,  85,  90,  0}, {0,  0,127, 24} },
+    { "TRAP CRISP",      {64, 0, 127, 0, 127,  85, 100,  0}, {0,  0,127, 32} },
+    { "ACOUSTIC ROOM",   {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "HAND PERC",       {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 28} },
+    { "BAILE FUNK",      {64, 0, 127, 0, 127,  85,  98,  0}, {0,  0,127, 24} },
+    { "DEEP HOUSE",      {64, 0, 127, 0, 127,  85, 104,  0}, {0,  0,127, 28} },
+    { "TECHNO RUMBLE",   {64, 0, 127, 0, 127,  85,  94,  0}, {0,  0,127, 34} },
+    { "SYNTHWAVE",       {64, 0, 127, 0, 127,  85,  98,  0}, {0,  0,127, 30} },
+    { "CHIPTUNE",        {64, 0, 127, 0, 127,  85,  90,  0}, {0,  0,127, 16} },
+    { "SOFT",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "GABBER",          {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 24} },
+    { "HARD TECHNO",     {64, 0, 127, 0, 127,  85,  88,  0}, {0,  0,127, 26} },
 };
 /* Two banks of eight. D-pad plays hats against face-button kick/snare. */
 const uint8_t sa_notes[] = { 42,46,39,37, 38,36,45,49, 51,70,54,56, 47,50,63,75 };
@@ -201,32 +201,37 @@ void sa_plan(void) {
             int len_ms = !sa_kit(p) ? 1800 : !kd ? ms[k] : sa_notes[k] == 36 ? (int)(kd->kick_len * 1000) : (int)(ms[k] * kd->len);
             int n = RATE * len_ms / 1000;
             if (n > (int)(sizeof pcm / sizeof *pcm) - used) return;
-            sources[p][k] = (SaSource){ pcm + used, n, 1, RATE };
+            sources[p][k] = (SaSource){ pcm + used, n, 1, RATE, 0, 0 };
             jobs[njobs].p = p; jobs[njobs].k = k; jobs[njobs].at = used; jobs[njobs++].seed = seed;
             used += n;
             seed = seed_skip(seed, (uint32_t)n);
         }
     }
 }
-void sa_work(void) {
-    for (int j; (j = atomic_fetch_add(&next_job, 1)) < njobs; ) {
-        int p = jobs[j].p, k = jobs[j].k, n = sources[p][k].frames;
-        const KitDef *kd = p >= 7 ? &KITS[p - 7] : 0;
-        uint32_t seed = jobs[j].seed;
-        float *out = pcm + jobs[j].at, prev = 0;
-        for (int i = 0; i < n; i++) {
-            seed = seed * 1664525u + 1013904223u;
-            float noise = (seed >> 8) * (1.f / 8388608.f) - 1.f, t = i / (float)RATE;
-            float v = kd ? drum_kit(kd, sa_notes[k], t, noise, noise - prev) : p < SA_KITS ? drum(p, sa_notes[k], t, noise, noise - prev) : instrument(p, t);
-            prev = noise;
-            if (p == 1) v = roundf(v * 100) * .01f;
-            if (kd) {
-                if (kd->drive > 1.01f) v = tanhf(v * kd->drive) / tanhf(kd->drive) * .92f;
-                if (kd->crush) { float q = (float)(1 << (kd->crush - 1)); v = roundf(v * q) / q; }
-            }
-            out[i] = v * fminf(1, (n - 1 - i) / (sa_kit(p) ? 240.f : 3600.f));
+static void render_job(int j) {
+    int p = jobs[j].p, k = jobs[j].k, n = sources[p][k].frames;
+    const KitDef *kd = p >= 7 ? &KITS[p - 7] : 0;
+    uint32_t seed = jobs[j].seed;
+    float *out = pcm + jobs[j].at, prev = 0;
+    for (int i = 0; i < n; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        float noise = (seed >> 8) * (1.f / 8388608.f) - 1.f, t = i / (float)RATE;
+        float v = kd ? drum_kit(kd, sa_notes[k], t, noise, noise - prev) : p < SA_KITS ? drum(p, sa_notes[k], t, noise, noise - prev) : instrument(p, t);
+        prev = noise;
+        if (p == 1) v = roundf(v * 100) * .01f;
+        if (kd) {
+            if (kd->drive > 1.01f) v = tanhf(v * kd->drive) / tanhf(kd->drive) * .92f;
+            if (kd->crush) { float q = (float)(1 << (kd->crush - 1)); v = roundf(v * q) / q; }
         }
+        out[i] = v * fminf(1, (n - 1 - i) / (sa_kit(p) ? 240.f : 3600.f));
     }
+}
+void sa_work(void) { for (int j; (j = atomic_fetch_add(&next_job, 1)) < njobs; ) render_job(j); }
+void sa_make(int p) {
+    static uint8_t made[SA_PRESETS];
+    if (p < 0 || p >= SA_PRESETS || made[p]) return;
+    for (int j = 0; j < njobs; j++) if (jobs[j].p == p) render_job(j);
+    made[p] = 1;
 }
 void sa_init(void) { sa_plan(); sa_work(); }
 SaSource sa_factory(int p, int k) {
@@ -235,7 +240,7 @@ SaSource sa_factory(int p, int k) {
 }
 
 int sa_start(SaVoice *v, SaSource s, int rate, int kit, int note, int vel, const float *m) {
-    if (!s.pcm || s.frames < 2 || rate <= 0 || s.rate <= 0 || (s.channels != 1 && s.channels != 2)) return 0;
+    if ((!s.pcm && !s.pcm16) || s.frames < 2 || rate <= 0 || s.rate <= 0 || (s.channels != 1 && s.channels != 2)) return 0;
     *v = (SaVoice){0};
     v->mode = sa_mode(m[SA_MODE]);
     v->choke = kit && (note == 42 || note == 44 || note == 46);
@@ -283,4 +288,90 @@ int sa_next(SaVoice *v, SaSource s, const float *m, float *out) {
     *out = v->low * v->velocity * v->fade_gain * edge * (m[SA_GAIN]*1.5f);
     v->pos += v->step;
     return 1;
+}
+
+/* ---- recorded kits ------------------------------------------------------------------------ */
+static _Atomic(const int16_t *) kit_pcm[SA_PRESETS];
+uint32_t sa_kit_frames(int p) { return p >= 0 && p < SA_PRESETS ? KIT_FRAMES[p] : 0; }
+int sa_kit_set(int p, const int16_t *pcm, uint32_t frames) {
+    if (!sa_kit_frames(p) || frames != KIT_FRAMES[p]) return 0;
+    atomic_store_explicit(&kit_pcm[p], pcm, memory_order_release);
+    return 1;
+}
+int sa_kit_ready(int p) { return p >= 0 && p < SA_PRESETS && atomic_load_explicit(&kit_pcm[p], memory_order_acquire) != 0; }
+SaSource sa_hit(int p, int pad, int vel, unsigned turn) {
+    const int16_t *pcm = p >= 0 && p < SA_PRESETS ? atomic_load_explicit(&kit_pcm[p], memory_order_acquire) : 0;
+    if (!pcm || pad < 0 || pad >= SA_PADS) return (SaSource){0};
+    const SaHit *h = KIT_HITS + KIT_AT[p][pad], *end = KIT_HITS + KIT_AT[p][pad + 1];
+    int layers = end[-1].layer + 1, want = layers == 1 ? 0 : layers == 2 ? vel > 72 : (vel > 48) + (vel > 92);
+    while (h->layer != want) h++;
+    int takes = 1;
+    while (h + takes < end && h[takes].layer == want) takes++;
+    h += turn % (unsigned)takes;
+    return (SaSource){ 0, (int)h->frames, 2 - !h->stereo, SA_KIT_RATE, pcm + 2 * (size_t)h->at, layers };
+}
+/* 127 = 0 dB, 100 = -2.4, 64 = -7, 40 = -12 at the usual amount: ghost notes stay behind the beat */
+float sa_velocity(float amount, int vel) { return powf((vel < 1 ? 1 : vel) / 127.f, 1.5f * amount); }
+int sa_start_hit(SaVoice *v, SaSource s, int rate, int pad, int vel, const float *m) {
+    if (pad < 0 || pad >= SA_PADS || !sa_start(v, s, rate, 1, sa_notes[pad], vel, m)) return 0;
+    v->velocity = sa_velocity(m[SA_VELOCITY], vel);
+    v->choke = sa_notes[pad] == 42 || sa_notes[pad] == 46 ? 1 : sa_notes[pad] == 36 ? 2 : 0;
+    v->fade_step = 1.f / (.006f * rate);
+    v->soft = 1;
+    /* one velocity recorded: a soft hit is a little darker too, as on a drum */
+    if (vel < 100 && s.layers == 1) { float a = vel / 100.f; v->soft = 1 - expf(-6.2831853f * (2200 + 15000 * a * a) / rate); }
+    return 1;
+}
+static inline float at16(const SaSource *s, int i) { return s->pcm ? s->pcm[i] : s->pcm16[i] * (1.f / 32768); }
+int sa_render(SaVoice *v, SaSource s, const float *m, const float *env, float gl, float gr, float *l, float *r, int n) {
+    if ((!s.pcm && !s.pcm16) || v->end > s.frames) return 0;
+    const int two = s.channels == 2, wide = s.pcm ? s.channels : 2;             /* a kit file is stereo throughout */
+    const float g = v->velocity * m[SA_GAIN] * 1.5f, t0 = .012f + .988f * m[SA_TONE] * m[SA_TONE], tone = t0 < v->soft ? t0 : v->soft;
+    gl *= g; gr *= g;
+    for (int j = 0; j < n; ) {
+        if (v->pos < v->first || v->pos >= v->end) {
+            if (v->mode != SA_LOOP) return j;
+            double len = v->end - v->first;
+            v->pos -= floor((v->pos - v->first) / len) * len;
+        }
+        /* most hits: played as recorded, nothing to work out between here and the end */
+        int i = (int)v->pos, run = v->end - 33 - i;
+        if (v->step == 1.0 && v->pos == i && run > 0 && !v->fade && v->mode != SA_LOOP && tone > .999f && (!v->first || i >= v->first + 32)) {
+            if (run > n - j) run = n - j;
+            if (s.pcm16) {
+                const int16_t *q = s.pcm16 + 2 * (size_t)i; const float a = gl / 32768, b = gr / 32768;
+                if (env) for (int k = 0; k < run; k++) { l[j + k] += q[2 * k] * a * env[j + k]; r[j + k] += q[2 * k + 1] * b * env[j + k]; }
+                else for (int k = 0; k < run; k++) { l[j + k] += q[2 * k] * a; r[j + k] += q[2 * k + 1] * b; }
+            } else {
+                const float *q = s.pcm + wide * (size_t)i; const int o = two;
+                for (int k = 0; k < run; k++) { float e = env ? env[j + k] : 1; l[j + k] += q[wide * k] * gl * e; r[j + k] += q[wide * k + o] * gr * e; }
+            }
+            v->low = at16(&s, (i + run - 1) * wide); v->right = at16(&s, (i + run - 1) * wide + two);      /* TONE may move next */
+            v->pos += run; j += run;
+            continue;
+        }
+        float e = env ? env[j] : 1;
+        if (v->fade) {
+            if (v->fade_delay > 0) v->fade_delay--;
+            else if ((v->fade_gain -= v->fade_step) <= 0) return j;
+            e *= v->fade_gain;
+        }
+        /* four point curve between the samples, so TUNE does not dull or roughen the sound */
+        float f = (float)(v->pos - i), x[2];
+        int i0 = i > v->first ? i - 1 : i, i2 = i + 1 < v->end ? i + 1 : i, i3 = i + 2 < v->end ? i + 2 : i2;
+        for (int c = 0; c <= two; c++) {
+            float a = at16(&s, i0 * wide + c), b = at16(&s, i * wide + c), d = at16(&s, i2 * wide + c), h = at16(&s, i3 * wide + c);
+            x[c] = b + .5f * f * (d - a + f * (2 * a - 5 * b + 4 * d - h + f * (3 * (b - d) + h - a)));
+        }
+        if (!two) x[1] = x[0];
+        v->low += tone * (x[0] - v->low); v->right += tone * (x[1] - v->right);
+        /* short fades where the sound was cut: at START, at LENGTH, at a loop's seam */
+        double left = v->step > 0 ? v->end - v->pos : v->pos - v->first + 1, past = v->end - v->first - left;
+        float edge = (float)(left * v->inverse); edge = edge < 32 ? edge / 32 : 1;
+        if (v->mode == SA_LOOP || v->first || v->step < 0) { float a = (float)(past * v->inverse); if (a < 32) edge *= a / 32; }
+        e *= edge;
+        l[j] += v->low * gl * e; r[j] += v->right * gr * e;
+        v->pos += v->step; j++;
+    }
+    return n;
 }

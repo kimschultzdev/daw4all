@@ -87,4 +87,4 @@ static const struct { const char *name; int8_t trim; } WAVE_TRIM[] = {
     { "WOBBLE", 3 },
     { "ZAP TOM", 7 },
 };
-static const int8_t SA_TRIM[SA_PRESETS] = { -8, -10, -11, -23, -20, -31, -27, -22, -15, -13, -19, -28, -10, -7, -16, -13, -21, -13, -11, -10, -23, -25 };
+static const int8_t SA_TRIM[SA_PRESETS] = { -3, -2, -2, -23, -20, -31, -27, -3, -3, -2, -5, -2, -2, -2, -3, -2, -3, -3, -2, -2, -9, -7 };

@@ -11,6 +11,12 @@
 - PERFORM: 12 live effects, one per stick direction, each with a setting; L3 / R3 hold a stick; LAUNCH from NOW to 4 BARS; LOOP, RECORD and PADS on the page; up to 64 clips per channel instead of 8.
 - MATRIX: starts with one row; a route for every source on every setting. The lists now include filter type, FM, chorus, glide, LFO sync and the pitch and position envelopes.
 - SYNTH: LITE and SAMPLE4ALL pages with panels, pictures drawn from the settings, and four knobs on the sticks. SAMPLE4ALL has a PAN and edits the whole kit or one pad.
+- SAMPLE4ALL: all 18 drum kits are new. 607 hits at 44.1 kHz in stereo instead of one 24 kHz recipe with 18 settings: circuit models for the drum machine kits, CC0 recordings for the acoustic ones, up to three velocity layers and four takes of a hit. Measured against real machines and drums (tone balance, decay, attack, level). The files are in `kits/`, 18 MB.
+- SAMPLE4ALL: a closed hat ends an open one in 6 ms, a kick ends its own tail, VELOCITY follows a curve (ghost notes were too loud), the user's own files play in stereo on a kit.
+- SAMPLE4ALL: songs from before 1.3.4 keep their computed kits, bit for bit; picking a kit again gives the new one. Without the `kits` folder the computed kits play.
+- GEN on a drum kit: every note is a drum. PARTICLES lost 74 % of its notes, HARMONY 93 %, MELODY and ALEATORIC all of them, because a kit has no pad for most notes of a scale. Now each step of the key has a drum (root KICK, fifth SNARE, third C.HAT, seventh O.HAT). STEP SEQUENCER plays its drum lanes only (its bass used to play TOM L), unless PART asks for another. The GEN octave no longer moves drums off their pads.
+- Start: SAMPLE4ALL computes nothing at the start any more; a kit is read when a channel needs it.
+- Fixed: stepping back to a plugin on the SYNTH page brought back its sound but not its level.
 - WAVE4ALL: a page of its own. Up to now it showed 33 settings of which only the sound's eight controls and the mixer strip did anything. The MATRIX and the sticks offer only those too.
 - WAVE4ALL: 143 controls in 51 sounds did nothing, because their module was off in the sound or the table had one frame. Now turning them switches the module on; POSITION of a one-frame table is OSC SYNC. Channels saved before 1.3.4 keep their sound until you pick one again.
 - GEN: GATE from 10 to 200 % for MELODY, ALEATORIC, PARTICLES and HARMONY (chords and bass apart).

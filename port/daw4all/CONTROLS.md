@@ -138,7 +138,9 @@ three, up from the top returns to ENGINE.
 - **Hold SELECT in GEN**: up/down transpose by an octave; the pop-up lists what the other buttons do at the cursor's place.
 - **HARMONY** lists the progression's chords under the circle of fifths, each as its function in the key and its name (IV7 D13). The lit one is playing.
 - The song's KEY (SETTINGS > SONG) is the engines' key. Their patterns save with the song.
-- BREAKBEAT plays GM drum notes. Pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
+- A SAMPLE4ALL kit works with every engine. STEP SEQUENCER plays its drum lanes, BREAKBEAT its break; the melodic engines
+  play a drum for each step of the song's key: 1 KICK, 2 SHAKE, 3 C.HAT, 4 TOM M, 5 SNARE, 6 CONGA, 7 O.HAT.
+- BREAKBEAT: pick a SAMPLE4ALL kit first, then open GEN, press left from OFF and tap START. Press Y after a few bars to print. Press B on ENGINE to stop generating and hear the clip alone.
 
 ## SYNTH · sample4all
 

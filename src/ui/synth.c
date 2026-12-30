@@ -451,17 +451,20 @@ static const float *sa_overview(const Track *tr, int pad, int *n) {     /* peaks
     static struct { const void *of; float v[256]; } C[SA_PADS + 1];
     int slot = tr->sa_slot[tr->preset][pad] - 1;
     const Sample *sm = slot >= 0 && slot < MAX_SAMPLES ? &g_samples[slot] : NULL;
-    SaSource src = sa_factory(tr->preset, pad);
-    const void *of = sm && sm->peaks ? (const void *)sm->peaks : (const void *)src.pcm;
+    SaSource src = kits_source(tr, pad);
+    const void *of = sm && sm->peaks ? (const void *)sm->peaks : src.pcm ? (const void *)src.pcm : (const void *)src.pcm16;
     *n = 256;
     if (C[pad].of == of) return C[pad].v;
     C[pad].of = of;
+    float most = 0;
     for (int i = 0; i < 256; i++) {
         float pk = 0;
         if (sm && sm->peaks) { for (int j = (int)((int64_t)i * sm->npeaks / 256), e = (int)((int64_t)(i + 1) * sm->npeaks / 256); j < e || j == (int)((int64_t)i * sm->npeaks / 256); j++) if (j < sm->npeaks && sm->peaks[j] / 255.f > pk) pk = sm->peaks[j] / 255.f; pk *= pk; }
         else if (src.pcm) for (int j = (int)((int64_t)i * src.frames / 256), e = (int)((int64_t)(i + 1) * src.frames / 256); j < e; j++) { float a = fabsf(src.pcm[j * src.channels]); if (a > pk) pk = a; }
-        C[pad].v[i] = pk;
+        else if (src.pcm16) for (int j = (int)((int64_t)i * src.frames / 256), e = (int)((int64_t)(i + 1) * src.frames / 256); j < e; j++) { float a = abs(src.pcm16[2 * j]) / 32768.f; if (a > pk) pk = a; }
+        C[pad].v[i] = pk; if (pk > most) most = pk;
     }
+    if (!sm && src.pcm16 && most > 0) for (int i = 0; i < 256; i++) C[pad].v[i] *= .95f / most;      /* a hat is quiet in a kit: its shape is what the picture is for */
     return C[pad].v;
 }
 static void sa_panel(int i, int x, int y, int w, int h, const char *title, const char *right, Col c) {
@@ -531,7 +534,7 @@ static void draw_sample_surface(int x, int y, int w, int h, const Track *tr, Col
     /* 1: the sample, with the part that plays */
     {
         int sx = x + w0 + gap, first = tr->p[SA_START], len = tr->p[SA_LENGTH], rev = tr->p[SA_REVERSE] > 63;
-        SaSource src = sa_factory(ch->preset, pad);
+        SaSource src = kits_source(ch, pad);
         double secs = sm ? sm->frames / (double)g_rate : src.rate ? src.frames / (double)src.rate : 0;
         snprintf(s, sizeof s, "%s%s", kit ? sa_pad_names[pad] : "", sm ? kit ? "  \xC2\xB7  " : "" : ""); if (sm) snprintf(s + strlen(s), sizeof s - strlen(s), "%s", sm->name); else snprintf(s + strlen(s), sizeof s - strlen(s), "%sfactory", kit ? "  \xC2\xB7  " : "");
         sa_panel(1, sx, y, w1, h1, "SAMPLE", s, c);
@@ -566,7 +569,7 @@ static void draw_sample_surface(int x, int y, int w, int h, const Track *tr, Col
       sa_knobs(2, x, y2, wl, h2, tr, c); }
     { int sx = x + wl + gap, sw = w - wl - gap, gh = h2 - hd - foot, gx = sx + p, gy = y2 + hd, gw = sw - 2 * p;
       sa_panel(3, sx, y2, sw, h2, "TONE / LEVEL", "hard and soft hit", GREEN);
-      const float m = tr->p[SA_TONE] / 127.f, t = .012f + .988f * m * m, lev = tr->p[SA_GAIN] / 127.f * 1.5f, soft = 1 + tr->p[SA_VELOCITY] / 127.f * (40 / 127.f - 1);
+      const float m = tr->p[SA_TONE] / 127.f, t = .012f + .988f * m * m, lev = tr->p[SA_GAIN] / 127.f * 1.5f, soft = kit && ch->voice ? sa_velocity(tr->p[SA_VELOCITY] / 127.f, 40) : 1 + tr->p[SA_VELOCITY] / 127.f * (40 / 127.f - 1);
       for (int g = 1; g < 4; g++) { hline(gx, gy + gh * g / 4, gw, alpha(LINE2, 120)); vline(gx + gw * g / 4, gy, gh, alpha(LINE2, 90)); }
       for (int i = 0; i < gw; i++) {
           float f = 20 * powf(1000, (float)i / gw), cw = cosf(6.2832f * f / g_rate), g = t / sqrtf(1 - 2 * (1 - t) * cw + (1 - t) * (1 - t)) * lev;

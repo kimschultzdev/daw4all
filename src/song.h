@@ -186,7 +186,7 @@ typedef struct {
     char    name[12];
     uint8_t engine, preset;
     uint8_t voice;                       /* 1 = the sound was picked in 1.3.4 or later. LITE plays the new synthesizer (src/lite) then, 0 = the one
-                                          * older songs were made with; DUCK follows the channel by its own level then */
+                                          * older songs were made with; DUCK follows the channel by its own level then. A drum kit: 1 = recorded, 0 = computed */
     int8_t  trim;                        /* gain before the strip in half dB, set with the sound (sound_trim); 0 in older songs */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
@@ -214,6 +214,12 @@ static inline int track_kit(const Track *tr) {
     return tr->engine == ENG_SA && sa_kit(tr->preset);
 }
 void synth_sa_snapshot(int t, const Track *tr);
+/* kits.c: the drum kits' files. UI thread */
+void kits_track(const Track *tr);            /* loads what this channel plays */
+void kits_sync(void);                        /* ... and all of the song's channels: every frame */
+void kits_ahead(int preset);                 /* the sound menu is open: read the others too, in the background */
+void kits_close(void);
+SaSource kits_source(const Track *tr, int pad);
 
 #define MAX_MARKS 16
 enum { NMARKNAME = 9 };

@@ -92,6 +92,8 @@ static void plugins_load(void) {
     }
     song_lock(); *tr = n; song_unlock();      /* WAVE4ALL full: the channel keeps its own sound */
     if (plg_of(tr) != PLG_WAVE) wave_detach(t);
+    if (track_kit(tr)) kits_ahead(tr->preset);
+    kits_sync();
     if (!plugins_full()) audition(t, track_note(t), 100);
 }
 static void plugins_cancel(void) {
@@ -156,6 +158,7 @@ static void step_preset(int t, int d) {
     undo_push(401 + t * 1000);
     memcpy(n.stick_p, tr->stick_p, sizeof n.stick_p);
     song_lock(); *tr = n; song_unlock();
+    kits_sync();
     audition(t, track_note(t), 100);
     if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
 }
@@ -176,7 +179,7 @@ static void step_plugin(int t, int d) {
         n.engine = l->engine; n.preset = l->preset; n.wave = l->wave; n.wsound = l->wsound;
         memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) n.p[k] = l->p[k];   /* the mixer strip stays */
-        n.voice = l->voice;
+        n.voice = l->voice; n.trim = l->trim;
         memcpy(n.stick_p, l->stick_p, sizeof n.stick_p);
         if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), NULL)) return;
     } else {
@@ -188,6 +191,7 @@ static void step_plugin(int t, int d) {
     song_lock(); *tr = n; song_unlock();
     if (to != PLG_WAVE) wave_detach(t);
     g_ui.syn_col = 0;
+    kits_sync();
     audition(t, track_note(t), 100);
     if (skipped && !wave_free_for(t)) wave_full_toast();
 }

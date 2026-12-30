@@ -565,6 +565,7 @@ typedef struct {
     float    lfo2;             /* LFO 2 phase */
     float    ic3, ic4;         /* 1.25 LITE: right channel filter state (WIDTH) */
     float    gl, gr;           /* sample4all kit: the pad's pan (1, 1 = centre) */
+    uint8_t  hit;              /* a hit of a recorded kit (1.3.4): stereo, through sa_render */
     float    last;
 } Voice;
 static Voice V[MAXV];
@@ -584,9 +585,10 @@ static void ghost_keep(const Voice *v) {
     G[g] = *v;
     G[g].st = ST_REL; G[g].gate = 0; G[g].rel_c = g_steal_c;
 }
+static uint8_t sa_new[MAX_TRACKS], sa_turn[MAX_TRACKS][SA_PADS];      /* recorded kits (Track.voice), hits so far of each pad */
 static uint8_t sa_patch[MAX_TRACKS], sa_slots[MAX_TRACKS][SA_PADS], sa_pps[MAX_TRACKS][SA_PADS][SA_PP];
 void synth_sa_snapshot(int t, const Track *tr) {
-    sa_patch[t] = tr->preset;
+    sa_patch[t] = tr->preset; sa_new[t] = tr->voice;
     memcpy(sa_slots[t], tr->sa_slot[tr->preset], SA_PADS);
     memcpy(sa_pps[t], tr->sa_pp, sizeof sa_pps[t]);
 }
@@ -641,6 +643,23 @@ void synth_midi_tick(int n) {
         if (g_mheld[i].left < n) { midi_out_note_at(g_mheld[i].ch, g_mheld[i].note, 0, 0, g_mheld[i].left); g_mheld[i].used = 0; }
         else g_mheld[i].left -= n;
     }
+}
+
+/* A hit of a recorded kit. Hats end each other, the kick ends its own tail (two long ones on top of each
+ * other cancel or add up), and of any other pad at most three ring at once. */
+static void hit_start(Voice *v, int note, int vel, const float *m, int instant) {
+    if (!sa_start_hit(&v->sa, v->source, g_rate, v->pad, vel, m)) { v->st = ST_OFF; return; }
+    v->hit = 1;
+    if (v->sa.mode == SA_SHOT) v->gate = -1;
+    if (instant) { v->env = 1; v->st = ST_DEC; }             /* ATTACK at 0: the stroke as it was recorded */
+    Voice *oldest = NULL; int ringing = 0;
+    for (int i = 0; i < MAXV; i++) {
+        Voice *w = &V[i];
+        if (w == v || w->st == ST_OFF || !w->hit || w->track != v->track || w->sa.fade) continue;
+        if (v->sa.choke ? w->sa.choke == v->sa.choke : 0) sa_choke(&w->sa, v->delay > w->delay ? v->delay - w->delay : 0);
+        else if (w->pad == v->pad) { ringing++; if (!oldest || w->age < oldest->age) oldest = w; }
+    }
+    if (ringing > 2) sa_choke(&oldest->sa, v->delay > oldest->delay ? v->delay - oldest->delay : 0);
 }
 
 void synth_note_on(int t, int note, int vel, int delay, int gate) {
@@ -732,9 +751,14 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         }
         float m[8]; sa_macros_for(v, p, m);
         int slot = sa_slots[t][pad] - 1;
-        v->source = sa_factory(sa_patch[t], pad);
+        SaSource own = { 0 };
         if ((unsigned)slot < MAX_SAMPLES && g_samples[slot].data)
-            v->source = (SaSource){g_samples[slot].data, g_samples[slot].frames, 2, g_rate};
+            own = (SaSource){g_samples[slot].data, g_samples[slot].frames, 2, g_rate};
+        if (kit && sa_new[t]) {
+            v->source = own.pcm ? own : sa_hit(sa_patch[t], pad, vel, sa_turn[t][pad]++);
+            if (v->source.frames) { hit_start(v, note, vel, m, (o[8] ? o[8] - 1 : p[P_ATK]) <= 0); return; }
+        }
+        v->source = own.pcm ? own : sa_factory(sa_patch[t], pad);
         if (!sa_start(&v->sa, v->source, g_rate, kit, note, vel, m)) { v->st = ST_OFF; return; }
         if (v->sa.mode == SA_SHOT) v->gate = -1;
         if (v->sa.choke) for (int i = 0; i < MAXV; i++) {
@@ -780,6 +804,7 @@ void synth_note_off(int t, int note) {
     }
 }
 void synth_all_off(int hard) {
+    memset(sa_turn, 0, sizeof sa_turn);      /* the takes start over with the song */
     wave_all_off(-1, hard);
     lite_all_off(-1, hard);
     for (int i = 0; i < MAXV; i++) {
@@ -1027,6 +1052,7 @@ static void render_sampler(Voice *v, const float *p, float *out, int n) {
  * synthesizers, WAVE4ALL and LITE, and may run on another thread than synth_render_track, which is
  * the samplers and the LITE voice of older songs. */
 static void render_voice(Voice *v, const float *p, float *out, int n);
+static void render_hit(Voice *v, const float *p, float *l, float *r, int n);
 static float *g_side_out;            /* 1.25: where LITE voices with WIDTH put left - right */
 int synth_job_on(int t) { return wave_on(t) || lite_active(t); }
 /* enough to do that waking another core pays */
@@ -1054,13 +1080,33 @@ int synth_render_track(int t, float *l, float *r, int n) {
     static float one[128];
     for (int i = 0; i < MAXV; i++) {
         Voice *v = &V[i];
-        if (v->st == ST_OFF || v->track != t || v->eng != ENG_SA || (v->gl == 1 && v->gr == 1)) continue;
+        if (v->st == ST_OFF || v->track != t || v->eng != ENG_SA) continue;
+        if (v->hit) { render_hit(v, g_tp[t], l, r, n); any = 1; continue; }
+        if (v->gl == 1 && v->gr == 1) continue;
         memset(one, 0, sizeof(float) * n);
         render_voice(v, g_tp[t], one, n);
         for (int j = 0; j < n; j++) { l[j] += one[j] * v->gl; r[j] += one[j] * v->gr; }
         any = 1;
     }
+    for (int i = 0; i < NGHOST; i++) if (G[i].st != ST_OFF && G[i].track == t && G[i].hit) { render_hit(&G[i], g_tp[t], l, r, n); any = 1; }
     return any;
+}
+static void render_hit(Voice *v, const float *p, float *l, float *r, int n) {
+    int off = 0;
+    if (v->delay > 0) {
+        if (v->delay >= n) { v->delay -= n; return; }
+        off = v->delay; v->delay = 0;
+    }
+    float m[8], env[128]; sa_macros_for(v, p, m);
+    int len = n - off, steady = v->st == ST_SUS && v->gate < 0;
+    if (!steady) for (int j = 0; j < len; j++) {
+        if (v->gate == 0) v->st = ST_REL;
+        if (v->gate > 0) v->gate--;
+        env[j] = env_step(v);
+        if (!v->st) len = j;
+    }
+    float g = steady ? v->sus : 1;
+    if (sa_render(&v->sa, v->source, m, steady ? NULL : env, v->gl * g, v->gr * g, l + off, r + off, len) < len) v->st = ST_OFF;
 }
 static void render_voice(Voice *v, const float *p, float *out, int n) {
     int off = 0;
@@ -1085,15 +1131,15 @@ int synth_render_lite(int t, float *out, int n) {
     const float *p = g_tp[t];
     int any = 0;
     for (int i = 0; i < MAXV; i++)
-        if (V[i].st != ST_OFF && V[i].track == t && !(V[i].eng == ENG_SA && (V[i].gl != 1 || V[i].gr != 1))) { any = 1; render_voice(&V[i], p, out, n); }
+        if (V[i].st != ST_OFF && V[i].track == t && !(V[i].eng == ENG_SA && (V[i].hit || V[i].gl != 1 || V[i].gr != 1))) { any = 1; render_voice(&V[i], p, out, n); }
     for (int i = 0; i < NGHOST; i++)
-        if (G[i].st != ST_OFF && G[i].track == t) { any = 1; render_voice(&G[i], p, out, n); }
+        if (G[i].st != ST_OFF && G[i].track == t && !G[i].hit) { any = 1; render_voice(&G[i], p, out, n); }
     return any;
 }
 
 /* ---- init + self-test ------------------------------------------------------------- */
-/* sample4all's factory bank: two minutes of drums, computed at every start on all cores */
-static int bank_thread(void *u) { (void)u; lite_work(); sa_work(); return 0; }
+/* LITE's tables, computed at every start on all cores. SAMPLE4ALL's sounds come when a channel needs them (kits.c) */
+static int bank_thread(void *u) { (void)u; lite_work(); return 0; }
 static void bank_render(void) {
     SDL_Thread *th[3] = { 0 };
     int n = audio_cores() - 1;
@@ -1105,7 +1151,7 @@ static void bank_render(void) {
     lite_voices_max(SDL_GetCPUCount() > 4 ? 240 : 96);
 #endif
     for (int i = 0; i < n && i < 3; i++) th[i] = SDL_CreateThread(bank_thread, "bank", NULL);
-    lite_work(); sa_work();
+    lite_work();
     for (int i = 0; i < 3; i++) if (th[i]) SDL_WaitThread(th[i], NULL);
 }
 
@@ -1123,8 +1169,8 @@ void synth_init(int rate) {
     double tables_ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
     t0 = SDL_GetPerformanceCounter();
     bank_render();
-    double sample4all_ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
-    d4a_log("synth: wavetables %.1f ms; sample4all %.1f ms", tables_ms, sample4all_ms);
+    double lite_ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
+    d4a_log("synth: wavetables %.1f ms; lite %.1f ms", tables_ms, lite_ms);
     memset(V, 0, sizeof V);
     memset(G, 0, sizeof G);
     g_steal_c = expf(-1.f / (0.0015f * rate));
@@ -1151,7 +1197,7 @@ int synth_selftest(void) {
             g_teng[0] = e;
             g_tvoice[0] = tmp.voice;
             memset(V, 0, sizeof V); memset(G, 0, sizeof G); lite_all_off(-1, 1);
-            if (e == ENG_SA) synth_sa_snapshot(0, &tmp);
+            if (e == ENG_SA) { kits_track(&tmp); synth_sa_snapshot(0, &tmp); }
             synth_note_on(0, e == ENG_SA && sa_kit(pr) ? 36 : 60, 100, 0, 48000);
             float peak = 0;
             for (int b = 0; b < 16; b++) {

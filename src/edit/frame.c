@@ -373,6 +373,7 @@ void edit_tick(double t) {
     gen_sticks(t);
     gen_frame();
     wave_sync();
+    kits_sync();
     rec_sticks();
     int pl = playing();
     if (g_rec_was_playing && !pl && atomic_load(&g_rec_on) && atomic_load(&g_rec_frames) > 0) {

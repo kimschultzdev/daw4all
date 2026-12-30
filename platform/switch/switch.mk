@@ -68,7 +68,7 @@ $(NB)/$(BIN).elf: $(NX_OBJ)
 .PHONY: $(NB)/$(BIN).nro
 $(NB)/$(BIN).nro: $(NB)/$(BIN).elf
 	rm -rf $(NB)/romfs && mkdir -p $(NB)/romfs
-	cp -r port/daw4all/wave port/daw4all/samples port/daw4all/licenses port/daw4all/CONTROLS.md port/daw4all/LICENSE \
+	cp -r port/daw4all/wave port/daw4all/kits port/daw4all/samples port/daw4all/licenses port/daw4all/CONTROLS.md port/daw4all/LICENSE \
 	  port/daw4all/LICENSE.font-barlow.txt $(NB)/romfs/
 	cp platform/switch/licenses/* $(NB)/romfs/licenses/
 	find $(NB)/romfs -name '.*' -type f -delete

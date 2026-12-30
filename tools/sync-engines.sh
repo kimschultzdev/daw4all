@@ -22,7 +22,8 @@ rsync -a --delete "$ROOT/wave4all/third_party/pffft/" "$TP/wave4all/pffft/"
 cp "$ROOT/wave4all/engine/pffft_unit.c" "$ROOT/wave4all/engine/vital_unity.cpp" \
    "$ROOT/wave4all/src/wavetables.cpp" "$ROOT/wave4all/src/wavetables.h" "$TP/wave4all/"
 # sample4all
-cp "$ROOT/sample4all/src/sample4all.c" "$ROOT/sample4all/src/sample4all.h" "$TP/sample4all/"
+cp "$ROOT/sample4all/src/sample4all.c" "$ROOT/sample4all/src/sample4all.h" "$ROOT/sample4all/src/sample4all_kits.h" "$TP/sample4all/"
+rsync -a --delete "$ROOT/sample4all/kits/" port/daw4all/kits/
 v() { sed -n "s/^VERSION = //p" "$ROOT/$1/Makefile"; }
 cat > "$TP/ENGINES" <<EOV
 seq4all $(v seq4all) $(git -C "$ROOT/seq4all" rev-parse --short HEAD)

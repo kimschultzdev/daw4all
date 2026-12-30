@@ -22,6 +22,7 @@ other size the handheld reports (landscape or portrait).
   flanger, phaser, drive, bit crush, gated reverb, resonator, auto pan and LFO filter.
 - **PERFORM:** choose the live effect on each stick direction, hold a stick with L3 / R3, set when clips launch, loop and pads on screen.
 - **MATRIX** starts with one row and takes as many routes as there are sources and settings.
+- **Drums:** all 18 SAMPLE4ALL kits are new, in stereo, with soft and hard hits and repeats that differ. On a kit, every GEN engine now plays drums with every note. Older songs keep their kits; pick the kit again to get the new one.
 - **SYNTH:** new pages for LITE, SAMPLE4ALL and WAVE4ALL. On WAVE4ALL every control you see now changes the sound.
 - **GEN:** GATE for MELODY, ALEATORIC, PARTICLES and HARMONY.
 - **Faster:** on one core the demo song renders 28 % faster than in 1.3.0, and three WAVE4ALL channels 52 % faster (measured on an Apple M1).
@@ -90,7 +91,7 @@ The first numbered release. Highlights:
   velocity and legato tools, audio editing with chop to pads, 64 undo steps
   with a history view.
 - **Sound:** a light wavetable synth (LITE, 72 presets) and wave4all (WAVE),
-  sample4all with 18 drum kits and 4 pitched instruments (per-pad settings),
+  sample4all with 18 drum kits (stereo, velocity layers, alternating takes) and 4 pitched instruments (per-pad settings),
   a sampler and MIDI OUT. seq4all's generators (GEN) play any channel and
   PRINT what they played into clips.
 - **Mix:** compressor, ducking, 3-band EQ, two sends (delay, reverb), master
@@ -100,7 +101,7 @@ The first numbered release. Highlights:
 - **In and out:** WAV export, stems, MIDI file export and import, recording
   from the mix or the audio input.
 
-**Engines inside:** seq4all 0.11 (GEN), wave4all 0.1 (WAVE) and sample4all 1.0
+**Engines inside:** seq4all 0.11 (GEN), wave4all 0.1 (WAVE) and sample4all 1.2
 (drum kits and instruments). Each is its own project; daw4all builds in a copy of each one
 (`third_party/`, versions in `third_party/ENGINES`, also in SETTINGS > SONG).
 

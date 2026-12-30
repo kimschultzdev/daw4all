@@ -1215,6 +1215,7 @@ int song_load(const char *path) {
     }
     song_unlock(); audio_unlock();
     for (int i = 0; i < MAX_SAMPLES; i++) if (pr->path[i][0]) sample_decode(i, pr->path[i]);
+    kits_sync();                              /* its drum kits: it may play or be exported at once */
     free(pr);
     audio_clips_refresh();
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });

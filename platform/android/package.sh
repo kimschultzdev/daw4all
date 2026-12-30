@@ -30,7 +30,7 @@ for abi in ${ABIS:-arm64-v8a x86_64}; do
     "$A/android-ndk-r27d/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip" --strip-unneeded "$W/apk/lib/$abi/"*.so
 done
 
-cp -r port/daw4all/wave port/daw4all/samples port/daw4all/licenses port/daw4all/CONTROLS.md port/daw4all/LICENSE \
+cp -r port/daw4all/wave port/daw4all/kits port/daw4all/samples port/daw4all/licenses port/daw4all/CONTROLS.md port/daw4all/LICENSE \
    port/daw4all/LICENSE.font-barlow.txt "$W/apk/assets/app/"
 cp platform/switch/licenses/SDL2-zlib.txt platform/licenses/LLVM-libcxx-Apache-2.0.txt "$W/apk/assets/app/licenses/"
 cp -r platform/android/res/. "$W/res/"
