@@ -9,7 +9,6 @@
  * Songs from before 1.3.4 (Track.voice 0) keep the kits they were made with. Those, and the pitched
  * sounds, are computed: also only the ones a song uses. */
 #include "daw.h"
-#include <SDL.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
