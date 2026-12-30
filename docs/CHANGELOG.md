@@ -13,7 +13,7 @@
 - SYNTH: LITE and SAMPLE4ALL pages with panels, pictures drawn from the settings, and four knobs on the sticks. SAMPLE4ALL has a PAN and edits the whole kit or one pad.
 - SAMPLE4ALL: all 18 drum kits are new. 607 hits at 44.1 kHz in stereo instead of one 24 kHz recipe with 18 settings: circuit models for the drum machine kits, CC0 recordings for the acoustic ones, up to three velocity layers and four takes of a hit. Measured against real machines and drums (tone balance, decay, attack, level). The files are in `kits/`, 18 MB.
 - SAMPLE4ALL: a closed hat ends an open one in 6 ms, a kick ends its own tail, VELOCITY follows a curve (ghost notes were too loud), the user's own files play in stereo on a kit.
-- SAMPLE4ALL: songs from before 1.3.4 keep their computed kits, bit for bit; picking a kit again gives the new one. Without the `kits` folder the computed kits play.
+- SAMPLE4ALL: songs from before 1.3.4 keep their computed kits, bit for bit; stepping to another kit and back on the SYNTH page gives the new one (the preset menu keeps a channel's own sound as it was). Without the `kits` folder the computed kits play.
 - GEN on a drum kit: every note is a drum. PARTICLES lost 74 % of its notes, HARMONY 93 %, MELODY and ALEATORIC all of them, because a kit has no pad for most notes of a scale. Now each step of the key has a drum (root KICK, fifth SNARE, third C.HAT, seventh O.HAT). STEP SEQUENCER plays its drum lanes only (its bass used to play TOM L), unless PART asks for another. The GEN octave no longer moves drums off their pads.
 - Start: SAMPLE4ALL computes nothing at the start any more; a kit is read when a channel needs it.
 - Fixed: stepping back to a plugin on the SYNTH page brought back its sound but not its level.

@@ -22,7 +22,7 @@ other size the handheld reports (landscape or portrait).
   flanger, phaser, drive, bit crush, gated reverb, resonator, auto pan and LFO filter.
 - **PERFORM:** choose the live effect on each stick direction, hold a stick with L3 / R3, set when clips launch, loop and pads on screen.
 - **MATRIX** starts with one row and takes as many routes as there are sources and settings.
-- **Drums:** all 18 SAMPLE4ALL kits are new, in stereo, with soft and hard hits and repeats that differ. On a kit, every GEN engine now plays drums with every note. Older songs keep their kits; pick the kit again to get the new one.
+- **Drums:** all 18 SAMPLE4ALL kits are new, in stereo, with soft and hard hits and repeats that differ. On a kit, every GEN engine now plays drums with every note. Older songs keep their kits. To get the new one, open SYNTH, go down to the kit's name and step left, then right; choosing the same kit in the preset menu keeps the old one.
 - **SYNTH:** new pages for LITE, SAMPLE4ALL and WAVE4ALL. On WAVE4ALL every control you see now changes the sound.
 - **GEN:** GATE for MELODY, ALEATORIC, PARTICLES and HARMONY.
 - **Faster:** on one core the demo song renders 28 % faster than in 1.3.0, and three WAVE4ALL channels 52 % faster (measured on an Apple M1).
