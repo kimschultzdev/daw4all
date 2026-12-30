@@ -323,6 +323,43 @@ int sa_start_hit(SaVoice *v, SaSource s, int rate, int pad, int vel, const float
     return 1;
 }
 static inline float at16(const SaSource *s, int i) { return s->pcm ? s->pcm[i] : s->pcm16[i] * (1.f / 32768); }
+/* How many samples from here on, at most want, are clear of the cuts and of the ends of the recording:
+ * those need no look at START, LENGTH, the loop's seam or the neighbours' limits. */
+static int clear_run(const SaVoice *v, int want) {
+    const double step = fabs(v->step), lo = v->first || v->step < 0 || v->mode == SA_LOOP ? v->first + 33 * step + 2 : 1, hi = v->end - 33 * step - 4;
+    if (v->pos < lo || v->pos > hi) return 0;
+    const double k = (v->step > 0 ? hi - v->pos : v->pos - lo) / step;
+    return k >= want ? want : (int)k;
+}
+/* One kind of hit per copy of this loop, chosen before it starts: 16 bit or float, one or two channels,
+ * tuned or not. On the R36 that is 4 to 10 times faster than deciding for every sample. */
+static inline __attribute__((always_inline)) void run_hit(SaVoice *v, const float *restrict f32, const int16_t *restrict s16, int wide, int two, int tuned,
+                                                          float tone, const float *restrict env, float gl, float gr, float *restrict l, float *restrict r, int n) {
+#define AT(i) (s16 ? s16[i] * (1.f / 32768) : f32[i])
+    float a = v->low, b = v->right;
+    int64_t at = (int64_t)(v->pos * 4294967296.0); const int64_t step = (int64_t)(v->step * 4294967296.0);
+    for (int k = 0; k < n; k++, at += step) {
+        const int i = (int)(at >> 32) * wide;
+        float x, y;
+        if (tuned) {                    /* the same four point curve as below, as one weight per point */
+            const float f = (float)(uint32_t)at * 0x1p-32f, h = .5f * f, wa = h * (f * (2 - f) - 1), wb = 1 + h * f * (3 * f - 5), wc = h * (1 + f * (4 - 3 * f)), wd = h * f * (f - 1);
+            x = AT(i - wide) * wa + AT(i) * wb + AT(i + wide) * wc + AT(i + 2 * wide) * wd;
+            y = two ? AT(i - wide + 1) * wa + AT(i + 1) * wb + AT(i + wide + 1) * wc + AT(i + 2 * wide + 1) * wd : x;
+        } else { x = AT(i); y = two ? AT(i + 1) : x; }
+        a += tone * (x - a); b = two ? b + tone * (y - b) : a;
+        const float e = env ? env[k] : 1;
+        l[k] += a * gl * e; r[k] += b * gr * e;
+    }
+    v->low = a; v->right = b; v->pos += n * v->step;
+#undef AT
+}
+static void run_hits(SaVoice *v, const SaSource *s, float tone, const float *env, float gl, float gr, float *l, float *r, int n) {
+    const int tuned = v->step != 1.0 || v->pos != (int)v->pos, two = s->channels == 2;
+#define RUN(f, i, w, c, t) run_hit(v, f, i, w, c, t, tone, env, gl, gr, l, r, n)
+    if (s->pcm)     { if (two) { if (tuned) RUN(s->pcm, 0, 2, 1, 1); else RUN(s->pcm, 0, 2, 1, 0); } else { if (tuned) RUN(s->pcm, 0, 1, 0, 1); else RUN(s->pcm, 0, 1, 0, 0); } }
+    else            { if (two) { if (tuned) RUN(0, s->pcm16, 2, 1, 1); else RUN(0, s->pcm16, 2, 1, 0); } else { if (tuned) RUN(0, s->pcm16, 2, 0, 1); else RUN(0, s->pcm16, 2, 0, 0); } }
+#undef RUN
+}
 int sa_render(SaVoice *v, SaSource s, const float *m, const float *env, float gl, float gr, float *l, float *r, int n) {
     if ((!s.pcm && !s.pcm16) || v->end > s.frames) return 0;
     const int two = s.channels == 2, wide = s.pcm ? s.channels : 2;             /* a kit file is stereo throughout */
@@ -348,6 +385,11 @@ int sa_render(SaVoice *v, SaSource s, const float *m, const float *env, float gl
             }
             v->low = at16(&s, (i + run - 1) * wide); v->right = at16(&s, (i + run - 1) * wide + two);      /* TONE may move next */
             v->pos += run; j += run;
+            continue;
+        }
+        if (!v->fade && (run = clear_run(v, n - j)) > 0) {
+            run_hits(v, &s, tone, env ? env + j : 0, gl, gr, l + j, r + j, run);
+            j += run;
             continue;
         }
         float e = env ? env[j] : 1;

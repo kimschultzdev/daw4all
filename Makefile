@@ -181,6 +181,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 tools/themes.py --check
 	python3 test/sample-page.py ./build/$(BIN).host
 	python3 test/kits.py ./build/$(BIN).host
+	python3 test/optimised.py
 	python3 test/mixer.py ./build/$(BIN).host
 	$(CC) -O2 -Ithird_party -o build/fxlab test/fxlab.c src/fx.c -lm && ./build/fxlab
 	python3 test/plugin-switch.py ./build/$(BIN).host
@@ -319,9 +320,17 @@ ifneq ($(HAVE_GCC_ARM),)
 else
 	$(ZIG_CC) $(CFLAGS) $(ARM_CFLAGS) -c $< -o $@
 endif
+$(ARM_BUILD)/sa/%.o: third_party/sample4all/%.c $(HDR)
+	@mkdir -p $(@D)
+ifneq ($(HAVE_GCC_ARM),)
+	$(CC_ARM) $(CFLAGS) -mcpu=cortex-a35 $(ARM_CFLAGS) -c $< -o $@
+else
+	$(ZIG_CC) $(CFLAGS) $(ARM_CFLAGS) -c $< -o $@
+endif
 build/link.aarch64.o: src/link.cpp $(HDR)
 	@mkdir -p build
 	$(ZIG_CXX) $(CXXFLAGS) $(LINK_INC_ARM) $(ARM_CFLAGS) -c $< -o $@
+ARM_OBJ = $(patsubst third_party/sample4all/%.c,$(ARM_BUILD)/sa/%.o,$(SRC:src/%.c=$(ARM_BUILD)/%.o))
 S4A_ARM = $(patsubst %.c,$(ARM_BUILD)/s4a/%.o,$(notdir $(S4A_SRC)))
 RS_ARM  = $(patsubst %.c,$(ARM_BUILD)/rs/%.o,$(notdir $(RS_SRC)))
 EXTRA_ARM = $(S4A_ARM) $(RS_ARM) $(ARM_BUILD)/wave.o $(ARM_BUILD)/wavetables.o $(ARM_BUILD)/vital.o $(ARM_BUILD)/pffft.o $(ARM_BUILD)/dsp.o $(ARM_BUILD)/lite.o
@@ -349,9 +358,9 @@ $(ARM_BUILD)/lite.o: $(LITE_SRC)
 $(ARM_BUILD)/dsp.o: src/dsp.cpp
 	@mkdir -p $(ARM_BUILD)
 	$(ZIG_CXX) $(DSP_CXX) -c $< -o $@
-build/$(BIN).aarch64: $(SRC:src/%.c=$(ARM_BUILD)/%.o) $(EXTRA_ARM) build/link.aarch64.o
+build/$(BIN).aarch64: $(ARM_OBJ) $(EXTRA_ARM) build/link.aarch64.o
 	ln -sf libSDL2-2.0.so.0 $(ARM_LIB)/libSDL2.so
-	$(ZIG_CXX) -o $@ $(SRC:src/%.c=$(ARM_BUILD)/%.o) $(EXTRA_ARM) build/link.aarch64.o \
+	$(ZIG_CXX) -o $@ $(ARM_OBJ) $(EXTRA_ARM) build/link.aarch64.o \
 	  -L$(ARM_LIB) -lSDL2 -lm -lpthread -Wl,--as-needed -s
 
 port: build/$(BIN).aarch64

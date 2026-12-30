@@ -520,13 +520,18 @@ int main(int argc, char **argv) {
             g_parts_on = envi("D4A_PARTS", 0);
             Uint64 t0 = SDL_GetPerformanceCounter();
             int maxv = 0;
+            double worst = 0;                    /* the dearest block: one above 100 % is a crackle, whatever the average says */
             for (int done = 0; done < frames; done += 512) {
+                Uint64 b0 = SDL_GetPerformanceCounter();
                 audio_render(buf, 512);
+                double b = (double)(SDL_GetPerformanceCounter() - b0);
+                if (b > worst) worst = b;
                 int v = synth_active();
                 if (v > maxv) maxv = v;
             }
             double wall = (double)(SDL_GetPerformanceCounter() - t0) / SDL_GetPerformanceFrequency();
             d4a_log("bench: %.1f s audio in %.2f s (%.1fx realtime), max %d voices", (double)frames / g_rate, wall, (double)frames / g_rate / wall, maxv);
+            d4a_log("bench: load %.1f %%, worst block %.1f %%", 100 * wall * g_rate / frames, 100 * worst / SDL_GetPerformanceFrequency() * g_rate / 512);
             if (g_parts_on) {                        /* % of real time on the thread that waits for the others */
                 static const char *const N[NPARTS_T] = { "parameters", "notes", "voices", "strips", "returns", "master" };
                 for (int k = 0; k < NPARTS_T; k++) d4a_log("bench: %-10s %6.3f %%", N[k], 100 * g_parts[k] / SDL_GetPerformanceFrequency() / secs);
