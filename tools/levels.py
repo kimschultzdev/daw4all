@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # daw4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
 # SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE
-"""Plays every WAVE4ALL and SAMPLE4ALL sound in build/daw4all.host and writes src/levels.h: the gain that
-brings each one to the common level. --check only measures, at the default fader, and prints the result.
+"""Plays every WAVE4ALL, SAMPLE4ALL and SAMPLER sound in build/daw4all.host and writes src/levels.h and, for the
+SAMPLER, tools/sounds/trim.json and sounds/index.txt: the gain that brings each one to the common level. --check only measures, at the default fader, and prints the result.
 Run it after adding sounds, then rebuild. Needs numpy."""
-import os, re, subprocess, sys, tempfile, wave
+import json, os, re, subprocess, sys, tempfile, wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -12,8 +12,10 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN, SR = ROOT / "build/daw4all.host", 44100
 CATS = ["SYNTH", "BASS", "KEYS", "PAD", "LEAD", "PLUCK"]
 # loudest 400 ms in LUFS and highest peak in dB, both before the fader (its default place is -3.9 dB)
-LOUD = dict(SYNTH=-17.5, BASS=-15.5, KEYS=-17.5, PAD=-19.5, LEAD=-16.5, PLUCK=-17, DRUMS=-14.5, HIT=-15.5)
+LOUD = dict(SYNTH=-17.5, BASS=-15.5, KEYS=-17.5, PAD=-19.5, LEAD=-16.5, PLUCK=-17, DRUMS=-14.5, HIT=-15.5, SLICES=-15.5, LONG=-17.5)
 PEAK = dict(DRUMS=-2.5); PEAK_ELSE = -5.0
+# what the SAMPLER's categories are played like
+SAMPLER = dict(PIANO="KEYS", ORGAN="KEYS", STRINGS="PAD", BRASS="LEAD", WINDS="LEAD", GUITAR="PLUCK", MALLETS="PLUCK", BASS="BASS", CHORDS="HIT", VOICE="PAD", LOOPS="SLICES", FX="LONG")
 TMP = Path(tempfile.mkdtemp(prefix="levels-"))
 
 def lfilter(b, a, x):                                 # second order, direct form (no scipy needed)
@@ -32,6 +34,8 @@ def lufs(a):
 def notes(cat, up=0):
     """what a player would do with it: (start, length, notes)"""
     if cat == "DRUMS": return [(i * .25, .1, [n]) for i, n in enumerate((36, 42, 38, 42, 36, 36, 39, 46))]
+    if cat == "SLICES": return [(i * .12, .1, [36 + i]) for i in range(16)]
+    if cat == "LONG": return [(0, 8, [60 + up])]
     if cat == "BASS": return [(0, .9, [33 + up]), (1.2, .2, [33 + up]), (1.5, .2, [36 + up])]
     if cat == "HIT": return [(0, .9, [48 + up]), (1.2, .2, [48 + up]), (1.5, .2, [48 + up])]
     if cat == "LEAD": return [(0, .9, [60 + up]), (1.2, .2, [67 + up]), (1.5, .2, [65 + up])]
@@ -43,39 +47,49 @@ def play(job, fader=50, up=0, raw=True):
     (d / "settings.conf").write_text("tour 1\nengine 0\nwavemax 3\n")
     sc = [(0, "new"), (0, "track=1"), (.05, f"sound={plg}/{cat}/{row}"), *([(.08, "trim=0")] if raw else []), (.1, "param=1/23/0"), (.1, "param=1/22/0"), (.1, "master=100/0"), (.1, f"param=1/20/{fader}"), (.35, "peaks")]
     for s, l, ns in notes(kind, up): sc += [(.4 + s, f"noteon={n}/100") for n in ns] + [(.4 + s + l, f"noteoff={n}") for n in ns]
-    secs = 5 if kind == "PAD" else 3; sc.append((secs - .1, "peaks")); sc.sort(key=lambda x: x[0])
+    secs = 9 if kind == "LONG" else 5 if kind == "PAD" else 3; sc.append((secs - .1, "peaks")); sc.sort(key=lambda x: x[0])
     p = subprocess.run([str(BIN)], cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, D4A_TEST="1", D4A_DEMO="0", D4A_SECONDS=str(secs), D4A_DATA=str(d), D4A_WAV=str(w),
-                       D4A_WAVE=str(ROOT / "port/daw4all/wave"), D4A_SAMPLES=str(ROOT / "port/daw4all/samples"), D4A_SCRIPT=",".join(f"{t:.3f}:{c}" for t, c in sc)))
+                       D4A_WAVE=str(ROOT / "port/daw4all/wave"), D4A_SOUNDS=str(ROOT / "port/daw4all/sounds"), D4A_KITS=str(ROOT / "port/daw4all/kits"), D4A_SAMPLES=str(ROOT / "port/daw4all/samples"), D4A_SCRIPT=",".join(f"{t:.3f}:{c}" for t, c in sc)))
     name = re.search(r"test: sound (.*?) \| (.*)", p.stderr); pk = re.findall(r"test: peaks (.*)", p.stderr)
     assert p.returncode == 0 and name and "not changed" not in name[2] and len(pk) == 2, p.stderr[-600:]
     with wave.open(str(w)) as f: a = np.frombuffer(f.readframes(f.getnframes()), np.int16).reshape(-1, 2) / 32768
     w.unlink(); return name[2], lufs(a), 20 * np.log10(np.abs(a).max() + 1e-9), float(pk[1].split()[1])
-def library(plugins=(0, 2)):
+def library(plugins=(0, 2, 3)):
+    index = (ROOT / "port/daw4all/sounds/index.txt").read_text().splitlines(); group, last = {}, ""
+    for l in index:
+        if l.startswith("cat "): last = l[4:]
+        elif l.startswith("i "): f = l[2:].split("|"); group[f[1]] = "SLICES" if "SHOUTS" in f[1] else SAMPLER[last]
     d = TMP / "menu"; d.mkdir(exist_ok=True)
     p = subprocess.run([str(BIN)], cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, D4A_TEST="1", D4A_DEMO="0", D4A_SECONDS="1", D4A_DATA=str(d), D4A_WAVE=str(ROOT / "port/daw4all/wave"), D4A_SCRIPT="0.1:sounds"))
     seen, jobs = set(), []
     for plg, cat, row, eng, pid, name in re.findall(r"test: menu (\d+)/(\d+)/(\d+) \| (\d+) \| (\d+) \| (.*)", p.stderr):
-        if int(plg) not in plugins or (plg, name) in seen: continue
-        seen.add((plg, name)); kind = "HIT" if plg == "0" and int(cat) >= 7 else CATS[int(eng)] if int(eng) < 6 else "DRUMS" if cat == "1" else "KEYS"   # percussion, FX
+        if int(plg) not in plugins or (plg, name) in seen or (plg == "3" and name not in group): continue      # not the files of the song
+        seen.add((plg, name)); kind = group[name] if plg == "3" else "HIT" if plg == "0" and int(cat) >= 7 else CATS[int(eng)] if int(eng) < 6 else "DRUMS" if cat == "1" else "KEYS"   # percussion, FX
         jobs.append((f"{plg}-{cat}-{row}", int(plg), int(cat), int(row), kind, int(pid)))
     return jobs
 def common(fn, jobs):
     with ThreadPoolExecutor(os.cpu_count()) as ex: return list(ex.map(fn, jobs))
 def measure(job):
-    two = [play(job, 50, u) for u in ((0,) if job[4] == "DRUMS" else (0, 12))]
+    two = [play(job, 50, u) for u in ((0,) if job[4] in ("DRUMS", "SLICES", "LONG") else (0, 12))]
     return two[0][0], max(x[1] for x in two) + 12.04, max(x[2] for x in two) + 12.04
 def main():
     if "--check" in sys.argv:                         # what the channel meter shows at the default fader
-        jobs = library((0, 1, 2)); r = common(lambda j: play(j, 80, 0, False), jobs); hot = 0
+        jobs = library((0, 1, 2, 3)); r = common(lambda j: play(j, 80, 0, False), jobs); hot = 0
         for j, x in sorted(zip(jobs, r), key=lambda q: -q[1][3]):
             hot += x[3] > -4.0; print(f"{x[3]:6.1f} dB  {x[1]:6.1f} LUFS  {j[4]:6} {x[0]}")
         print(f"{len(r)} sounds, {hot} above -4 dB on the channel meter"); return hot
-    jobs = library(); r = common(measure, jobs); sa = [0] * 64; wave_, top = {}, 0
+    jobs = library(); r = common(measure, jobs); sa = [0] * 64; wave_, smp, top = {}, {}, 0
     for j, (name, loud, peak) in zip(jobs, r):
         t = max(-40, min(12, round(2 * min(LOUD[j[4]] - loud, PEAK.get(j[4], PEAK_ELSE) - peak))))
         if j[1] == 0: wave_[name] = t
+        elif j[1] == 3: smp[name] = t
         else: sa[j[5]] = t; top = max(top, j[5])
     (ROOT / "src/levels.h").write_text("/* Written by tools/levels.py: do not edit. */\nstatic const struct { const char *name; int8_t trim; } WAVE_TRIM[] = {\n" +
         "".join(f'    {{ "{n}", {t} }},\n' for n, t in sorted(wave_.items())) + "};\nstatic const int8_t SA_TRIM[SA_PRESETS] = { " + ", ".join(map(str, sa[: top + 1])) + " };\n")
-    print(f"levels: {len(wave_)} WAVE4ALL and {top + 1} SAMPLE4ALL sounds")
+    (ROOT / "tools/sounds/trim.json").write_text(json.dumps(smp, indent=0, sort_keys=True) + "\n"); f = ROOT / "port/daw4all/sounds/index.txt"; out = []
+    for l in f.read_text().splitlines():
+        if l.startswith("i "): a = l.split("|"); a[2] = str(smp[a[1]]); l = "|".join(a)
+        out.append(l)
+    f.write_text("\n".join(out) + "\n")
+    print(f"levels: {len(wave_)} WAVE4ALL, {top + 1} SAMPLE4ALL and {len(smp)} SAMPLER sounds")
 if __name__ == "__main__": sys.exit(1 if main() else 0)

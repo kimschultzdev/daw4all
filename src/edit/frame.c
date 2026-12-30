@@ -373,7 +373,7 @@ void edit_tick(double t) {
     gen_sticks(t);
     gen_frame();
     wave_sync();
-    kits_sync();
+    kits_sync(); sounds_sync(0); audition_late();
     rec_sticks();
     int pl = playing();
     if (g_rec_was_playing && !pl && atomic_load(&g_rec_on) && atomic_load(&g_rec_frames) > 0) {
@@ -467,6 +467,7 @@ void edit_init(const char *data_dir) {
             if (cand[i] && *cand[i] && stat(cand[i], &st) == 0 && wave_init(g_rate, 3, cand[i]) > 0) break;
         }
     }
+    sounds_open();                        /* the SAMPLER's library, before a song asks for its instruments */
     snprintf(g_proj_dir, sizeof g_proj_dir, "%s/projects", data_dir); mkdirs(g_proj_dir);
     snprintf(g_rec_dir, sizeof g_rec_dir, "%s/recordings", data_dir); mkdirs(g_rec_dir);
     const char *sd = getenv("D4A_SAMPLES"), *md = getenv("D4A_MUSIC");

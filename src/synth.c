@@ -26,6 +26,7 @@
  * LEAD and PLUCK are the same engine with their own preset bank; SAMPLER and
  * MIDI OUT are the other two track types. Parameter names are the standard ones
  * (WAVE, POS, CUTOFF, RESONANCE, ENV AMT, UNISON, ATTACK, ...). */
+#include "sampler.h"
 #include "daw.h"
 #include "wave.h"
 #include "lite/lite.h"
@@ -44,6 +45,7 @@ double g_engine_bpm = 120;
 /* a synth channel (SYNTH..PLUCK) that has a wave4all instance plays WAVE */
 static inline int wave_on(int t) { return g_teng[t] <= ENG_PLUCK && wave_live(t); }
 /* ... one without plays LITE: the 1.3.4 synthesizer (src/lite), or in songs from before it the voice below */
+static inline int smp_on(int t) { return g_teng[t] == ENG_SAMPLER && g_tvoice[t] == SMP_VOICE; }
 static inline int lite_on(int t) { return g_teng[t] <= ENG_PLUCK && g_tvoice[t] && !wave_live(t); }
 /* the channel on screen plays the 1.3.4 LITE */
 int ui_lite(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine <= ENG_PLUCK && g_song.tr[t].voice && !(g_song.tr[t].wave && wave_has(t)); }
@@ -201,6 +203,7 @@ static inline int wt_level(float fmax) {
 #include "levels.h"
 int sound_trim(const Track *tr) {
     if (tr->engine == ENG_SA) return SA_TRIM[tr->preset < SA_PRESETS ? tr->preset : 0];
+    if (smp_track_inst(tr)) return smp_track_inst(tr)->trim;
     if (tr->engine > ENG_PLUCK || !tr->wave) return 0;
     const char *n = wave_preset_name(wave_sound(tr));
     for (size_t i = 0; n && i < sizeof WAVE_TRIM / sizeof *WAVE_TRIM; i++) if (!strcmp(WAVE_TRIM[i].name, n)) return WAVE_TRIM[i].trim;
@@ -209,20 +212,9 @@ int sound_trim(const Track *tr) {
 /* Values are 0..127 like every other parameter in the song. */
 typedef struct { const char *name; uint8_t m[8], x[8], adsr[4]; } Preset;
 
-/* Sampler presets all play the sample in slot 1 (the bundled PLUCK on a fresh
- * install, or whichever sample the SAMPLE knob selects). They are real
- * presets: START, TUNE, CUTOFF, LOOP, DRIVE and REVERSE are set per row. */
+/* The sampler of songs from before 1.3.5: nothing makes such a channel any more, these are the names of its presets. */
 #define NSAMPLER_PRESETS 8
-static const Preset SAMPLER_PRE[NSAMPLER_PRESETS] = {
-    { "ONE SHOT",   { 0, 0,64,127, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "LOOP",       { 0, 0,64,127, 0,127, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,20 } },
-    { "REVERSE",    { 0, 0,64,127, 0,  0, 0,127 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "PITCH UP",   { 0, 0,88,120, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "PITCH DOWN", { 0, 0,36,100, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "DARK",       { 0, 0,64, 55,30,  0,20, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "BRIGHT",     { 0, 0,64,120, 0,  0,30, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "START LATE", { 0,60,64,127, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-};
+static const char *const SAMPLER_OLD[NSAMPLER_PRESETS] = { "ONE SHOT", "LOOP", "REVERSE", "PITCH UP", "PITCH DOWN", "DARK", "BRIGHT", "START LATE" };
 static const Preset MIDI_PRE    = { "INIT", { 0, 0,64,127,64,64, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0,64,127,20 } };
 
 const char *ENGINE_NAME_BANK[NENGINES] = { "WAVETABLE", "WAVETABLE", "WAVETABLE", "WAVETABLE",
@@ -250,14 +242,14 @@ const char *plugin_blurb(int e) {
     case ENG_LEAD:  return "Mono leads with unison, resonance and vibrato.";
     case ENG_PLUCK: return "Fast attacks and short decays for plucks and mallets.";
     case ENG_SA: return "X loads a sample. Y previews. B on the preset row restores the factory sound.";
-    case ENG_SAMPLER: return "Sampler presets play the sample in slot 1: start, tune, filter, loop, reverse. Load your own with X.";
+    case ENG_SAMPLER: return "The sampler of songs from before 1.3.5. Pick a preset to move this channel to the new one.";
     case ENG_MIDI:  return "Sends this track's notes to MIDI OUT. Set the channel and transpose below.";
     }
     return "";
 }
 int plugin_stick(int e, int a) {
     if (e == ENG_SA) return a ? P_M6 : P_M5;
-    if (e == ENG_SAMPLER) return a ? P_M3 : P_M2;
+    if (e == ENG_SAMPLER) return a ? SMP_RES : SMP_CUTOFF;
     if (e == ENG_MIDI) return a ? P_M1 : P_M2;
     return a ? P_M6 : P_M5;    /* left stick: cutoff / resonance */
 }
@@ -273,12 +265,13 @@ const char *preset_name(int e, int i) {
         "CHANNEL 9", "CHANNEL 10", "CHANNEL 11", "CHANNEL 12", "CHANNEL 13", "CHANNEL 14", "CHANNEL 15", "CHANNEL 16" };
     if (e == ENG_SA) return sa_presets[(unsigned)i < SA_PRESETS ? i : 0].name;
     if (e >= 0 && e <= ENG_PLUCK) return (i >= 0 && i < NLITE) ? LITE_PRE[e][i].name : "INIT";
-    if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_PRE[i].name : "ONE SHOT";
+    if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_OLD[i] : "ONE SHOT";
     if (e == ENG_MIDI) return CH[(unsigned)i < 16 ? i : 0];
     return "INIT";
 }
 void preset_apply(Track *t, int e, int i) {
     if (!t) return;
+    if (e == ENG_SAMPLER) { smp_apply(t, -1); return; }
     t->trim = 0; t->voice = 1;
     if (e == ENG_SA) {
         t->preset = (unsigned)i < SA_PRESETS ? i : 0;
@@ -293,7 +286,7 @@ void preset_apply(Track *t, int e, int i) {
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) t->p[k] = p[k];
         return;
     }
-    const Preset *p = e == ENG_SAMPLER ? &SAMPLER_PRE[i >= 0 && i < NSAMPLER_PRESETS ? i : 0] : &MIDI_PRE;
+    const Preset *p = &MIDI_PRE;
     static const uint8_t X[8] = { P_LEVEL1, P_LEVEL2, P_DETUNE, P_DRIVE, P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_NOISE };
     for (int k = 0; k < 8; k++) { t->p[P_M1 + k] = p->m[k]; t->p[X[k]] = p->x[k]; }
     for (int k = 0; k < 4; k++) t->p[P_ATK + k] = p->adsr[k];
@@ -351,13 +344,14 @@ int plg_of(const Track *tr) {
     return tr->engine == ENG_SA ? PLG_SA : tr->engine == ENG_SAMPLER ? PLG_SAMPLER : PLG_MIDI;
 }
 int plg_cats(int plg) {
-    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? 3 : 1;
+    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? 3 : plg == PLG_SAMPLER ? sounds_cats() + 2 : 1;
 }
 const char *plg_cat_name(int plg, int c) {
     if (c < 0 || c >= plg_cats(plg)) return "";
     if (plg == PLG_WAVE) return WCAT[c].name;
     if (plg == PLG_MIDI) return "CHANNELS";
     if (!c) return "ALL";
+    if (plg == PLG_SAMPLER) return c <= sounds_cats() ? sounds_cat(c - 1) : "YOUR FILES";
     return plg == PLG_LITE ? CAT_NAME[c - 1] : c == 1 ? "DRUM KITS" : "PITCHED";
 }
 int plg_cat_engine(int plg, int c) {
@@ -368,6 +362,16 @@ int plg_cat_engine(int plg, int c) {
 /* walks one category: its nth sound (want < 0), or the row of sound `want`; *n gets the count */
 static int plg_walk(int plg, int cat, int nth, int want, int *n) {
     int seen = 0, hit = -1;
+    if (plg == PLG_SAMPLER) {                                /* the library, then the files loaded in this song */
+        for (int i = 0; i < sounds_count() + MAX_SAMPLES; i++) {
+            const int s = i - sounds_count(), id = s < 0 ? i : SMP_FILES + s;
+            if (s < 0 ? cat && sounds_get(i)->cat != cat - 1 : (cat && cat != sounds_cats() + 1) || !g_samples[s].data) continue;
+            if (want >= 0 ? id == want : seen == nth) hit = want >= 0 ? seen : id;
+            seen++;
+        }
+        if (n) *n = seen;
+        return hit;
+    }
     int e0 = plg == PLG_LITE ? (cat > 0 ? cat - 1 : 0) : plg_cat_engine(plg, cat), e1 = plg == PLG_LITE && !cat ? ENG_PLUCK : e0;
     if (plg == PLG_WAVE) e0 = e1 = 0;
     for (int e = e0; e <= e1; e++) {
@@ -387,10 +391,11 @@ static int plg_ok(int plg, int cat) { return plg >= 0 && plg < NPLG && cat >= 0 
 int plg_count(int plg, int cat) { int n = 0; if (plg_ok(plg, cat)) plg_walk(plg, cat, -1, -1, &n); return n; }
 int plg_id(int plg, int cat, int n) { return plg_ok(plg, cat) && n >= 0 ? plg_walk(plg, cat, n, -1, NULL) : -1; }
 int plg_row(int plg, int cat, int id) { return plg_ok(plg, cat) && id >= 0 ? plg_walk(plg, cat, -1, id, NULL) : -1; }
-const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_WAVE ? wave_preset_name(id) : preset_name(id / 256, id % 256); }
+const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_SAMPLER ? id >= SMP_FILES ? g_samples[(id - SMP_FILES) % MAX_SAMPLES].name : id < sounds_count() ? sounds_get(id)->name : "" : plg == PLG_WAVE ? wave_preset_name(id) : preset_name(id / 256, id % 256); }
 int midi_channel(const Track *tr) { return tr->p[P_M1] * 15 / 127; }
 int plg_track_id(const Track *tr) {
     if (plg_of(tr) == PLG_WAVE) return tr->wmiss[0] ? -1 : wave_sound(tr);
+    if (tr->engine == ENG_SAMPLER) return !smp_track(tr) || tr->wmiss[0] ? -1 : tr->wsound ? tr->wsound - 1 : tr->sa_slot[0][0] ? SMP_FILES + tr->sa_slot[0][0] - 1 : -1;
     return tr->engine * 256 + (tr->engine == ENG_MIDI ? midi_channel(tr) : tr->preset);
 }
 int plg_track_cat(const Track *tr) {
@@ -398,7 +403,11 @@ int plg_track_cat(const Track *tr) {
     for (int c = 1; c < plg_cats(plg); c++) if (plg_row(plg, c, id) >= 0) return c;
     return 0;
 }
-const char *plg_track_name(const Track *tr) { return plg_of(tr) == PLG_WAVE && tr->wmiss[0] ? tr->wmiss : plg_name(plg_of(tr), plg_track_id(tr)); }
+const char *plg_track_name(const Track *tr) {
+    if (tr->engine == ENG_SAMPLER && !smp_track(tr)) return preset_name(ENG_SAMPLER, tr->preset);       /* the sampler of older songs */
+    if (smp_track(tr) && !tr->wmiss[0] && !tr->wsound && (!smp_track_file(tr) || !smp_track_file(tr)->path[0])) return "NO SAMPLE";
+    return (plg_of(tr) == PLG_WAVE || smp_track(tr)) && tr->wmiss[0] ? tr->wmiss : plg_name(plg_of(tr), plg_track_id(tr));
+}
 const char *plugin_knob_text(int e, int k, int v, char *b, int n) {
     if (v < 0) v = 0; if (v > 127) v = 127;
     if (e <= ENG_PLUCK && ui_wave()) { wave_knob_text(g_ui.track, k, v, b, n); return b; }
@@ -670,6 +679,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         if (gate >= 0) wave_note(t, note, 0, delay + gate, 0);
         return;
     }
+    if (smp_on(t)) { smp_note_on(t, note, vel, delay, gate, g_tp[t]); return; }
     if (lite_on(t)) { lite_note_on(t, note, vel, delay, gate, is_mono(e), g_tp[t]); return; }
     const float *p = g_tp[t];
     if (e == ENG_MIDI) {
@@ -787,7 +797,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
 
 void synth_note_off(int t, int note) {
     if (wave_live(t)) { if (note < 0) wave_all_off(t, 0); else wave_note(t, note, 0, 0, 0); }
-    lite_note_off(t, note);
+    lite_note_off(t, note); smp_note_off(t, note);
     for (int i = 0; i < MAXV; i++) {
         Voice *v = &V[i];
         if (v->st == ST_OFF || v->st == ST_REL || v->track != t) continue;
@@ -806,7 +816,7 @@ void synth_note_off(int t, int note) {
 void synth_all_off(int hard) {
     memset(sa_turn, 0, sizeof sa_turn);      /* the takes start over with the song */
     wave_all_off(-1, hard);
-    lite_all_off(-1, hard);
+    lite_all_off(-1, hard); smp_all_off(-1, hard);
     for (int i = 0; i < MAXV; i++) {
         if (hard) V[i].st = ST_OFF;
         else if (V[i].st) { if (V[i].gate != 0) V[i].gate = 0; }
@@ -822,15 +832,15 @@ void synth_all_off(int hard) {
 }
 void synth_track_off(int t) {
     wave_all_off(t, 1);
-    lite_all_off(t, 1);
+    lite_all_off(t, 1); smp_all_off(t, 1);
     for (int i = 0; i < MAXV; i++) if (V[i].track == t) V[i].st = ST_OFF;
     for (int i = 0; i < NGHOST; i++) if (G[i].track == t) G[i].st = ST_OFF;
     midi_live_off(t, -1);
     if (g_teng[t] == ENG_MIDI) { midi_held_off(t, -1, 0, 0); midi_out_cc(1 + (int)(g_tp[t][P_M1] * 15), 123, 0); }
 }
 /* test: LITE voices still held (gate < 0, not releasing) */
-int synth_held(void) { int n = lite_held(); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF && V[i].st != ST_REL && V[i].gate < 0; return n; }
-int synth_active(void) { int n = wave_voices() + lite_voices(-1); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF; return n; }
+int synth_held(void) { int n = lite_held() + smp_held(); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF && V[i].st != ST_REL && V[i].gate < 0; return n; }
+int synth_active(void) { int n = wave_voices() + lite_voices(-1) + smp_voices(-1); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF; return n; }
 
 /* ---- rendering ---------------------------------------------------------------------
  * Coefficients every 16 samples; the oscillator and envelope every sample. */
@@ -1070,6 +1080,7 @@ int synth_render_track(int t, float *l, float *r, int n) {
     memset(mono, 0, sizeof(float) * n);
     memset(side, 0, sizeof(float) * n);
     g_side_out = side;
+    any = smp_render(t, l, r, n, g_tp[t]);
     int lite = synth_render_lite(t, mono, n);
     g_side_out = NULL;
     if (lite) {

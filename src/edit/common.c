@@ -46,10 +46,21 @@ int ok_held(void) {
 
 /* ---- audition: a short note so you hear what you touch ------------------------ */
 static struct { int track, note; double off_at; } g_aud = { -1, 0, 0 };
+static struct { int track, note, vel; } g_aud_late = { -1, 0, 0 };
 static void audition(int t, int note, int vel) {
+    const Track *tr = &g_song.tr[t]; g_aud_late.track = -1;
+    if (smp_track(tr) && tr->wsound && !sounds_need(tr->wsound - 1, 0)) {       /* still being read: it sounds as soon as it is there */
+        if (sounds_loading(tr->wsound - 1)) { g_aud_late.track = t; g_aud_late.note = note; g_aud_late.vel = vel; }
+        return;
+    }
     if (g_aud.track >= 0) cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 });
     cmd_send((Cmd){ CMD_NOTE_ON, t, note, vel, 0 });
     g_aud.track = t; g_aud.note = note; g_aud.off_at = now_seconds() + 0.35;
+}
+static void audition_late(void) {
+    if (g_aud_late.track < 0) return;
+    g_ui.dirty = 1;
+    if (g_aud_late.track < g_song.track_count) audition(g_aud_late.track, g_aud_late.note, g_aud_late.vel); else g_aud_late.track = -1;
 }
 static int track_note(int t) {     /* a typical note to audition a track with */
     if (track_kit(&g_song.tr[t])) return sa_notes[g_ui.sa_pad];

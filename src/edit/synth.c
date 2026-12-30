@@ -56,8 +56,10 @@ static void plugins_open(void) {
 /* sound `id` of a plugin on a copy of the channel; 0 = WAVE4ALL has no instance free */
 static int plugin_put(Track *n, int t, int plug, int id) {
     if (plug == PLG_WAVE) { if (!wave_apply(n, t, id)) return 0; }
+    else if (plug == PLG_SAMPLER) smp_apply(n, id);
     else {
         int e = id / 256, i = id % 256;
+        if (smp_track(n)) { n->wsound = 0; memset(n->wmiss, 0, sizeof n->wmiss); }
         if (e == ENG_MIDI && n->engine == ENG_MIDI) {      /* another channel, same transpose and velocity */
             Track m = *n; preset_apply(&m, e, i);
             n->p[P_M1] = m.p[P_M1]; n->preset = (uint8_t)i;
@@ -180,6 +182,7 @@ static void step_plugin(int t, int d) {
         memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) n.p[k] = l->p[k];   /* the mixer strip stays */
         n.voice = l->voice; n.trim = l->trim;
+        if (to == PLG_SA || to == PLG_SAMPLER) { memcpy(n.sa_pp, l->sa_pp, sizeof n.sa_pp); n.sa_slot[0][0] = l->sa_slot[0][0]; }       /* the pads of a kit, the slices of a loop */
         memcpy(n.stick_p, l->stick_p, sizeof n.stick_p);
         if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), NULL)) return;
     } else {

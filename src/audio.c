@@ -25,6 +25,7 @@
  * audio_render() is the whole engine: the SDL callback, the offline test
  * mode and the WAV export all call it, so they all sound the same. */
 #include "daw.h"
+#include "sampler.h"
 #include "fx.h"
 #include "live.h"
 #include "wave.h"
@@ -345,6 +346,8 @@ _Static_assert(NPARAMS <= 64, "sm_mask holds one bit per parameter");
 static float sm_val[MAX_TRACKS][NPARAMS];
 static int   sm_eng[MAX_TRACKS], sm_pre[MAX_TRACKS], sm_wave[MAX_TRACKS], sm_init;
 static uint64_t sm_mask(int engine, int wave) {
+    if (wave < 0) return 1ull << SMP_TUNE | 1ull << SMP_FINE | 1ull << SMP_CUTOFF | 1ull << SMP_RES | 1ull << SMP_FENV | 1ull << P_DRIVE | 1ull << P_LFO_RATE | 1ull << P_LFO_AMT |   /* the new SAMPLER: the rest are choices, or read at note on */
+        1ull << P_VOL | 1ull << P_PAN | 1ull << P_SENDA | 1ull << P_SENDB | 1ull << P_EQLO | 1ull << P_EQHI | 1ull << P_COMP | 1ull << P_EQMID | 1ull << P_DUCK;
     static uint64_t mask[NENGINES][2]; static int built;
     if (!built) {
         uint64_t all = 0;
@@ -366,7 +369,7 @@ static uint64_t sm_mask(int engine, int wave) {
     return mask[engine < NENGINES ? engine : 0][wave ? 1 : 0];
 }
 static void smooth_params(int t, const Track *tr, float a) {
-    int wave = wave_live(t);
+    int wave = smp_track(tr) ? -1 - tr->wsound : wave_live(t);
     int snap = !sm_init || sm_eng[t] != tr->engine || sm_pre[t] != tr->preset || sm_wave[t] != wave;
     sm_eng[t] = tr->engine; sm_pre[t] = tr->preset; sm_wave[t] = wave;
     uint64_t m = snap ? 0 : sm_mask(tr->engine, wave);
@@ -404,6 +407,7 @@ static void update_params(int locked, int n) {
         mix_state.muted[t] = tr->mute || (any_solo && !tr->solo);
         g_teng[t] = tr->engine; g_tvoice[t] = tr->voice;
         if (tr->engine == ENG_SA) synth_sa_snapshot(t, tr);
+        if (smp_track(tr)) smp_snapshot(t, tr);
         for (int k = 0; k < NPARAMS; k++) g_tp[t][k] = tr->p[k] * (1.f / 127);
         if (E.playing && tr->env.n && tr->env.param < NPARAMS)   /* channel lane; clip lanes below win */
             g_tp[t][tr->env.param] = env_value(&tr->env, E.tick) * (1.f / 127);

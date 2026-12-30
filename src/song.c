@@ -8,6 +8,7 @@
  * audio thread may be reading is done under audio_lock() (the SDL device
  * lock), which is held only for the pointer swap itself. */
 #include "daw.h"
+#include "sampler.h"
 #include "fx.h"
 #include "live.h"
 #include "project.h"
@@ -883,9 +884,10 @@ int song_save(const char *path) {
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < tr->nmod; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
         fprintf(f, "\narm %d %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice, tr->trim);      /* older versions read the first three */
+        if (smp_track(tr)) fprintf(f, " %.*s", (int)sizeof tr->wmiss - 1, tr->wmiss[0] ? tr->wmiss : smp_track_inst(tr) ? smp_track_inst(tr)->name : "");       /* the instrument, by name */
         /* The WAVE4ALL sound goes in by NAME, after the fields older versions read. The third number
          * is its place in the bundled list, so those versions still play the same sound. */
-        const char *ws = tr->wmiss[0] ? tr->wmiss : tr->wsound || tr->wave ? wave_preset_name(wave_sound(tr)) : "";
+        const char *ws = tr->engine > ENG_PLUCK ? "" : tr->wmiss[0] ? tr->wmiss : tr->wsound || tr->wave ? wave_preset_name(wave_sound(tr)) : "";
         int place = wave_factory_index(tr->engine <= ENG_PLUCK ? tr->engine : 0, ws);
         fprintf(f, "\ngen %d %d %d %d %d", t, tr->gen, tr->gen_part, place < 0 ? 0 : place, tr->gen_octave);
         if (!g_wave_legacy) fprintf(f, " %d%s%.*s", tr->wave, *ws ? " " : "", WAVE_NAME - 1, ws);
@@ -975,6 +977,7 @@ static int project_parse(FILE *f, Project *pr) {
     Clip *c = NULL;
     int end = 0, tempo = 0, tracks = 0, rows = 0, declared = 0;
     int place[MAX_TRACKS] = {0};         /* before 1.3: the WAVE sound's place in the bundled list */
+    char inst[MAX_TRACKS][64] = {{0}};   /* the SAMPLER's instrument */
     pr->wave_legacy = 1;
     while (fgets(line, sizeof line, f)) {
         if (++rows > 100000 || (!strchr(line, '\n') && !feof(f))) return -1;
@@ -1048,8 +1051,9 @@ static int project_parse(FILE *f, Project *pr) {
             char *p = line + 4; int t = (int)strtol(p, &p, 10);
             if (t >= 0 && t < MAX_TRACKS) {
                 int ar = (int)strtol(p, &p, 10), aw = (int)strtol(p, &p, 10), vo = (int)strtol(p, &p, 10);
-                s->tr[t].voice = vo == 1;                 /* not there = a song from before 1.3.4 */
+                s->tr[t].voice = vo == 1 || vo == SMP_VOICE ? (uint8_t)vo : 0;       /* not there = a song from before 1.3.4 */
                 int tm = (int)strtol(p, &p, 10); s->tr[t].trim = (int8_t)(tm < -48 ? -48 : tm > 24 ? 24 : tm);
+                if (vo == SMP_VOICE && *p == ' ') snprintf(inst[t], sizeof inst[t], "%s", p + 1);
                 s->tr[t].armed = ar ? 1 : 0;
                 s->tr[t].auto_write = aw ? 1 : 0;
             }
@@ -1136,7 +1140,10 @@ static int project_parse(FILE *f, Project *pr) {
     if (ferror(f) || !end || !tempo || !tracks || (declared && tracks != (1 << declared) - 1)) return -1;
     for (int t = 0; t < s->track_count; t++) {              /* a sound's name -> its number today */
         Track *tr = &s->tr[t];
-        if (tr->engine > ENG_PLUCK) tr->wave = 0;
+        if (tr->engine > ENG_PLUCK) { tr->wave = 0; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); }
+        if (tr->voice == SMP_VOICE && tr->engine != ENG_SAMPLER) tr->voice = 1;
+        if (smp_track(tr) && inst[t][0]) { int i = sounds_find(inst[t]); if (i >= 0) tr->wsound = (uint16_t)(i + 1); else snprintf(tr->wmiss, sizeof tr->wmiss, "%s", inst[t]); }
+        if (tr->engine > ENG_PLUCK) continue;
         if (place[t] >= 0) snprintf(tr->wmiss, sizeof tr->wmiss, "%s", wave_factory_name(tr->engine <= ENG_PLUCK ? tr->engine : 0, place[t]));
         int i = wave_preset_find(tr->wmiss);
         if (i >= 0) { tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss); }
@@ -1215,7 +1222,7 @@ int song_load(const char *path) {
     }
     song_unlock(); audio_unlock();
     for (int i = 0; i < MAX_SAMPLES; i++) if (pr->path[i][0]) sample_decode(i, pr->path[i]);
-    kits_sync();                              /* its drum kits: it may play or be exported at once */
+    kits_sync(); sounds_sync(1);              /* its drum kits and instruments: it may play or be exported at once */
     free(pr);
     audio_clips_refresh();
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
