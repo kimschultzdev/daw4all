@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.2 (in development)
+
+- SF2 (SoundFont 2) files in `data/sf2/`: every preset is a SAMPLER instrument in the category SF2. Key and velocity ranges, layers, tuning, volume, pan, loudness envelopes and loops per zone; cutoff and vibrato per preset. Not read: modulation envelopes, modulators, effects, choke groups, compressed SF3.
+- New settings page SLICE. FIND SLICES by ATTACKS with a SENSITIVITY, or on a GRID, 8 to 64 of them; SPLIT, MERGE and MOVE single slices.
+- SLICES on the SAMPLER page shows sixteen at a time, PERFORM eight pads in up to eight banks.
+- TO PATTERN: a MIDI clip that plays the slices as recorded or on the grid. TAKE GROOVE and APPLY GROOVE: timing and loudness of a recording for other clips.
+- RECORD TO PADS: audio input or the mix, with the song stopped or playing; each hit goes on a pad.
+- GENERATE HIT and GENERATE KIT: computed drums in seven styles, a new variation each time.
+- SAVE SOUND (MY SOUNDS, `data/instruments/`) and SAVE KIT (MY KITS, `data/kits/`), each with its audio.
+- PRESETS: categories FAVORITES and RECENT. X marks a favorite there; it used to close the menu, as B does.
+- A song holds up to 128 audio files, 48 before. Versions before 1.4.2 open songs made here without their own cuts; songs with more than 48 audio files they refuse.
+- `tools/chip-sf2.py` writes GAME CHIPS.sf2, 22 computed instruments in the manner of old consoles (CC0).
+
 ## 1.4.1 (in development)
 
 - New settings page RENDER: EXPORT AS WAV, TO SAMPLER, TO DRUM PAD, BOUNCE IN PLACE, FREEZE / UNFREEZE and REMOVE LAST OVERDUB. They work on the marked clips or the one under the cursor; the first three also on the loop range.

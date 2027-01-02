@@ -53,6 +53,10 @@ static void live_turn(int slot, int d) {
     song_unlock();
 }
 static void launch(int t, int clip) { cmd_send((Cmd){ CMD_LAUNCH, t, clip, LAUNCH_TICKS[g_song.launch_q], 0 }); }
+static void pads_bank(int d, int round) {                 /* eight pads each: two of a kit, up to eight of a cut sound */
+    const Track *tr = &g_song.tr[g_ui.track]; const int n = pad_banks(tr, smp_slices(tr) ? smp_slice_count(tr) : 0);
+    g_ui.sa_bank = round ? (g_ui.sa_bank + d + n) % n : clampi(g_ui.sa_bank + d, 0, n - 1);
+}
 /* the cells beside the clips: LOOP, RECORD, LAUNCH, PADS */
 static void side_action(int a, int held) {
     const int d = a == ACT_RIGHT ? 1 : a == ACT_LEFT ? -1 : 0, v = a == ACT_UP ? 1 : a == ACT_DOWN ? -1 : 0, cell = g_ui.perf_side;
@@ -70,7 +74,7 @@ static void side_action(int a, int held) {
         int q = held ? clampi(g_song.launch_q + (d ? d : v), 0, NLAUNCHQ - 1) : (g_song.launch_q + 1) % NLAUNCHQ;
         undo_push(581); song_lock(); g_song.launch_q = (uint8_t)q; song_unlock();
     } else if (!held) { g_ui.pads = !g_ui.pads; if (g_ui.pads) g_ui.perf_zone = 0; ui_toast(g_ui.pads ? "Pads on: L2 turns them off" : "Pads off"); }
-    else if (track_pads(&g_song.tr[g_ui.track])) g_ui.sa_bank ^= 1;
+    else if (track_pads(&g_song.tr[g_ui.track])) pads_bank(1, 1);
     else g_ui.pad_oct = clampi(g_ui.pad_oct + (d ? d : v), 1, 7);
 }
 /* the effects: eight directions around two sticks. Columns 0-2 are the left stick, 3-5 the right. */
@@ -128,11 +132,11 @@ static void perform_action(int a) {
         if (g_ui.pads) g_ui.perf_zone = 0;
         ui_toast(g_ui.pads ? "Pads on" : "Pads off"); break;
     case ACT_ZOOM_IN:
-        if (track_pads(&g_song.tr[t])) { g_ui.sa_bank ^= 1; g_ui.pads = 1; g_ui.perf_zone = 0; }
+        if (track_pads(&g_song.tr[t])) { pads_bank(1, 1); g_ui.pads = 1; g_ui.perf_zone = 0; }
         else g_ui.pad_oct = g_ui.pad_oct >= 7 ? 1 : g_ui.pad_oct + 1;
         break;
     case ACT_NUDGE_UP: case ACT_NUDGE_DOWN:
-        if (track_pads(&g_song.tr[t])) g_ui.sa_bank = a == ACT_NUDGE_UP;
+        if (track_pads(&g_song.tr[t])) pads_bank(a == ACT_NUDGE_UP ? 1 : -1, 0);
         else g_ui.pad_oct = clampi(g_ui.pad_oct + (a == ACT_NUDGE_UP ? 1 : -1), 1, 7);
         break;
     }

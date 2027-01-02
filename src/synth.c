@@ -27,6 +27,7 @@
  * MIDI OUT are the other two track types. Parameter names are the standard ones
  * (WAVE, POS, CUTOFF, RESONANCE, ENV AMT, UNISON, ATTACK, ...). */
 #include "sampler.h"
+#include "library.h"
 #include "daw.h"
 #include "wave.h"
 #include "lite/lite.h"
@@ -350,25 +351,34 @@ int plg_of(const Track *tr) {
     if (tr->engine <= ENG_PLUCK) return tr->wave ? PLG_WAVE : PLG_LITE;
     return tr->engine == ENG_SA ? PLG_SA : tr->engine == ENG_SAMPLER ? PLG_SAMPLER : PLG_MIDI;
 }
-int plg_cats(int plg) {
-    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? SA_CATS + 1 : plg == PLG_SAMPLER ? sounds_cats() + 2 : 1;
+/* every plugin but MIDI ends with FAVORITES and RECENT (library.c); plg_cats_own counts those before them */
+int plg_cats(int plg) { return plg_cats_own(plg) + 2 * (plg != PLG_MIDI); }
+int plg_cats_own(int plg) {
+    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? SA_CATS + 2 : plg == PLG_SAMPLER ? sounds_cats() + 2 : 1;
 }
 const char *plg_cat_name(int plg, int c) {
     if (c < 0 || c >= plg_cats(plg)) return "";
+    if (c >= plg_cats_own(plg)) return c > plg_cats_own(plg) ? "RECENT" : "FAVORITES";
     if (plg == PLG_WAVE) return WCAT[c].name;
     if (plg == PLG_MIDI) return "CHANNELS";
     if (!c) return "ALL";
     if (plg == PLG_SAMPLER) return c <= sounds_cats() ? sounds_cat(c - 1) : "YOUR FILES";
-    return plg == PLG_LITE ? CAT_NAME[c - 1] : sa_cat_names[c - 1];
+    return plg == PLG_LITE ? CAT_NAME[c - 1] : c > SA_CATS ? "MY KITS" : sa_cat_names[c - 1];
 }
 int plg_cat_engine(int plg, int c) {
-    if (plg == PLG_WAVE) return c >= 0 && c < plg_cats(plg) ? WCAT[c].engine : ENG_SYNTH;
-    if (plg == PLG_LITE) return c > 0 ? c - 1 : ENG_SYNTH;
+    if (plg == PLG_WAVE) return c >= 0 && c < plg_cats_own(plg) ? WCAT[c].engine : ENG_SYNTH;
+    if (plg == PLG_LITE) return c > 0 && c < plg_cats_own(plg) ? c - 1 : ENG_SYNTH;
     return plg == PLG_SA ? ENG_SA : plg == PLG_SAMPLER ? ENG_SAMPLER : ENG_MIDI;
 }
 /* walks one category: its nth sound (want < 0), or the row of sound `want`; *n gets the count */
 static int plg_walk(int plg, int cat, int nth, int want, int *n) {
     int seen = 0, hit = -1;
+    if (cat >= plg_cats_own(plg)) {
+        const int *v, k = library_list(plg, cat > plg_cats_own(plg), &v); if (n) *n = k;
+        if (want < 0) return nth >= 0 && nth < k ? v[nth] : -1;
+        for (int i = 0; i < k; i++) if (v[i] == want) return i;
+        return -1;
+    }
     if (plg == PLG_SAMPLER) {                                /* the library, then the files loaded in this song */
         for (int i = 0; i < sounds_count() + MAX_SAMPLES; i++) {
             const int s = i - sounds_count(), id = s < 0 ? i : SMP_FILES + s;
@@ -382,10 +392,10 @@ static int plg_walk(int plg, int cat, int nth, int want, int *n) {
     int e0 = plg == PLG_LITE ? (cat > 0 ? cat - 1 : 0) : plg_cat_engine(plg, cat), e1 = plg == PLG_LITE && !cat ? ENG_PLUCK : e0;
     if (plg == PLG_WAVE) e0 = e1 = 0;
     for (int e = e0; e <= e1; e++) {
-        int count = plg == PLG_WAVE ? wave_preset_count() : preset_count(e);
+        int count = plg == PLG_WAVE ? wave_preset_count() : plg == PLG_SA ? SA_PRESETS + library_kits() : preset_count(e);      /* kits of your own come after the bundled ones */
         for (int i = 0; i < count; i++) {
             if (plg == PLG_WAVE && WCAT[cat].style && strcmp(WCAT[cat].style, wave_preset_style(i))) continue;
-            if (plg == PLG_SA && cat && cat - 1 != sa_cat(i)) continue;
+            if (plg == PLG_SA && cat && cat - 1 != (i < SA_PRESETS ? sa_cat(i) : SA_CATS)) continue;
             int id = plg == PLG_WAVE ? i : e * 256 + i;
             if (want >= 0 ? id == want : seen == nth) hit = want >= 0 ? seen : id;
             seen++;
@@ -398,11 +408,12 @@ static int plg_ok(int plg, int cat) { return plg >= 0 && plg < NPLG && cat >= 0 
 int plg_count(int plg, int cat) { int n = 0; if (plg_ok(plg, cat)) plg_walk(plg, cat, -1, -1, &n); return n; }
 int plg_id(int plg, int cat, int n) { return plg_ok(plg, cat) && n >= 0 ? plg_walk(plg, cat, n, -1, NULL) : -1; }
 int plg_row(int plg, int cat, int id) { return plg_ok(plg, cat) && id >= 0 ? plg_walk(plg, cat, -1, id, NULL) : -1; }
-const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_SAMPLER ? id >= SMP_FILES ? g_samples[(id - SMP_FILES) % MAX_SAMPLES].name : id < sounds_count() ? sounds_get(id)->name : "" : plg == PLG_WAVE ? wave_preset_name(id) : preset_name(id / 256, id % 256); }
+const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_SAMPLER ? id >= SMP_FILES ? g_samples[(id - SMP_FILES) % MAX_SAMPLES].name : id < sounds_count() ? sounds_get(id)->name : "" : plg == PLG_WAVE ? wave_preset_name(id) : plg == PLG_SA && id % 256 >= SA_PRESETS ? library_kit(id % 256 - SA_PRESETS) : preset_name(id / 256, id % 256); }
 int midi_channel(const Track *tr) { return tr->p[P_M1] * 15 / 127; }
 int plg_track_id(const Track *tr) {
     if (plg_of(tr) == PLG_WAVE) return tr->wmiss[0] ? -1 : wave_sound(tr);
     if (tr->engine == ENG_SAMPLER) return !smp_track(tr) || tr->wmiss[0] ? -1 : tr->wsound ? tr->wsound - 1 : tr->sa_slot[0][0] ? SMP_FILES + tr->sa_slot[0][0] - 1 : -1;
+    if (tr->engine == ENG_SA && tr->kitname[0]) { const int k = library_kit_find(tr->kitname); if (k >= 0) return ENG_SA * 256 + SA_PRESETS + k; }
     return tr->engine * 256 + (tr->engine == ENG_MIDI ? midi_channel(tr) : tr->preset);
 }
 int plg_track_cat(const Track *tr) {
@@ -411,6 +422,7 @@ int plg_track_cat(const Track *tr) {
     return 0;
 }
 const char *plg_track_name(const Track *tr) {
+    if (tr->engine == ENG_SA && tr->kitname[0]) return tr->kitname;
     if (tr->engine == ENG_SAMPLER && !smp_track(tr)) return preset_name(ENG_SAMPLER, tr->preset);       /* the sampler of older songs */
     if (smp_track(tr) && !tr->wmiss[0] && !tr->wsound && (!smp_track_file(tr) || !smp_track_file(tr)->path[0])) return "NO SAMPLE";
     return (plg_of(tr) == PLG_WAVE || smp_track(tr)) && tr->wmiss[0] ? tr->wmiss : plg_name(plg_of(tr), plg_track_id(tr));
@@ -430,7 +442,7 @@ const char *plugin_knob_text(int e, int k, int v, char *b, int n) {
     }
     if (e == ENG_SAMPLER) {
         switch (k) {
-        case 0: { int want = (int)(v * (MAX_SAMPLES - 1) / 127.f), at = -1, seen = 0;
+        case 0: { int want = (int)(v * (OLD_SAMPLES - 1) / 127.f), at = -1, seen = 0;
             for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { if (seen++ == want) { at = i; break; } }
             if (at < 0) for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { at = i; break; }
             if (at < 0) snprintf(b, n, "NO SAMPLE");
@@ -512,7 +524,7 @@ static int ui_smp(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_
 static int ui_sa(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine == ENG_SA; }
 static int panel_n(const int8_t *p) { int n = 0; while (n < 6 && p[n] >= 0 && (n < 4 || p[n])) n++; return n; }
 int smp_slice_get(const Track *tr, int slice, int q) {
-    const int v = tr->sa_pp[slice & 15][q]; if (v) return v - 1;
+    const int v = tr->sa_pp[slice & (SLICE_MOST - 1)][q]; if (v) return v - 1;
     return q == SA_LENGTH ? 127 : q == SA_TUNE || q == SAP_PAN ? 64 : q == SA_GAIN ? 85 : q == SA_REVERSE ? tr->p[SMP_REVERSE] : 0;
 }
 int smp_choices(int k) {
@@ -555,7 +567,7 @@ static const char *smp_text(const Track *tr, int k, int v, char *b, int n) {
     case SMP_FENV: snprintf(b, n, "%+.1f oct", (v - 64) / 8.f); return b; case SMP_REVERSE: return v > 63 ? "ON" : "OFF";
     case P_FTYPE: { static const char *S[SMP_FILTERS] = { "LP 12", "LP 24", "HP", "BP" }; return S[smp_pick(x, SMP_FILTERS)]; }
     case P_LFO_DEST: return smp_dest_name[smp_pick(x, SMP_DESTS)]; case P_LFO_RATE: snprintf(b, n, "%.1f Hz", smp_lfo_hz(x)); return b;
-    case SMP_MODE: return smp_mode_name[smp_pick(x, SMP_MODES)]; case SMP_VOICES: return smp_poly_name[smp_pick(x, SMP_POLYS)]; case SMP_CUT: return smp_cut_name[smp_pick(x, SMP_CUTS)];
+    case SMP_MODE: return smp_mode_name[smp_pick(x, SMP_MODES)]; case SMP_VOICES: return smp_poly_name[smp_pick(x, SMP_POLYS)]; case SMP_CUT: if (tr->nslice) { snprintf(b, n, "OWN %d", tr->nslice); return b; } return smp_cut_name[smp_pick(x, SMP_CUTS)];
     case P_ATK: case P_DEC: case P_REL: case P_FATK: case P_FDCY: case P_FREL: case SMP_FADE: return v || k == P_DEC || k == P_FDCY || k == P_REL || k == P_FREL ? secs_text(smp_time(x), b, n) : "0 ms";
     case P_GLIDE: return v ? secs_text(smp_time(x * .8f), b, n) : "OFF";
     }
@@ -863,7 +875,7 @@ void synth_clip_note(int t, int note, int vel, int delay, int gate, int accent) 
         v->ph[1][k] = ((seed >> (k * 5 + 3)) & 1023) * (1.f / 1024.f);
     }
     if (e == ENG_SAMPLER) {
-        int want = (int)(p[P_M1] * (MAX_SAMPLES - 1)), at = -1, seen = 0;
+        int want = (int)(p[P_M1] * (OLD_SAMPLES - 1)), at = -1, seen = 0;
         for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { if (seen++ == want) { at = i; break; } }
         if (at < 0) for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { at = i; break; }
         v->smp = at;

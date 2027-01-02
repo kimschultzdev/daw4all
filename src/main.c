@@ -347,7 +347,7 @@ static void run_cmd(char *c) {
     else if (IS("midiimport")) { char m[240]; int k = midi_file_import(v, 0, m, sizeof m); track_clamp_ui(); d4a_log("test: midiimport %d: %s", k, m); }
     else if (IS("uisize")) { if (atoi(v)) ui_size_set(atoi(v)); else ui_size_set(ui_size_step(*v == '+' ? 1 : -1)); d4a_log("test: ui size %d unit %d", g_ui_config.size, g_lay.u); }
     else if (IS("theme")) { extern void theme_set(int); theme_set(atoi(v)); }
-    else if (IS("pad"))   { g_ui.sa_pad = clampi(atoi(v), 0, SA_PADS - 1); g_ui.sa_bank = g_ui.sa_pad / 8; }
+    else if (IS("pad"))   { g_ui.sa_pad = clampi(atoi(v), 0, SLICE_MOST - 1); g_ui.sa_bank = g_ui.sa_pad / 8; }
     else if (IS("held"))  { extern int synth_held(void); d4a_log("test: held %d", synth_held()); }
     else if (IS("notes")) { int nn = 0, nc = 0; for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_MIDI) { nc++; nn += g_song.clip[i].nnotes; }
                             d4a_log("test: notes %d in %d clips, %d channels, %.2f BPM", nn, nc, g_song.track_count, g_song.bpm); }

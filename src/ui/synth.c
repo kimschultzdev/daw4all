@@ -68,7 +68,7 @@ static void draw_synth_panels(int x, int y, int w, int h, const Track *tr, int e
         text_fit(F_SEMI, S_SM, px, py + 2 + text_h(S_MD) + p + th + 1, pw, FAINT, s);
         (void)ph;
     } else if (is_sampler) {
-        int want = (int)(tr->p[P_M1] / 127.f * (MAX_SAMPLES - 1)), at = -1, seen = 0;
+        int want = (int)(tr->p[P_M1] / 127.f * (OLD_SAMPLES - 1)), at = -1, seen = 0;
         for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { if (seen++ == want) { at = i; break; } }
         if (at < 0) for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { at = i; break; }
         text(F_BOLD, S_SM, x + u / 2, y + p / 2, cc, "SAMPLE");
@@ -863,7 +863,7 @@ static void draw_plugins(void) {
         int cnt = c == 0 ? NPLG : c == 1 ? plg_cats(plug) : plg_count(plug, cat), right = cx[c] + cw[c] - u / 3;
         rbox(cx[c], cy, cw[c], ch, u / 5, foc ? PANEL2 : alpha(PANEL2, 120));
         text(F_BOLD, S_SM, cx[c] + u / 3, cy + p, foc ? ACCENT : FAINT, HEAD[c]);
-        if (c == 2) { snprintf(s, sizeof s, "%d / %d", sel + 1, cnt); text_r(F_SEMI, S_SM, right, cy + p, FAINT, s); }
+        if (c == 2) { snprintf(s, sizeof s, "%d / %d", cnt ? sel + 1 : 0, cnt); text_r(F_SEMI, S_SM, right, cy + p, FAINT, s); }
         int top = sel - rows / 2;
         if (top > cnt - rows) top = cnt - rows;
         if (top < 0) top = 0;
@@ -872,8 +872,9 @@ static void draw_plugins(void) {
             Col cc = CATC[c == 0 ? plg_cat_engine(i, 0) : plg_cat_engine(plug, c == 1 ? i : cat)];
             if (on) rbox(cx[c] + 2, yy, cw[c] - 4, rh - 2, 4, foc ? mixc(cc, PANEL2, 0.55f) : LINE);
             if (i < 1000) ui_input_add(&g_ui_input, (UiControl){ .rect = { cx[c], yy, cw[c], rh }, .id = UI_CTL_PRESET_BASE + c * 1000 + i });
+            if (c == 2 && library_fav(plug, plg_id(plug, cat, i))) { rbox(right - u / 3, yy + rh / 2 - u / 6 - 1, u / 3, u / 3, u / 6, ACCENT); }
             if (c < 2) { fill(tx - p / 2, yy + rh / 4, 4, rh / 2, cc); tx += u / 3; }
-            int width = right - tx;
+            int width = right - tx - (c == 2 ? u / 2 : 0);
             s[0] = 0;
             if (c == 0 && i == PLG_WAVE) snprintf(s, sizeof s, "%d/%d", wave_count(), wave_max());
             if (c == 1) snprintf(s, sizeof s, "%d", plg_count(plug, i));

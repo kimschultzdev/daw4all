@@ -184,7 +184,7 @@ static void duck_pad(const Duck *d, float *depth, int n) {
 }
 
 /* recorder (REC_MIX / REC_INPUT): 16-bit stereo, buffer set up by the UI before arming */
-int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; double g_rec_start_tick;
+int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; static _Atomic int g_rec_loose; double g_rec_start_tick;
 int g_rec_ch[16], g_rec_nch; static int g_rec_w;      /* REC_CHANNELS: where this segment goes, -1 = not recording */
 
 #define CLICK_MS 60
@@ -1084,7 +1084,7 @@ void audio_render(float *out, int frames) {
         if (g_rec_w >= 0) { atomic_store_explicit(&g_rec_frames, g_rec_w + n, memory_order_relaxed); g_rec_w = -1; }
         click_seg(out + 2 * done, n, t0, 0);
         /* recorder: the master (REC_MIX); REC_INPUT is written by the capture callback */
-        if (atomic_load_explicit(&g_rec_on, memory_order_relaxed) && E.playing && E.rec_src == REC_MIX && g_rec_buf) {
+        if (g_rec_buf && ((atomic_load_explicit(&g_rec_on, memory_order_relaxed) && E.playing && E.rec_src == REC_MIX) || atomic_load_explicit(&g_rec_loose, memory_order_relaxed) == 2)) {
             int w = atomic_load_explicit(&g_rec_frames, memory_order_relaxed);
             if (w == 0) g_rec_start_tick = t0;          /* where the recording lands in the song */
             for (int i = 0; i < n && w < g_rec_cap; i++, w++) {
@@ -1137,11 +1137,14 @@ static void callback(void *ud, Uint8 *stream, int len) {
     atomic_store_explicit(&g_play.cpu_x10, (int)(g_load * 1000), memory_order_relaxed);
 }
 
+/* RECORD TO PADS: takes the input (1) or the mix (2) while the song may stand still. -1 only asks */
+int audio_rec_free(int what) { if (what >= 0) atomic_store(&g_rec_loose, what); return atomic_load(&g_rec_loose); }
 /* line / mic input (REC_INPUT): written straight into the record buffer */
 static void cap_callback(void *ud, Uint8 *stream, int len) {
     (void)ud;
-    if (!atomic_load_explicit(&g_rec_on, memory_order_relaxed) || !atomic_load_explicit(&g_play.playing, memory_order_relaxed) || !g_rec_buf) return;
-    if (atomic_load_explicit(&g_play.countin_x1000, memory_order_relaxed)) return;   /* not during the count-in */
+    const int loose = atomic_load_explicit(&g_rec_loose, memory_order_relaxed) == 1;
+    if (!loose && (!atomic_load_explicit(&g_rec_on, memory_order_relaxed) || !atomic_load_explicit(&g_play.playing, memory_order_relaxed))) return;
+    if (!g_rec_buf || (!loose && atomic_load_explicit(&g_play.countin_x1000, memory_order_relaxed))) return;   /* not during the count-in */
     const float *in = (const float *)stream;
     int frames = len / (int)(2 * sizeof(float));
     int w = atomic_load_explicit(&g_rec_frames, memory_order_relaxed);
@@ -1155,9 +1158,9 @@ static void cap_callback(void *ud, Uint8 *stream, int len) {
 }
 static float input_tone(void) { static float hz = -1; if (hz < 0) { const char *e = getenv("D4A_TEST") ? getenv("D4A_INPUT_TONE") : NULL; hz = e ? (float)atof(e) : 0; } return hz; }
 void audio_test_input(int frames) {
-    static double ph; float buf[2 * 2048];
-    if (input_tone() <= 0 || frames > 2048 || E.rec_src != REC_INPUT) return;
-    for (int i = 0; i < frames; i++) { buf[2 * i] = buf[2 * i + 1] = 0.25f * (float)sin(ph); ph += 2 * M_PI * input_tone() / g_rate; }
+    static double ph, pulse = -1; float buf[2 * 2048]; if (pulse < 0) pulse = getenv("D4A_INPUT_PULSE") ? atof(getenv("D4A_INPUT_PULSE")) : 0;      /* one hit every so many seconds */
+    if (input_tone() <= 0 || frames > 2048 || (E.rec_src != REC_INPUT && atomic_load(&g_rec_loose) != 1)) return;
+    for (int i = 0; i < frames; i++) { buf[2 * i] = buf[2 * i + 1] = 0.25f * (float)sin(ph) * (pulse ? expf(-(float)fmod(ph / 6.283185307 / input_tone(), pulse) * 18) : 1); ph += 2 * M_PI * input_tone() / g_rate; }
     cap_callback(NULL, (Uint8 *)buf, (int)sizeof(float) * 2 * frames);
 }
 int audio_input_open(void) {

@@ -1,6 +1,6 @@
 {
   "name": "daw4all",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "about": "Written by the program from its own tables: make docs-json. Numbers are what songs store. CTRL is CMD on a Mac. The gamepad table is what a button does where the page has nothing special for it.",
   "song_format": "song-format.json",
   "limits": {
@@ -8,7 +8,7 @@
     "clips": 1024,
     "notes_per_clip": 512,
     "matrix_routes_per_channel": 742,
-    "audio_files": 48,
+    "audio_files": 128,
     "launcher_clips_per_channel": 64,
     "song_markers": 16,
     "automation_points_per_lane": 128,
@@ -29,7 +29,9 @@
         {"name": "SEQUENCE", "sounds": ["ARP SPARKLE", "BERLIN SEQ", "CHIP ARP", "GATED SAWS", "HARD SEQUENCE", "TECHNO STAB"]},
         {"name": "DRUMS", "sounds": ["GABBER KICK", "INDUSTRIAL HIT", "NOISE HAT", "NOISE SNARE", "SINE KICK", "ZAP TOM"]},
         {"name": "FX", "sounds": ["ALARM", "DOWNLIFTER", "DUB SIREN", "LASER ZAP", "NOISE RISER", "SHEPARD RISER"]},
-        {"name": "EXPERIMENTAL", "sounds": ["BOWED STRING", "FOLD BEAST", "METAL COMB", "SPECTRAL DRIFT"]}
+        {"name": "EXPERIMENTAL", "sounds": ["BOWED STRING", "FOLD BEAST", "METAL COMB", "SPECTRAL DRIFT"]},
+        {"name": "FAVORITES", "sounds": []},
+        {"name": "RECENT", "sounds": []}
       ]},
     {"name": "WAVE4ALL LITE", "categories": [
         {"name": "SYNTH", "sounds": ["INIT", "SUPERSAW", "DREAM BRASS", "FUTURE CHORD", "ORGAN", "GLASS BELL", "WOBBLE", "SWEEP", "PWM SYNTH", "DETUNE STAB", "GATED SYNTH", "HOOVER SAW", "SYNC SWEEP", "HARMONIC SWEEP", "FOLD SYNTH", "FIFTH STACK"]},
@@ -37,7 +39,9 @@
         {"name": "KEYS", "sounds": ["E.PIANO", "LOFI KEYS", "CLAV", "ORGAN KEYS", "BELL KEYS", "SOFT KEYS", "FUTURE KEYS", "GLASS KEYS", "DUB CHORD", "CHIP KEYS", "TREMOLO KEYS", "HARD STAB", "HARPSICHORD", "VIBRAPHONE", "TOY PIANO", "HOUSE PIANO"]},
         {"name": "PAD", "sounds": ["WARM PAD", "STRINGS", "GLASS PAD", "DARK DRONE", "SWEEP PAD", "CHOIR", "SHIMMER", "AIR PAD", "SLOW SWEEP PAD", "TAPE PAD", "FORMANT DRIFT", "INDUSTRIAL PAD", "PHASER PAD", "OCTAVE PAD", "FM PAD", "REVERSE PAD"]},
         {"name": "LEAD", "sounds": ["SAW LEAD", "SQUARE LEAD", "SYNC LEAD", "SUPERSAW LEAD", "SINE LEAD", "VIBRATO LEAD", "ACID LEAD", "OCTAVE LEAD", "FUNK LEAD", "PWM LEAD", "WHISTLE LEAD", "SCREECH", "FLUTE LEAD", "FOLD LEAD", "VOWEL LEAD", "FM LEAD"]},
-        {"name": "PLUCK", "sounds": ["SINE PLUCK", "NYLON", "BELL PLUCK", "KOTO", "MUTED PLUCK", "MARIMBA", "FUTURE PLUCK", "DIGITAL", "TECHNO PLUCK", "CHIP PLUCK", "WOOD PLUCK", "METAL PLUCK", "TRANCE PLUCK", "FM PLUCK", "KALIMBA", "HARP"]}
+        {"name": "PLUCK", "sounds": ["SINE PLUCK", "NYLON", "BELL PLUCK", "KOTO", "MUTED PLUCK", "MARIMBA", "FUTURE PLUCK", "DIGITAL", "TECHNO PLUCK", "CHIP PLUCK", "WOOD PLUCK", "METAL PLUCK", "TRANCE PLUCK", "FM PLUCK", "KALIMBA", "HARP"]},
+        {"name": "FAVORITES", "sounds": []},
+        {"name": "RECENT", "sounds": []}
       ]},
     {"name": "SAMPLE4ALL", "categories": [
         {"name": "TECHNO", "sounds": ["TECHNO STEEL", "TECHNO RUMBLE", "WAREHOUSE 909", "ACID TECHNO", "DUB TECHNO", "MINIMAL", "DETROIT", "INDUSTRIAL", "EBM"]},
@@ -50,7 +54,10 @@
         {"name": "MACHINES", "sounds": ["ELECTRO KIT", "RHYTHM BOX 78", "606 SILVER", "707 DIGITAL", "DIGITAL 1982", "DIGITAL 1983", "HEX PADS", "FM DRUMS"]},
         {"name": "EIGHTIES", "sounds": ["SYNTHWAVE", "CHIPTUNE", "ITALO DISCO", "NEW WAVE", "GATED 84", "VAPORWAVE", "16 BIT CONSOLE", "SYNTH POP"]},
         {"name": "WORLD", "sounds": ["HAND PERC", "BAILE FUNK", "SAMBA", "REGGAETON", "AFROBEATS", "AMAPIANO", "LATIN", "DESERT"]},
-        {"name": "KEYS", "sounds": ["FELT KEYS", "GLASS MALLET", "ROUND BASS", "TAPE STRINGS"]}
+        {"name": "KEYS", "sounds": ["FELT KEYS", "GLASS MALLET", "ROUND BASS", "TAPE STRINGS"]},
+        {"name": "MY KITS", "sounds": []},
+        {"name": "FAVORITES", "sounds": []},
+        {"name": "RECENT", "sounds": []}
       ]},
     {"name": "SAMPLER", "categories": [
         {"name": "PIANO", "sounds": ["GRAND PIANO", "CONCERT PIANO", "HOUSE PIANO", "UPRIGHT PIANO", "FELT PIANO", "TAPE PIANO", "HARPSICHORD", "FM PIANO", "FM CLAV"]},
@@ -65,7 +72,9 @@
         {"name": "VOICE", "sounds": ["SYNTH CHOIR", "SOLO VOICE", "VOICE ENSEMBLE", "SHORT VOICE", "SHOUTS", "ROBOT SHOUTS"]},
         {"name": "LOOPS", "sounds": ["AMEN BREAK 1-2", "AMEN BREAK 3-4", "THINK BREAK", "FUNKY DRUMMER BREAK", "APACHE BREAK", "IMPEACH BREAK", "ROOM BREAK", "JUNGLE BREAK", "HIP HOP BREAK", "LO-FI BREAK", "HOUSE TOPS", "GARAGE LOOP", "TECHNO TOPS", "HARD TECHNO LOOP", "GABBER LOOP", "BAILE FUNK LOOP", "TRAP HATS", "PERCUSSION LOOP", "SYNTHWAVE LOOP"]},
         {"name": "FX", "sounds": ["NOISE RISER", "DOWNLIFTER", "IMPACT", "SUB DROP", "REVERSE CYMBAL", "CYMBAL SWELL", "GONG", "SIREN", "LASER", "VINYL NOISE", "OCEAN", "DARK DRONE"]},
-        {"name": "YOUR FILES", "sounds": []}
+        {"name": "YOUR FILES", "sounds": []},
+        {"name": "FAVORITES", "sounds": []},
+        {"name": "RECENT", "sounds": []}
       ]},
     {"name": "MIDI", "categories": [
         {"name": "CHANNELS", "sounds": ["CHANNEL 1", "CHANNEL 2", "CHANNEL 3", "CHANNEL 4", "CHANNEL 5", "CHANNEL 6", "CHANNEL 7", "CHANNEL 8", "CHANNEL 9", "CHANNEL 10", "CHANNEL 11", "CHANNEL 12", "CHANNEL 13", "CHANNEL 14", "CHANNEL 15", "CHANNEL 16"]}

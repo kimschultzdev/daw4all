@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.4.1"
+#define D4A_VERSION "1.4.2"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -371,7 +371,9 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_ARR_HEAD_BASE = 6100,          /* + channel * 4 + (0 name, 1 R, 2 M, 3 S) */
        UI_CTL_CUT_BASE = 6300,
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
-enum { SET_SONG, SET_RECORD, SET_RENDER, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
+int audio_rec_free(int what);
+int slice_naming(void);
+enum { SET_SONG, SET_RECORD, SET_RENDER, SET_SLICE, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
 #define SET_SHOWN (SET_COUNT - D4A_CONSOLE)   /* a console has no MIDI ports and no Link: no MIDI page */
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };

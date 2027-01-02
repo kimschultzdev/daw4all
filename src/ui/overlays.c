@@ -27,10 +27,20 @@ static void draw_list_overlay(const char *title, int n, const char *(*row)(int, 
 }
 
 /* ---- settings: category tabs + rows --------------------------------------------------- */
-static const char *SET_TAB[SET_COUNT] = { "SONG", "RECORD", "RENDER", "THEME", "PADS", "MIDI / LINK" };
-static const char *SET_SUB[SET_COUNT] = { "save / load / tempo / key", "what gets recorded + record source", "clips and ranges to audio",
+static const char *SET_TAB[SET_COUNT] = { "SONG", "RECORD", "RENDER", "SLICE", "THEME", "PADS", "MIDI / LINK" };
+static const char *SET_SUB[SET_COUNT] = { "save / load / tempo / key", "what gets recorded + record source", "clips and ranges to audio", "cut sounds, fill pads, keep them",
                                           "colours and contrast", "gamepad layers and mappings",
                                           "USB / WiFi MIDI and Ableton Link" };
+/* the sound and its cuts, under the rows of the SLICE page */
+static void slice_strip(int x, int y, int w, int h) {
+    const Track *tr = &g_song.tr[g_ui.track]; SmpView v; rbox(x, y, w, h, 3, BG);
+    if (!smp_track(tr) || !smp_view(tr, 0, &v)) { text_c(F_SEMI, S_SM, x + w / 2.f, y + h / 2.f - text_h(S_SM) / 2.f, FAINT, "The cuts show here"); return; }
+    const SmpCuts *c = smp_slices(tr) ? v.cuts : NULL; const int n = c ? c->n : 0, sel = n ? (g_ui.sa_pad < n ? g_ui.sa_pad : n - 1) : -1; int a0 = 0, a1 = w, pn, pz; float pp;
+    if (n) { a0 = (int)((double)c->at[sel] / v.n * w); a1 = (int)((double)c->at[sel + 1] / v.n * w); fill(x + a0, y, a1 - a0 > 1 ? a1 - a0 : 1, h, PANEL2); }
+    smp_wave(x, y, w, h, smp_columns(&v), 0, 1, a0, a1, TRACKC[g_ui.track]);
+    for (int i = 0; i < n; i++) vline(x + (int)((double)c->at[i] / v.n * w), y, h, i == sel || i == sel + 1 ? ACCENT : alpha(TEXT, 110));
+    if (smp_playing(g_ui.track, &pn, &pz, &pp)) fill(x + (int)(pp * w), y, 2, h, TEXT);
+}
 static void draw_settings(void) {
     int u = g_lay.u, W = g_lay.W;
     SDL_Rect b = g_lay.body;
@@ -55,7 +65,7 @@ static void draw_settings(void) {
     int rh = text_h(S_MD) + u / 2;
     int ly = ty + th + u / 3;
     int foot = text_h(S_SM) + u / 3;
-    int sw_h = g_ui.set_page == SET_THEME ? u * 2 : 0;
+    int sw_h = g_ui.set_page == SET_THEME ? u * 2 : g_ui.set_page == SET_SLICE ? u * 4 : 0;
     int rows = (y + h - ly - foot - sw_h) / rh;
     if (rows < 1) rows = 1;
     int n = settings_rows();
@@ -79,6 +89,7 @@ static void draw_settings(void) {
             if (i < 2) frame(sx, sy, swid - 2, u, 1, LINE2);
         }
     }
+    if (g_ui.set_page == SET_SLICE) slice_strip(x + u / 2, y + h - foot - sw_h + u / 4, w - u, sw_h - u / 2);
     text_fit(F_SEMI, S_SM, x + u / 2, y + h - foot, w - u, FAINT,
              "L1 / R1 category   \xC2\xB7   <> change   \xC2\xB7   A do it   \xC2\xB7   B close");
 }

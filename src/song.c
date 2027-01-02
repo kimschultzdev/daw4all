@@ -134,7 +134,7 @@ int  song_trylock(void) { return SDL_AtomicTryLock(&g_lock); }
 /* ---- tracks + clips --------------------------------------------------------- */
 static void set_engine(Track *tr, int e, int preset) {
     tr->engine = (uint8_t)e; tr->preset = (uint8_t)preset;
-    tr->wave = 0; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss);
+    tr->wave = 0; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); tr->kitname[0] = 0; tr->nslice = 0;
     preset_apply(tr, e, preset);
     tr->stick_p[0] = (uint8_t)plugin_stick(e, 0); tr->stick_p[1] = (uint8_t)plugin_stick(e, 1);
 }
@@ -557,7 +557,10 @@ static int sample_used(const Song *s, int i) {
     }
     return 0;
 }
-static int freeze_idle(int i) { return !strncmp(base_name(g_samples[i].path), "freeze-", 7) && !sample_used(&g_song, i); }
+static uint8_t g_hold[MAX_SAMPLES];
+void sample_hold(int i) { if (i < 0) memset(g_hold, 0, sizeof g_hold); else if (i < MAX_SAMPLES) g_hold[i] = 1; }
+static int made_here(const char *n) { return !strncmp(n, "freeze-", 7) || !strncmp(n, "gen-", 4) || !strncmp(n, "kit-", 4); }       /* frozen clips, made hits, the pads of a kit looked at in the menu */
+static int freeze_idle(int i) { return !g_hold[i] && made_here(base_name(g_samples[i].path)) && !sample_used(&g_song, i); }
 static int in_history(int i) {
     for (int k = 0; g_undo && k < u_n; k++) if (sample_used(g_undo[(u_top + UNDO_N - 1 - k) % UNDO_N], i)) return 1;
     for (int k = 0; g_redo && k < r_n; k++) if (sample_used(g_redo[(r_top + UNDO_N - 1 - k) % UNDO_N], i)) return 1;
@@ -565,6 +568,7 @@ static int in_history(int i) {
 }
 static void sample_drop(int i) {
     audio_lock();
+    if (g_samples[i].data && strncmp(base_name(g_samples[i].path), "freeze-", 7)) synth_all_off(1);      /* a pad may still be reading it */
     free(g_samples[i].data); free(g_samples[i].peaks); memset(&g_samples[i], 0, sizeof g_samples[i]);
     audio_unlock();
 }
@@ -717,6 +721,13 @@ int sample_from_render(const char *path, const float *st, int frames) {
     memcpy(copy, st, sizeof(float) * 2 * frames);
     return pool_put(i, path, copy, frames, (unsigned)g_rate);
 }
+
+int sample_write(const char *path, const Sample *s) {
+    FILE *f = fopen(path, "wb"); if (!f) return 0;
+    wav_header_float(f, s->frames); const int ok = fwrite(s->data, sizeof(float) * 2, (size_t)s->frames, f) == (size_t)s->frames;
+    return !fclose(f) && ok;
+}
+void sample_refresh(const char *path) { for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data && !strcmp(g_samples[i].path, path)) { sample_decode(i, path); return; } }
 
 /* ---- audio clip rendering --------------------------------------------------------
  * Time-stretch is WSOLA: the output is built from overlapping Hann-windowed
@@ -967,7 +978,10 @@ int song_save(const char *path) {
             for (int k = 0; k < SA_PADS; k++)
                 if (tr->sa_slot[p][k])
                     fprintf(f, "sample4all %d %d %d %d\n", t, p, k, tr->sa_slot[p][k] - 1);
-        for (int k = 0; k < SA_PADS; k++)
+        /* 1.4.2. "fm " is a word versions before it skip, so they still open the song: without these cuts and this name */
+        if (smp_track(tr) && tr->nslice) { fprintf(f, "fm slices %d", t); for (int k = 0; k < tr->nslice; k++) fprintf(f, " %u", tr->slice[k]); fputc('\n', f); }
+        if (tr->engine == ENG_SA && tr->kitname[0]) fprintf(f, "fm kit %d %s\n", t, tr->kitname);
+        for (int k = 0; k < SLICE_MOST; k++)
             for (int q = 0; q < SA_PP; q++)
                 if (tr->sa_pp[k][q]) fprintf(f, "sapad %d %d %d %d\n", t, k, q, tr->sa_pp[k][q] - 1);
     }
@@ -1039,7 +1053,7 @@ static void old_defaults(Song *s) {
     { 0,0,64,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,127,10,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 32,64,0,0,90,10,30,0,34,0,20,0,60,0,0,0,0,70,110,60,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 } };
     for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].bank = 0; s->tr[t].voice = 0; s->tr[t].trim = 0; }
-    for (int t = 0; t < MAX_TRACKS; t++) { Track *tr = &s->tr[t]; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); memset(tr->sa_slot, 0, sizeof tr->sa_slot); memset(tr->sa_pp, 0, sizeof tr->sa_pp); }      /* nothing out of the song that is open */
+    for (int t = 0; t < MAX_TRACKS; t++) { Track *tr = &s->tr[t]; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); memset(tr->sa_slot, 0, sizeof tr->sa_slot); memset(tr->sa_pp, 0, sizeof tr->sa_pp); tr->nslice = 0; memset(tr->slice, 0, sizeof tr->slice); memset(tr->kitname, 0, sizeof tr->kitname); }      /* nothing out of the song that is open */
 }
 static int project_parse(FILE *f, Project *pr) {
     static char line[40000];
@@ -1167,13 +1181,17 @@ static int project_parse(FILE *f, Project *pr) {
                 (b0 | b1 << 8 | b2 << 16 | b3 << 24) != n / 2) return -1;
             memcpy(pr->gen, line + 8, n + 1);
         } else if (!strncmp(line, "fm ", 3)) {
-            /* old song format: ignored */
+            int t = -1, at = 0;                                      /* "fm 0 ..." of the oldest songs: ignored */
+            if (sscanf(line, "fm slices %d%n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS) {
+                Track *tr = &s->tr[t]; tr->nslice = 0;
+                for (char *q = line + at, *e; tr->nslice < SLICE_MOST; q = e) { const unsigned long v = strtoul(q, &e, 10); if (e == q) break; if (v >= SLICE_ONE || (tr->nslice ? v <= tr->slice[tr->nslice - 1] : v != 0)) return -1; tr->slice[tr->nslice++] = (uint32_t)v; }
+            } else if (sscanf(line, "fm kit %d %n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS) snprintf(s->tr[t].kitname, sizeof s->tr[t].kitname, "%s", line + at);
         } else if (sscanf(line, "sample4all %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4) {
             if ((unsigned)a[0] < MAX_TRACKS && (unsigned)a[1] < SA_PRESETS &&
                 (unsigned)a[2] < SA_PADS && (unsigned)a[3] < MAX_SAMPLES)
                 s->tr[a[0]].sa_slot[a[1]][a[2]] = (uint8_t)(a[3]+1);
         } else if (sscanf(line, "sapad %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4) {
-            if ((unsigned)a[0] < MAX_TRACKS && (unsigned)a[1] < SA_PADS && (unsigned)a[2] < SA_PP && (unsigned)a[3] < 128)
+            if ((unsigned)a[0] < MAX_TRACKS && (unsigned)a[1] < SLICE_MOST && (unsigned)a[2] < SA_PP && (unsigned)a[3] < 128)
                 s->tr[a[0]].sa_pp[a[1]][a[2]] = (uint8_t)(a[3] + 1);
         } else if (sscanf(line, "sample %d %255[^\n]%n", &a[0], str, &used) == 2) {
             if ((unsigned)a[0] >= MAX_SAMPLES || pr->path[a[0]][0] || line[used]) return -1;

@@ -17,14 +17,14 @@
 # (Signalsmith Stretch + audio-resampler for clips). seq4all's engines (third_party/seq4all)
 # are C11 and drive the GEN channels through src/gen_core.c.
 
-VERSION = 1.4.1
+VERSION = 1.4.2
 BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
 S4A_DIR  = third_party/seq4all
-SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/kits.c src/sampler.c src/sounds.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c src/docs.c
-HDR = src/kits_134.h src/console.h src/project.h third_party/sample4all/sample4all.h third_party/sample4all/sample4all_kits.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/ui/themes.h src/fx.h src/live.h src/sampler.h
+SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/kits.c src/sampler.c src/sounds.c src/sf2.c src/library.c src/drumgen.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c src/docs.c
+HDR = src/kits_134.h src/console.h src/project.h third_party/sample4all/sample4all.h third_party/sample4all/sample4all_kits.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/ui/themes.h src/fx.h src/live.h src/sampler.h src/library.h
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_SRC  = src/gen_core.c $(wildcard $(S4A_DIR)/core/*.c) $(wildcard $(S4A_DIR)/ui/*.c)
@@ -174,6 +174,7 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/duck140.py ./build/$(BIN).host
 	python3 test/euclid140.py ./build/$(BIN).host
 	python3 test/render141.py ./build/$(BIN).host
+	python3 test/library142.py ./build/$(BIN).host
 	python3 test/sounds.py
 	python3 tools/wave-voicing.py --check
 	python3 test/voicing.py ./build/$(BIN).host

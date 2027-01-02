@@ -281,7 +281,7 @@ static void draw_hints(void) {
         int audio = g_ui.clip >= 0 && g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_AUDIO;
         if (g_ui.overlay == OV_BROWSER) { a = "open"; bb = "back"; xx = "close"; }
         else if (g_ui.overlay == OV_SETTINGS) { a = g_ui.set_page == SET_PAD ? "reset button" : "choose"; bb = "back"; ha = NULL; }
-        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, kbd("L2 / R2", "-  =", "1 / 2"), "jump 8", DIM); }
+        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col == 2) xx = "favorite"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, kbd("L2 / R2", "-  =", "1 / 2"), "jump 8", DIM); }
         else switch (g_ui.tab) {
         case TAB_ARRANGE:
             if (g_ui.arr_env) { a = "point"; bb = "delete point"; xx = "parameter"; yy = "done"; ha = "value/move"; }

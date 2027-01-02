@@ -129,7 +129,13 @@
       "tag": "sapad",
       "count": "any",
       "fields": ["channel", "pad", "setting", "value"],
-      "about": "Own setting of one pad of a kit, or of one slice of a SAMPLER channel."
+      "about": "Own setting of one pad of a kit, or of one slice of a SAMPLER channel. Pads 0-15, slices 0-63 (0-15 before 1.4.2)."
+    },
+    {
+      "tag": "fm",
+      "count": "any",
+      "fields": ["slices", "channel", "up to 64 positions"],
+      "about": "Since 1.4.2. Own cuts of a SAMPLER channel, rising from 0, in 1/16777216 of the sound. Also: fm kit CHANNEL NAME, the kit in MY KITS a channel came from. Versions before 1.4.2 skip every fm line."
     },
     {
       "tag": "sample",

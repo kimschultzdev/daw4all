@@ -16,10 +16,10 @@ static const char *smp_about(const Track *tr) {
 }
 static int smp_view(const Track *tr, int zone, SmpView *v) {
     memset(v, 0, sizeof *v); v->ch = 1; v->rate = g_rate;
-    const SmpInst *in = smp_track_inst(tr); const Sample *f = smp_track_file(tr); const int c = smp_pick(tr->p[SMP_CUT] / 127.f, SMP_CUTS);
-    if (in) { if (in->nz < 1) return 0; v->z = in->z[zone >= 0 && zone < in->nz ? zone : 0]; v->s16 = atomic_load(&in->pcm); v->ch = in->ch ? in->ch : 1; v->rate = in->rate ? in->rate : g_rate; v->at = v->z.at; v->n = v->z.frames; v->cuts = v->s16 ? &in->cuts[c] : NULL; return v->s16 != NULL; }
+    const SmpInst *in = smp_track_inst(tr); const Sample *f = smp_track_file(tr);
+    if (in) { if (in->nz < 1) return 0; v->z = in->z[zone >= 0 && zone < in->nz ? zone : 0]; v->s16 = atomic_load(&in->pcm); v->ch = in->ch ? in->ch : 1; v->rate = in->rate ? in->rate : g_rate; v->at = v->z.at; v->n = v->z.frames; v->cuts = smp_track_cuts(tr); return v->s16 != NULL; }
     if (!f || !f->data) return 0;
-    v->z = (SmpZone){ 0, 127, 60, 1, 127, 0, 0, 0, (uint32_t)f->frames, 0, 0 }; v->f32 = f->data; v->ch = 2; v->n = (uint32_t)f->frames; const SmpCuts *k = smp_file_cuts(f); v->cuts = k ? k + c : NULL;
+    v->z = (SmpZone){ 0, 127, 60, 1, 127, 0, 0, 0, (uint32_t)f->frames, 0, 0 }; v->f32 = f->data; v->ch = 2; v->n = (uint32_t)f->frames; v->cuts = smp_track_cuts(tr);
     return 1;
 }
 /* its highs and lows, worked out once: 2048 columns over the whole recording */
@@ -126,16 +126,18 @@ static void smp_draw_keys(int x, int y, int w, int h, const Track *tr, int zone,
 }
 static void smp_draw_pads(int x, int y, int w, int h, const Track *tr, const SmpView *v, int have, int playing, Col c) {
     const int u = g_lay.u, p = g_lay.pad, th = text_h(S_SM), hd = p + text_h(S_MD) + p, n = v->cuts ? v->cuts->n : 0; char s[96], b[12];
-    sa_panel(0, x, y, w, h, "SLICES", NULL, c); smp_head(x, y, w, hd, 0, tr);
+    if (n > SMP_NSLICE) snprintf(s, sizeof s, "%d-%d", g_ui.sa_pad / 16 * 16 + 1, g_ui.sa_pad / 16 * 16 + 16 < n ? g_ui.sa_pad / 16 * 16 + 16 : n); sa_panel(0, x, y, w, h, n > SMP_NSLICE ? s : "SLICES", NULL, c); smp_head(x, y, w, hd, 0, tr);
     const int gx = x + p, gy = y + hd, cw = (w - p) / 4, rh = (h - hd) / 4; const int8_t *col = have ? smp_columns(v) : NULL;
-    for (int i = 0; i < SMP_NSLICE; i++) {
-        const int xx = gx + i % 4 * cw, yy = gy + i / 4 * rh, bw = cw - p, bh = rh - p, on = i == g_ui.sa_pad, there = i < n, lit = playing == i; int own = 0;
-        for (int q = 0; q < SA_PP; q++) own |= tr->sa_pp[i][q];
+    const int from = g_ui.sa_pad / SMP_NSLICE * SMP_NSLICE;                       /* sixteen at a time; L2 / R2 and the d-pad go on into the next ones */
+    for (int q = 0; q < SMP_NSLICE; q++) {
+        const int i = from + q;
+        const int xx = gx + q % 4 * cw, yy = gy + q / 4 * rh, bw = cw - p, bh = rh - p, on = i == g_ui.sa_pad, there = i < n, lit = playing == i; int own = 0;
+        for (int z = 0; z < SA_PP; z++) own |= tr->sa_pp[i][z];
         rbox(xx, yy, bw, bh, u / 5, !there ? alpha(PANEL2, 90) : on ? c : lit ? mixc(c, PANEL2, .5f) : PANEL2); if (!there) continue;
         if (col) smp_wave(xx + 3, yy + th, bw - 6, bh - th - 2, col, v->cuts->at[i] / (float)v->n, v->cuts->at[i + 1] / (float)v->n, 0, bw, on ? alpha(BG, 190) : alpha(c, 170));
         snprintf(s, sizeof s, "%d", i + 1); text(F_BOLD, S_SM, xx + 4, yy + 2, on ? BG : TEXT, s); text_r(F_SEMI, S_SM, xx + bw - 4, yy + 2, on ? BG : FAINT, smp_note_name(SMP_ROOT_SLICE + i, b));
         if (own) disc(xx + bw - u / 4 - 1, yy + bh - u / 4 - 1, u / 6 + 1, on ? BG : ACCENT);
-        ui_input_add(&g_ui_input, (UiControl){ .rect = { xx, yy, bw, bh }, .id = UI_CTL_SA_PAD_BASE + i });
+        ui_input_add(&g_ui_input, (UiControl){ .rect = { xx, yy, bw, bh }, .id = UI_CTL_SA_PAD_BASE + q });
     }
 }
 static void smp_draw_env(int x, int y, int w, int h, const Track *tr, Col c) {

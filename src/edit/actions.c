@@ -114,7 +114,16 @@ static void page_open(int tab) {
         if (!clip_in_window(c, g_ui.step * STEP_TICKS)) g_ui.step = c->region_start / STEP_TICKS;
     }
 }
-void do_action(int a) {
+/* another channel, or fewer slices: the selected pad stays one that is there */
+static void pads_clamp(void) {
+    const int t = g_ui.track; if (t < 0 || t >= g_song.track_count) return;
+    const Track *tr = &g_song.tr[t]; const int sl = smp_slices(tr), n = sl ? smp_slice_count(tr) : SA_PADS, banks = pad_banks(tr, n);
+    if (g_ui.sa_pad >= (sl && n > SA_PADS ? n : SA_PADS)) { g_ui.sa_pad %= SA_PADS; g_ui.sa_bank = g_ui.sa_pad / 8; }
+    if (g_ui.sa_bank >= banks) g_ui.sa_bank = g_ui.sa_pad / 8 < banks ? g_ui.sa_pad / 8 : 0;
+}
+static void action_of(int a);
+void do_action(int a) { action_of(a); pads_clamp(); }
+static void action_of(int a) {
     g_ui.dirty = 1; g_act_at = now_seconds();
     if (a == ACT_PANIC) { cmd_send((Cmd){ CMD_PANIC }); ui_toast("All voices off"); return; }
     if (g_ui.mat_pick) { matrix_pick_action(a); return; }

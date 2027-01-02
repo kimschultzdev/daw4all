@@ -21,7 +21,7 @@ enum { SMP_OFF, SMP_FORWARD, SMP_PINGPONG, SMP_LOOPS };
 enum { SMP_POLY, SMP_MONO, SMP_LEGATO, SMP_POLYS };
 enum { SMP_LP12, SMP_LP24, SMP_HP, SMP_BP, SMP_FILTERS };
 enum { SMP_TO_PITCH, SMP_TO_FILTER, SMP_TO_LEVEL, SMP_TO_PAN, SMP_DESTS };
-enum { SMP_CUTS = 4, SMP_NSLICE = 16, SMP_ROOT_SLICE = 36, SMP_POOL = 64 };
+enum { SMP_CUTS = 4, SMP_NSLICE = 16, SMP_ROOT_SLICE = 36, SMP_POOL = 64, SMP_LAYERS = 6 };
 static inline int smp_pick(float v, int n) { int i = (int)(v * n); return i < 0 ? 0 : i >= n ? n - 1 : i; }     /* a setting with n choices, v 0..1 */
 extern const char *const smp_mode_name[SMP_MODES], *const smp_loop_name[SMP_LOOPS], *const smp_poly_name[SMP_POLYS], *const smp_filter_name[SMP_FILTERS],
                   *const smp_dest_name[SMP_DESTS], *const smp_cut_name[SMP_CUTS];
@@ -31,10 +31,18 @@ typedef struct {
     int8_t   cents;                             /* how far the recording is off its root */
     uint32_t at, frames;                        /* where it is in the file */
     uint32_t loopa, loopb;                      /* its loop, 0 0 = none */
+    /* SF2 files only, all 0 elsewhere */
+    float    tune, gain;                        /* semitones, dB */
+    int8_t   pan; uint8_t once, fixed, own_env; /* -63..63; never loops; the same pitch on every key; env[] counts */
+    uint8_t  env[4];                            /* attack decay sustain release 0..127; the channel's knobs move it from there */
+    uint32_t src, size, sla, slb;               /* in the file's sample data: where, how long, its loop */
 } SmpZone;
-typedef struct { uint32_t at[SMP_NSLICE + 1]; int n; } SmpCuts;
+typedef struct { uint32_t at[SLICE_MOST + 1]; int n; } SmpCuts;
+enum { SMP_LIBRARY, SMP_SF2, SMP_MINE };        /* where an instrument comes from */
 typedef struct {
-    char     name[32], file[64], info[120];
+    char     name[64], file[128], info[120];
+    uint8_t  from, drums, mine; uint32_t smpl;        /* SMP_LIBRARY ..; from your own folder; SF2: a drum kit, and where the file's sample data starts */
+    uint8_t  (*pp)[SA_PP]; uint32_t *slice; int nslice;      /* your own instruments: the slices' settings and cuts */
     uint8_t  cat, ch, home;                     /* category, channels of the file, the key that shows it best */
     int      rate, nz;
     uint32_t frames;
@@ -62,7 +70,12 @@ void smp_find_cuts(const int16_t *s16, const float *f32, int ch, int rate, uint3
 int  smp_zone(const SmpInst *in, int note, int vel, unsigned turn);     /* -1 = the instrument is empty */
 
 /* ---- sounds.c, on the UI thread */
-void sounds_open(void);                                         /* reads sounds/index.txt */
+void sounds_open(const char *data);                             /* reads sounds/index.txt, then instruments/ and sf2/ in the data folder */
+int  sounds_save(const char *name, const Track *tr);            /* the channel's sound into MY SOUNDS: 1 = done, 0 = cannot write, -1 = a name of the library */
+int  sf2_open(const char *path, const char *file, int (*add)(const SmpInst *));        /* sf2.c: every preset of the file; their number, < 0 = not one */
+int16_t *sf2_read(const char *path, SmpInst *in, uint32_t *frames);                   /* its audio, one channel; fills in where the zones are */
+int  smp_detect(const int16_t *s16, const float *f32, int ch, int rate, uint32_t frames, float sens, int most, uint32_t *at);   /* attacks, strongest first, sorted; sens 0..1 */
+const SmpCuts *smp_track_cuts(const Track *tr);                 /* where the channel's sound is cut, NULL = not loaded */
 void sounds_close(void);
 int  sounds_count(void);
 SmpInst *sounds_get(int i);
@@ -91,4 +104,5 @@ static inline int smp_track(const Track *tr) { return tr->engine == ENG_SAMPLER 
 static inline int smp_mode(const Track *tr) { return smp_pick(tr->p[SMP_MODE] / 127.f, SMP_MODES); }
 static inline int smp_slices(const Track *tr) { return smp_track(tr) && smp_mode(tr) == SMP_SLICE; }
 static inline int track_pads(const Track *tr) { return track_kit(tr) || smp_slices(tr); }        /* sixteen pads instead of a scale */
+static inline int pad_banks(const Track *tr, int slices) { return smp_slices(tr) && slices > 16 ? (slices + 7) / 8 : 2; }        /* of eight pads, in PERFORM */
 static inline int pad_note(const Track *tr, int pad) { return smp_slices(tr) ? SMP_ROOT_SLICE + pad : sa_notes[pad]; }

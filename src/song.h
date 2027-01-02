@@ -39,7 +39,10 @@
 #define MAX_STEPS    (MAX_CLIP_BARS * 16)   /* automation resolution: one point per 1/16 */
 #define NLANES       2           /* automation lanes per clip (the two stick axes) */
 #define LANE_EMPTY   255
-#define MAX_SAMPLES  48          /* loaded audio files */
+#define MAX_SAMPLES  128         /* loaded audio files (48 until 1.4.1) */
+#define OLD_SAMPLES  48          /* how many the sampler of songs before 1.3.5 spreads its SAMPLE knob over */
+#define SLICE_MOST   64          /* slices of one sound */
+#define SLICE_ONE    (1 << 24)   /* slice positions are parts of the whole sound, so they fit it at any rate */
 #define NSCENES      64          /* PERFORM slots per track */
 
 /* ---- instruments ------------------------------------------------------------
@@ -217,7 +220,10 @@ typedef struct {
     char     wmiss[64];                  /* the song's sound is not in the folder: its name, kept for the next save */
     int8_t gen_octave;                   /* GEN output transpose in octaves, -4..4 */
     uint8_t sa_slot[SA_PRESETS][SA_PADS]; /* 0 factory, else sample pool index + 1 */
-    uint8_t sa_pp[SA_PADS][SA_PP];       /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel) */
+    uint8_t sa_pp[SLICE_MOST][SA_PP];    /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel). Pads use the first 16, slices all */
+    uint8_t nslice;                      /* 1.4.2: SAMPLER: the channel's own cuts, 0 = the CUT setting decides */
+    uint32_t slice[SLICE_MOST];          /* where they start, in 1/SLICE_ONE of the sound; slice[0] = 0 */
+    char    kitname[32];                 /* 1.4.2: SAMPLE4ALL: the kit of your own it came from, for the screen */
     uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */
     Envelope env;                        /* channel automation over the song */
 } Track;
@@ -286,6 +292,9 @@ typedef struct {
     uint8_t *peaks;        /* waveform overview for drawing: one peak per PEAK_FRAMES frames, 0..255 */
     int    npeaks;
 } Sample;
+void sample_hold(int i);                 /* this entry stays until sample_hold(-1): nothing in the song points at it yet */
+int  sample_write(const char *path, const Sample *s);      /* 1 = written, 32-bit float WAV */
+void sample_refresh(const char *path);   /* the file changed: read it again if the pool has it */
 #define PEAK_FRAMES 512
 
 /* cached render of an audio clip (trim / pitch / stretch baked in) */
@@ -436,6 +445,7 @@ enum { PLG_WAVE, PLG_LITE, PLG_SA, PLG_SAMPLER, PLG_MIDI, NPLG };
 extern const char *PLG_NAME[NPLG];
 int  plg_of(const Track *tr);
 int  plg_cats(int plg);
+int  plg_cats_own(int plg);               /* without FAVORITES and RECENT */
 const char *plg_cat_name(int plg, int cat);
 int  plg_cat_engine(int plg, int cat);              /* whose colour the category wears */
 int  plg_count(int plg, int cat);

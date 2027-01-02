@@ -17,6 +17,7 @@
  * between song_lock() / song_unlock() (see song.h). */
 #include "daw.h"
 #include "sampler.h"
+#include "library.h"
 #include "fx.h"
 #include "live.h"
 #include "wave.h"
@@ -48,6 +49,7 @@
 #include "edit/record.c"
 #include "edit/browser.c"
 #include "edit/render.c"
+#include "edit/slice.c"
 #include "edit/settings.c"
 #include "edit/actions.c"
 #include "edit/pointer.c"
