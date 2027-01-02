@@ -3,12 +3,11 @@
 /* Part of edit.c (included there, in order: not compiled on its own). */
 /* ---- settings ------------------------------------------------------------------------- */
 enum { SR_SAVE, SR_LOAD, SR_NEW, SR_DEMO, SR_EXPORT, SR_STEMS, SR_MIDI_EXPORT, SR_MIDI_IMPORT, SR_TEMPO, SR_KEY, SR_SWING, SR_CHSWING, SR_ENGINE, SR_WAVEMAX, SR_BUFFER, SR_TOUR, SR_ABOUT, SR_ENGINES, SR_NAMED_SAVE, SR_NAMED_LOAD, SR_RECOVER, SR_RELINK, NSONG };
-enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
+enum { RR_SOURCE, RR_COUNTIN, RR_LOOPREC, RR_QUANT, RR_NOTES, RR_MIX, RR_CHANNELS, RR_INPUT, RR_WRITE, RR_CLOSE, NRECORD };
 enum { TH_THEME, TH_SCALE, TH_SPLIT, TH_DESKTOP, TH_KEYS, TH_PREVIEW, TH_INFO, NTHEME_ROWS };
 static int th_row(int i) { return i >= TH_KEYS && !g_keyboard ? i + 1 : i; }        /* no KEYBOARD row where there is none */
 static const char *NOTE_NAMES[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG%d.d4a", g_proj_dir, slot + 1); }
-static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
 /* Select files without a fixed list limit. Scan only on entry or navigation,
  * never in the frame loop. The PROJECT- prefix protects reserved slot names. */
 static char named_file[128], recovery_file[128];
@@ -92,6 +91,7 @@ int settings_rows(void) {
     if (g_ui.set_page == SET_PAD) return 1 + B_COUNT - 3;
     if (g_ui.set_page == SET_MIDI) { int n = MR_MAP0; for (int i = 0; i < MIDI_MAPS; i++) n += g_midi_map[i].used; return n; }
     if (g_ui.set_page == SET_RECORD) return NRECORD;
+    if (g_ui.set_page == SET_RENDER) return NRENDER;
     if (g_ui.set_page == SET_THEME) return NTHEME_ROWS - !g_keyboard;
     return NSONG;
 }
@@ -157,15 +157,17 @@ const char *settings_row(int i, int *hdr) {
         }
         return b;
     }
+    if (g_ui.set_page == SET_RENDER) return render_row(i, hdr);
     if (g_ui.set_page == SET_RECORD) {
         switch (i) {
-        case RR_SOURCE: snprintf(b, sizeof b, "RECORD SOURCE  < %s >", g_song.rec_src == REC_NOTES ? "NOTES + STICKS" : g_song.rec_src == REC_MIX ? "THE MIX (resample)" : "AUDIO INPUT"); break;
+        case RR_SOURCE: snprintf(b, sizeof b, "RECORD SOURCE  < %s >", g_song.rec_src == REC_MIX ? "THE MIX (resample)" : REC_SRC_NAME[g_song.rec_src]); break;
         case RR_COUNTIN: snprintf(b, sizeof b, "COUNT-IN  < %s >", g_countin == 0 ? "OFF" : g_countin == 1 ? "1 BAR" : "2 BARS"); break;
         case RR_LOOPREC: snprintf(b, sizeof b, "LOOP RECORDING  < %s >", g_rec_replace ? "REPLACE  (each pass replaces the last)" : "OVERDUB  (add to what is there)"); break;
         case RR_QUANT: snprintf(b, sizeof b, "RECORD QUANTISE  < %s >", REC_Q_NAME[g_rec_quant]); break;
         case RR_NOTES: snprintf(b, sizeof b, "NOTES + STICKS   pads / MIDI notes + stick automation"); *hdr = 1; break;
         case RR_MIX: snprintf(b, sizeof b, "THE MIX   resample the master into a new audio clip"); *hdr = 1; break;
-        case RR_INPUT: snprintf(b, sizeof b, "AUDIO INPUT   line in / microphone"); *hdr = 1; break;
+        case RR_CHANNELS: snprintf(b, sizeof b, "ARMED CHANNELS   each into an audio channel of its own"); *hdr = 1; break;
+        case RR_INPUT: snprintf(b, sizeof b, "AUDIO INPUT   line in / mic; over an audio clip: an overdub"); *hdr = 1; break;
         case RR_WRITE: snprintf(b, sizeof b, "AUTO on a MIX strip sets this source and turns REC on"); *hdr = 1; break;
         case RR_CLOSE: snprintf(b, sizeof b, "Arm the channel with R on its strip, then play"); *hdr = 1; break;
         }
@@ -219,7 +221,7 @@ const char *settings_row(int i, int *hdr) {
     return b;
 }
 static void settings_action(int a) {
-    static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI };
+    static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_RENDER, SET_THEME, SET_PAD, SET_MIDI };
     if (name_cursor >= 0 && g_ui.set_page == SET_SONG && g_ui.ov_sel == SR_NAMED_SAVE) {
         project_edit_name(a); return;
     }
@@ -317,6 +319,7 @@ static void settings_action(int a) {
         }
         return;
     }
+    if (g_ui.set_page == SET_RENDER) { render_action(a, r, d); return; }
     if (g_ui.set_page == SET_RECORD) {
         if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
         if (r == RR_COUNTIN && (d || a == ACT_OK)) {
@@ -333,9 +336,9 @@ static void settings_action(int a) {
         }
         if (r == RR_SOURCE && (d || a == ACT_OK)) {
             if (a == ACT_OK && !d) d = 1;
-            song_lock(); g_song.rec_src = (uint8_t)((g_song.rec_src + d + 3) % 3); song_unlock();
+            song_lock(); g_song.rec_src = (uint8_t)((g_song.rec_src + d + NREC_SRC) % NREC_SRC); song_unlock();
             cmd_send((Cmd){ CMD_REC_SRC, g_song.rec_src, 0, 0, 0 });
-            ui_toast("Record source: %s", g_song.rec_src == REC_NOTES ? "NOTES + STICKS" : g_song.rec_src == REC_MIX ? "THE MIX" : "AUDIO INPUT");
+            ui_toast("Record source: %s", REC_SRC_NAME[g_song.rec_src]);
         }
         return;
     }

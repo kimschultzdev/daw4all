@@ -21,6 +21,13 @@ static double countin_left(void) { return atomic_load(&g_play.countin_x1000) / 1
 static double rec_tick(void) { return audio_heard_tick(g_event_wall > 0 ? g_event_wall : now_seconds()); }
 /* recording preferences, saved in settings.conf */
 static int g_countin;        /* bars of count-in before a recording starts: 0, 1, 2 */
+static const char *const REC_SRC_NAME[NREC_SRC] = { "NOTES + STICKS", "THE MIX", "AUDIO INPUT", "ARMED CHANNELS" };
+/* the audio of a frozen clip was made from its notes: editing it would part the two */
+static int clip_ice(int ci) {
+    if (ci < 0 || ci >= MAX_CLIPS || !g_song.clip[ci].used || !g_song.clip[ci].frozen) return 0;
+    ui_toast("Frozen clip: unfreeze it to edit (START + X, RENDER)");
+    return 1;
+}
 static int g_rec_replace;    /* loop recording: 0 = overdub (add), 1 = replace each pass */
 static int g_rec_quant;      /* recorded note starts: 0 = 1/16, 1 = 1/32, 2 = off (as played) */
 static const char *REC_Q_NAME[3] = { "1/16", "1/32", "OFF  (as played)" };
@@ -128,3 +135,13 @@ static int scale_note(int degree, int base_oct) {   /* degree 0.. in the song's 
     return 12 * (base_oct + 1) + g_song.key + (g_song.scale ? MAJ[d] : MIN[d]) + 12 * o;
 }
 
+
+static int file_exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
+/* a file name of its own, also when several are made within one second */
+static void rn_path(char *p, size_t n, const char *dir, const char *what) {
+    char when[32]; time_t now = time(NULL); strftime(when, sizeof when, "%Y%m%d-%H%M%S", localtime(&now));
+    for (int k = 1; k < 1000; k++) {
+        if (k == 1) snprintf(p, n, "%s/%s-%s.wav", dir, what, when); else snprintf(p, n, "%s/%s-%s-%d.wav", dir, what, when, k);
+        if (!file_exists(p)) return;
+    }
+}

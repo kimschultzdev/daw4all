@@ -84,6 +84,7 @@ static void arrange_zoom(int a, int held) {
  * is shortened. Lanes follow their steps. Audio: the source is cut where the playhead hears it
  * (trim, pitch and stretch kept), with 3 ms fades at the cut so it does not click. A linked clip
  * is cut in every copy; the right halves become a linked group of their own. */
+static void clip_dubs_move(Clip *c, int32_t by) { for (int k = 0; k < c->ndub; k++) c->dub[k].at -= by; }      /* the clip starts later: so much earlier do its takes */
 static int clip_split_one(int ci, int32_t off, int new_link) {
     Clip *c = &g_song.clip[ci];
     if (off <= 0 || off >= c->len) return -1;
@@ -92,6 +93,7 @@ static int clip_split_one(int ci, int32_t off, int new_link) {
     Clip *d = &g_song.clip[ni];
     d->link = (uint8_t)new_link; d->muted = c->muted;
     d->sample = c->sample; d->ed = c->ed;
+    d->ndub = c->ndub; for (int k = 0; k < c->ndub; k++) d->dub[k] = (Dub){ c->dub[k].at - off, c->dub[k].sample };
     memcpy(d->lane_param, c->lane_param, sizeof d->lane_param);
     int cut_t = c->region_start + off;                    /* cut in note and automation source time */
     int so = cut_t / STEP_TICKS;
@@ -202,6 +204,10 @@ static int range_duplicate(void) {
     if (L <= 0) return 0;
     int used = 0, in = 0;
     for (int i = 0; i < g_song.clip_top; i++) if (s->clip[i].used) { used++; if (s->clip[i].start < b && s->clip[i].start + s->clip[i].len > a) in++; }
+    for (int i = 0; i < g_song.clip_top; i++) {          /* a frozen clip cannot be cut at the band's edge */
+        const Clip *c = &s->clip[i];
+        if (c->used && c->frozen && ((c->start < a && c->start + c->len > a) || (c->start < b && c->start + c->len > b)) && clip_ice(i)) return 0;
+    }
     if (used + in * 2 + 8 > MAX_CLIPS) { ui_toast("Not enough room for more clips"); return 0; }
     undo_push(0);
     song_lock();
@@ -297,6 +303,7 @@ static void clip_split_playhead(int selected_only) {
     if (ci < 0 || ci >= MAX_CLIPS || !g_song.clip[ci].used) {
         ui_toast(selected_only ? "Split: select a clip first" : "Split: no clip under the playhead on %s", g_song.tr[t].name); return;
     }
+    if (clip_ice(ci)) return;
     Clip *c = &g_song.clip[ci];
     t = c->track;
     if (ph < c->start || ph >= c->start + c->len) { ui_toast("Split: playhead is outside the selected clip"); return; }
@@ -354,6 +361,7 @@ static int audio_window(int ci, int left, int right, AudioEdit *out) {
 
 static void clip_crop_to_loop(int ci) {
     if (ci < 0 || ci >= MAX_CLIPS || !g_song.clip[ci].used) { ui_toast("Crop: select a clip first"); return; }
+    if (clip_ice(ci)) return;
     Clip *c = &g_song.clip[ci];
     int32_t loop0 = g_song.loop_start, loop1 = loop0 + g_song.loop_len;
     int32_t start = c->start > loop0 ? c->start : loop0;
@@ -382,7 +390,7 @@ static void clip_crop_to_loop(int ci) {
         }
         c->nnotes = (uint16_t)keep;
     } else {
-        c->ed = ed;
+        c->ed = ed; clip_dubs_move(c, start - c->start);
     }
     int shift = source0 / STEP_TICKS, steps = (end - start + STEP_TICKS - 1) / STEP_TICKS;
     for (int lane = 0; lane < NLANES; lane++) {
@@ -407,6 +415,7 @@ static void arrange_edge(int a, int cursor) {
     if (ci < 0 || ci >= MAX_CLIPS || !g_song.clip[ci].used) {
         g_ui.arr_edge = ACT_NONE; ui_toast("Select a clip first"); return;
     }
+    if (clip_ice(ci)) { g_ui.arr_edge = ACT_NONE; return; }
     Clip *c = &g_song.clip[ci];
     if (a == ACT_TRIM_LEFT || a == ACT_TRIM_RIGHT || a == ACT_FADE_IN || a == ACT_FADE_OUT) {
         if ((a == ACT_FADE_IN || a == ACT_FADE_OUT) && c->kind != CLIP_AUDIO) {
@@ -452,7 +461,7 @@ static void arrange_edge(int a, int cursor) {
         undo_named(20000 + ci * 2 + left, left ? "Trim left" : "Trim right");
         song_lock();
         c->source_len = extent; c->start = start; c->len = len; c->region_start = offset;
-        c->ed = ed;
+        c->ed = ed; if (left) clip_dubs_move(c, delta);
         song_unlock();
         if (c->kind == CLIP_AUDIO) audio_clip_render(ci);
         arr_seek(start);
@@ -576,6 +585,7 @@ static void arrange_action(int a) {
         arr_follow(); break;
     case ACT_LEFT: case ACT_RIGHT: {
         int d = a == ACT_RIGHT ? 1 : -1;
+        if (held && c && clip_ice(ci)) return;
         if (held && c) {                                  /* resize the clip by a bar */
             int32_t nl = c->len + d * BAR_TICKS;
             if (nl >= BAR_TICKS && clip_fits(t, c->start, nl, ci)) {
@@ -658,7 +668,7 @@ static void arrange_action(int a) {
     case ACT_NUDGE_LEFT: case ACT_NUDGE_RIGHT: {
         Clip *target = g_ui.arr_sel_clip >= 0 ? &g_song.clip[g_ui.arr_sel_clip] : c;
         int ti = g_ui.arr_sel_clip >= 0 ? g_ui.arr_sel_clip : ci;
-        if (target && target->used) {
+        if (target && target->used && !clip_ice(ti)) {
             int32_t nl = target->len + (a == ACT_NUDGE_RIGHT ? BAR_TICKS : -BAR_TICKS);
             if (nl >= BAR_TICKS && clip_fits(target->track, target->start, nl, ti)) {
                 undo_push(110); song_lock();

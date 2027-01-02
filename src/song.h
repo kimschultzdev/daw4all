@@ -164,6 +164,8 @@ static inline float env_value(const Envelope *e, double t) {   /* -1 = no points
 }
 
 enum { CLIP_MIDI, CLIP_AUDIO };
+#define MAX_DUB 6                         /* overdub takes on one audio clip */
+typedef struct { int32_t at; int16_t sample; } Dub;      /* at: where the take starts, in ticks from the clip's start (may be < 0) */
 typedef struct {
     uint8_t  used, track, kind, muted;    /* per placement, never mirrored to linked copies */
     uint8_t  link;                       /* linked copies share 1..255 (0 = own notes): edit one, all change */
@@ -176,6 +178,11 @@ typedef struct {
     uint8_t  lane[NLANES][MAX_STEPS];    /* value per 1/16 step, LANE_EMPTY = no point */
     int16_t  sample;                     /* CLIP_AUDIO: index into the sample pool */
     AudioEdit ed;
+    /* 1.4.1. A frozen clip is an audio clip that kept its notes: unfreezing only puts the kind back. */
+    int32_t  frozen;                     /* 0 = no, else the tempo it was rendered at, in 1/100 BPM */
+    int32_t  ring;                       /* > 0: the audio goes on past the clip's end, as long as the clip has this length */
+    uint8_t  ndub;
+    Dub      dub[MAX_DUB];               /* takes recorded over the clip, each a file of its own; the last one can be taken off */
 } Clip;
 /* Notes and automation lanes live in SOURCE time. Clip-local time (0 = the clip's start in the
  * song) is source time - region_start. Everything that goes between the two uses these. */
@@ -240,7 +247,7 @@ extern const char *MARK_NAME[NMARKNAME];
 
 enum { NLAUNCHQ = 5 };
 extern const int LAUNCH_TICKS[NLAUNCHQ]; extern const char *const LAUNCH_NAME[NLAUNCHQ];
-enum { REC_NOTES, REC_MIX, REC_INPUT };
+enum { REC_NOTES, REC_MIX, REC_INPUT, REC_CHANNELS, NREC_SRC };   /* saved by number: add at the end */
 typedef struct {
     char    name[32];
     float   bpm;
@@ -401,6 +408,11 @@ void audio_clips_refresh(void);
 void audio_clip_normalise(int ci);
 void audio_clip_fit(int ci);             /* stretch so the trimmed audio fills the clip */
 int  export_wav(const char *path, int32_t t0, int32_t t1);
+int  export_region(const char *path, const uint8_t *mask, int32_t t0, int32_t t1, int tail);      /* mask: audio_render_only; tail: frames after t1 */
+/* t0..t1 into memory, with up to `tail` frames until it is silent. dry_track < 0: the whole mix. -1 too long or no memory, -2 silent */
+int  song_render(const uint8_t *mask, int32_t t0, int32_t t1, int dry_track, int tail, float **out, int *frames);
+int  sample_from_render(const char *path, const float *stereo, int frames);      /* as a 32-bit float WAV and in the pool; -1 = not written */
+int  clip_thaw(int ci);                  /* a frozen clip plays its notes again */
 int  export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_t t1, int *nstems);   /* + stems */
 extern void (*g_export_progress)(double frac);   /* set by the app: draws a progress frame now and then */
 int32_t song_end(void);                  /* end of the last clip (ticks), 0 = empty */

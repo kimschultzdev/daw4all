@@ -13,6 +13,16 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
+## 1.4.1 (in development)
+
+Clips and ranges become audio. Everything is on one page: **START + X, then R1 to RENDER**.
+- **FREEZE** plays a clip as audio and keeps its notes, which takes most of the load of a WAVE4ALL channel away. The
+  channel's EQ, fader, sends and DUCK stay live. UNFREEZE brings the notes back.
+- **BOUNCE IN PLACE**, **TO SAMPLER** and **TO DRUM PAD** turn clips into an audio clip, an instrument or a pad.
+- **EXPORT AS WAV** writes the marked clips, or exactly the loop range.
+- **Recording:** ARMED CHANNELS records each armed channel into an audio channel of its own. Recording the audio input over
+  an audio clip makes an overdub, which can be taken off again.
+
 ## 1.4.0 (in development)
 
 This version includes the 1.3.5 instruments, factory voicings, older song support and WAVE4ALL browser fix described below.
@@ -202,17 +212,17 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.4.0-PortMaster.zip
+make port      # dist/daw4all-1.4.1-PortMaster.zip
 ```
 
 Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
 
 ```sh
-make windows   # dist/daw4all-1.4.0-Windows-x64.zip
-make macos     # dist/daw4all-1.4.0-macOS-AppleSilicon.zip and -Intel.zip
-make linux     # dist/daw4all-1.4.0-Linux-x86_64.tar.gz
-make android   # dist/daw4all-1.4.0-Android.apk (once before: make android-tools, 4.3 GB)
-make switch    # dist/daw4all-1.4.0-Switch.nro (Docker)
+make windows   # dist/daw4all-1.4.1-Windows-x64.zip
+make macos     # dist/daw4all-1.4.1-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.4.1-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.4.1-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.4.1-Switch.nro (Docker)
 ```
 
 ## Controls

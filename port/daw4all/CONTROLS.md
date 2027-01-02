@@ -343,10 +343,36 @@ its MIX strip) adds a stick -> parameter pair and arms it. While recording, stic
 written into the clip under the playhead, or into the channel's AUTOMATION lane where it
 has no clip. MATRIX changes the source, destination and amount.
 
+## RENDER: clips and ranges to audio
+**START + X**, then **R1** to RENDER. Up/down picks a row, **A** does it. It works on the marked clips (hold A + R1 in
+ARRANGE), else on the clip under the cursor. Playback stops while it renders; undo takes everything back.
+
+| Row | Does |
+|---|---|
+| SOURCE | Left/right: CLIPS or LOOP RANGE (all channels). For the next three rows |
+| EXPORT AS WAV | Into `renders/`. Clips get 2 s for their echoes; the loop range has exactly its length, so it loops |
+| TO SAMPLER | The sound, with effects, on a new SAMPLER channel. C4 plays it at its own pitch |
+| TO DRUM PAD | Left/right picks the pad. Uses this channel's kit, else the first kit, else a new one |
+| BOUNCE IN PLACE | Each clip becomes an audio clip on its channel, without the notes |
+| FREEZE / UNFREEZE | Each clip plays as audio and keeps its notes. Saves CPU; EQ, fader, sends and DUCK stay live |
+| REMOVE LAST OVERDUB | Takes the newest overdub off the clip |
+
+A frozen clip can be moved, copied and muted. To edit it, unfreeze it. Changing the tempo unfreezes it. CHANCE and WHEN
+are fixed as they fall in the first pass. Renders are at most 3 minutes, except EXPORT. Freeze files are in
+`data/recordings/`; if one is missing, the clip plays its notes.
+
 ## Recording settings
 **SETTINGS > RECORD** is the one place for this. `RECORD SOURCE` can be:
 NOTES + STICKS (pads / MIDI notes, quantised to 1/16, and stick moves),
-THE MIX (resample the master into a new audio clip) or AUDIO INPUT (microphone / line in).
+THE MIX (resample the master into a new audio clip), AUDIO INPUT (microphone / line in) or ARMED CHANNELS.
+
+**ARMED CHANNELS** records every armed channel by itself, after its fader and before the effect returns. Each becomes an audio
+channel of its own, muted so nothing plays twice. The 3 minutes are shared: four channels get 45 seconds each.
+
+**Overdubs:** AUDIO INPUT over an audio clip that covers the take adds a layer and never changes the clip's own audio. With the
+loop on, every pass is added (LOOP RECORDING: OVERDUB) or replaces the one before (REPLACE). Take the last layer off with
+undo or RENDER > REMOVE LAST OVERDUB. CHOP TO PADS and the CUT settings use the clip's own audio: BOUNCE IN PLACE first
+to include the overdubs.
 A channel must be **armed** (R on its mixer strip) to record notes or stick automation.
 Turning REC on arms the current channel if none is armed. Add an automation mapping with
 A or X on the strip (or map it in MATRIX). With a MATRIX slot whose source is a stick,
@@ -368,9 +394,10 @@ SETTINGS opens on **SONG**. **L1 / R1** switch categories:
 - **SONG** — save/load slots, new, demo, export WAV, export stems, export / import MIDI file, tempo, key, swing (song and current
   channel), synth engine, AUDIO BUFFER (256 / 512 / 1024 frames from the next start, with a
   "late" counter), walkthrough, about.
-- **RECORD** — `RECORD SOURCE` (NOTES + STICKS / THE MIX / AUDIO INPUT), count-in, loop
+- **RECORD** — `RECORD SOURCE` (NOTES + STICKS / THE MIX / AUDIO INPUT / ARMED CHANNELS), count-in, loop
   recording (OVERDUB / REPLACE), record quantise and what each does.
   This is where to check or change the source that AUTO selects.
+- **RENDER** — clips and ranges to audio, freeze, overdubs: see above.
 - **THEME** — how it looks. **THEME**: DAW DARK, MIDNIGHT, FOREST, MONO, SUNSET, DAW LIGHT, PAPER, DAYLIGHT, NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA.
   **UI SIZE**: from 25 to 200 %, as far as the screen allows. Small shows more channels, bars and notes at once, big reads from further away.
   **SPLIT VIEW**: on a big screen, or with a small UI SIZE, ARRANGE (or PERFORM) stays on top and the page you work on is below.

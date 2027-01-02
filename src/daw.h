@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.4.0"
+#define D4A_VERSION "1.4.1"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -241,6 +241,11 @@ void audio_unlock(void);
 int  audio_input_open(void);
 void audio_offline_start(double tick);
 void audio_offline_end(int metronome);
+/* Offline only. mask: one byte per clip, only those with 1 sound, whatever is muted or soloed, and GEN is silent
+ * (NULL = the song as it is). dry: audio_render also adds channel dry_track's sound BEFORE its EQ / compressor / fader here. */
+void audio_render_only(const uint8_t *mask, int dry_track, float *dry);
+void audio_test_input(int frames);            /* D4A_INPUT_TONE: a made-up line input for the tests */
+extern int g_rec_ch[16], g_rec_nch;           /* REC_CHANNELS: who is recorded; g_rec_buf is shared out between them */
 extern int g_rate;
 extern int16_t *g_rec_buf; extern int g_rec_cap; extern _Atomic int g_rec_frames, g_rec_on; extern double g_rec_start_tick;
 
@@ -366,7 +371,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_ARR_HEAD_BASE = 6100,          /* + channel * 4 + (0 name, 1 R, 2 M, 3 S) */
        UI_CTL_CUT_BASE = 6300,
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
-enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
+enum { SET_SONG, SET_RECORD, SET_RENDER, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
 #define SET_SHOWN (SET_COUNT - D4A_CONSOLE)   /* a console has no MIDI ports and no Link: no MIDI page */
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };

@@ -412,6 +412,7 @@ void edit_tick(double t) {
     countin_tick();
     rec_replace_tick();
     links_sync();
+    freeze_tick();
     tour_tick(t);
     autosave_tick(t);
 }
@@ -511,7 +512,7 @@ void edit_init(const char *data_dir) {
     mkdirs(g_midi_dir);
     g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.roll_pitch_zoom = 2; g_ui.pad_oct = 4;
     g_ui.track_zoom = -1;
-    g_ui.sa_pad = sa_pad(36);
+    g_ui.sa_pad = g_rn_pad = sa_pad(36);
     undo_init();
     char p[1200]; snprintf(p, sizeof p, "%s/autosave.d4a", g_proj_dir);
     if (song_load(p) != 0) {
@@ -597,7 +598,7 @@ void layer_status(int layer, char *b, int n) {
         if (g_song.loop_on && g_song.loop_len > 0) ADD("%sLOOP %d-%d", SEP, g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
         else ADD("%sLOOP OFF", SEP);
         ADD("%sCLICK %s", SEP, atomic_load(&g_play.metronome) ? "ON" : "OFF");
-        ADD("%sREC %s %s", SEP, g_song.rec_src == REC_NOTES ? "NOTES" : g_song.rec_src == REC_MIX ? "MIX" : "INPUT", g_rec_replace ? "REPLACE" : "OVERDUB");
+        ADD("%sREC %s %s", SEP, g_song.rec_src == REC_NOTES ? "NOTES" : g_song.rec_src == REC_MIX ? "MIX" : g_song.rec_src == REC_CHANNELS ? "CHANNELS" : "INPUT", g_rec_replace ? "REPLACE" : "OVERDUB");
         if (g_countin) ADD("  COUNT-IN %d", g_countin);
         int mc = atomic_load(&g_midi_clock);
         if (mc) ADD("%sMIDI CLOCK %s", SEP, mc == MCLK_SEND ? "SEND" : "FOLLOW");

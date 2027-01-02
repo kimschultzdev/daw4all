@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1 (in development)
+
+- New settings page RENDER: EXPORT AS WAV, TO SAMPLER, TO DRUM PAD, BOUNCE IN PLACE, FREEZE / UNFREEZE and REMOVE LAST OVERDUB. They work on the marked clips or the one under the cursor; the first three also on the loop range.
+- FREEZE keeps the notes, the lanes, the link and the channel strip. The release of a sound rings on past the end of the clip, and a frozen kick still triggers DUCK. A tempo change or a missing file brings the notes back.
+- RECORD SOURCE: ARMED CHANNELS records up to 16 channels at once, each into its own muted audio channel. The 3 minutes of recording time are shared between them.
+- Audio takes over an audio clip become overdubs (up to 6 on a clip), in files of their own. Going round the loop, passes are added (OVERDUB) or replaced (REPLACE). Takes without room go to a new channel.
+- Recordings are saved as 32-bit float WAV.
+- Fixed: exporting with the loop on repeated the loop instead of writing the song.
+- Fixed: REC could use the record source of the song that was open before.
+- Fixed: a note on the edge of an audio block could play twice, 6 dB too loud. This happened in songs with swing (1.3.4 and 1.3.5 too) and in every song in 1.4.0. Older swung songs lose those accidental double hits; nothing else in them changes.
+
 ## 1.4.0 (in development)
 
 - ROLL: per-note timing, chance, ratchets, conditions, accent and slide. MIDI export renders the first pass.

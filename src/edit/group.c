@@ -94,6 +94,7 @@ static void group_delete(const ArrGroup *set) {
 }
 
 static void group_transpose(const ArrGroup *set, int delta) {
+    for (int k = 0; k < set->count; k++) if (clip_ice(set->ids[k])) return;
     undo_named(0, "Transpose group");
     song_lock();
     for (int k = 0; k < set->count; k++) {

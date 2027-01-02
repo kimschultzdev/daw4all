@@ -47,6 +47,7 @@
 #include "edit/perform.c"
 #include "edit/record.c"
 #include "edit/browser.c"
+#include "edit/render.c"
 #include "edit/settings.c"
 #include "edit/actions.c"
 #include "edit/pointer.c"

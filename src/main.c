@@ -422,6 +422,7 @@ static int test_main(int lw, int lh) {
         edit_tick(g_vt);
         ext_clock_feed();
         audio_render(buf, per);
+        audio_test_input(per);
         midi_out_drain_log(g_midilog);
         if (g_wav) wav_write(buf, per);
     }

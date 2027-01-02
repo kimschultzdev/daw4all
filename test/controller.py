@@ -61,7 +61,7 @@ assert any(l.startswith('arm 0 0 0') for l in song('mix'))
 assert next(line for line in song('mix') if line.startswith('tp 0 ')).split()[2 + 26] == '1'   # P_COMP
 assert next(line for line in song('mix') if line.startswith('master ')).split()[6] == "31"
 # FN remap through the menu, persistence, a legacy custom map, and the old stock map.
-run('0:new,0:down=START,0:tap=X,0:up=START,0:tap=R1,0:tap=R1,0:tap=R1,'
+run('0:new,0:down=START,0:tap=X,0:up=START,0:tap=R1,0:tap=R1,0:tap=R1,0:tap=R1,'
     '0:tap=LEFT,0:tap=DOWN,0:tap=RIGHT,0:tap=B')
 mapping = data / 'mapping.conf'
 assert 'fn.A = MUTE' in mapping.read_text()

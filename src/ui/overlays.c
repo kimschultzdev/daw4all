@@ -27,8 +27,8 @@ static void draw_list_overlay(const char *title, int n, const char *(*row)(int, 
 }
 
 /* ---- settings: category tabs + rows --------------------------------------------------- */
-static const char *SET_TAB[SET_COUNT] = { "SONG", "RECORD", "THEME", "PADS", "MIDI / LINK" };
-static const char *SET_SUB[SET_COUNT] = { "save / load / tempo / key", "what gets recorded + record source",
+static const char *SET_TAB[SET_COUNT] = { "SONG", "RECORD", "RENDER", "THEME", "PADS", "MIDI / LINK" };
+static const char *SET_SUB[SET_COUNT] = { "save / load / tempo / key", "what gets recorded + record source", "clips and ranges to audio",
                                           "colours and contrast", "gamepad layers and mappings",
                                           "USB / WiFi MIDI and Ableton Link" };
 static void draw_settings(void) {

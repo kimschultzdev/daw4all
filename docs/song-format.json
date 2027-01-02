@@ -141,8 +141,8 @@
       "tag": "clip",
       "count": "any",
       "fields": ["number", "channel", "kind: 0 notes, 1 audio", "start tick", "length in ticks", "audio file number"],
-      "added_later": [{"since": "1.4.0", "fields": ["optional mute: 1 muted, absent or 0 plays"]}],
-      "about": "Starts a clip; the lines up to the next clip belong to it. Tracks and channels count from 0."
+      "added_later": [{"since": "1.4.0", "fields": ["optional mute: 1 muted, absent or 0 plays"]}, {"since": "1.4.1", "fields": ["frozen: the tempo in 1/100 BPM it was rendered at, 0 = not frozen", "ring: clip length in ticks at which the audio sounds on past the end, 0 = never", "up to 6 overdubs as file:tick, the tick counted from the clip start"]}],
+      "about": "Starts a clip; the lines up to the next clip belong to it. Tracks and channels count from 0. A frozen clip has kind 1 and keeps its note lines: older versions play its audio."
     },
     {
       "tag": "source",

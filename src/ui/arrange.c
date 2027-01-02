@@ -369,8 +369,10 @@ static void draw_arrange(void) {
         int top = h > u * 2 ? u * 3 / 5 : 3;
         fill(vx + 1, y, vw - 2, top, mixc(BG, tc, 0.6f));
         if (top > 6 && w > u * 2) {
-            char cn[48];
+            char cn[64], fz[48];
             const char *nm = c->kind == CLIP_AUDIO && c->sample >= 0 ? g_samples[c->sample].name : g_song.tr[c->track].name;
+            if (c->frozen) { snprintf(fz, sizeof fz, "FROZEN %s", g_song.tr[c->track].name); nm = fz; }
+            else if (c->ndub) { snprintf(fz, sizeof fz, "+%d %.36s", c->ndub, nm); nm = fz; }
             if (c->link) snprintf(cn, sizeof cn, "%sL%d  %s", c->muted ? "M " : "", c->link, nm);
             else snprintf(cn, sizeof cn, "%s%s", c->muted ? "MUTE  " : "", nm);
             text_fit(F_BOLD, S_SM, x + 4 > lx ? x + 4 : lx + 2, y - 1, vw - 8, BG, cn);

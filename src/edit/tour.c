@@ -19,6 +19,7 @@ int rec_summary(char *b, int n) {
     if (g_song.rec_src == REC_NOTES)
         snprintf(b, n, "REC  notes%s into %s  \xC2\xB7  %s%s%s", sticks ? " + sticks" : "", who,
                  g_rec_replace ? "REPLACE" : "OVERDUB", g_rec_quant ? (g_rec_quant == 1 ? "  \xC2\xB7  1/32" : "  \xC2\xB7  unquantised") : "", extra);
+    else if (g_song.rec_src == REC_CHANNELS) snprintf(b, n, "REC  %s, each into an audio channel of its own%s", who, extra);
     else
         snprintf(b, n, "REC  %s into a new audio clip on %s%s", g_song.rec_src == REC_MIX ? "the mix" : "audio input",
                  g_song.tr[clampi(g_ui.track, 0, g_song.track_count - 1)].name, extra);

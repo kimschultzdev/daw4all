@@ -167,6 +167,7 @@ static void clip_drag(int x, int y) {
         g_ui.track = g_song.clip[D.ci].track; arr_seek(g_song.clip[D.ci].start);
         return;
     }
+    if (clip_ice(D.ci)) { D.kind = DR_NONE; return; }
     int left = D.kind == DR_CLIP_L, want = ptr_round(ptr_tick(x) - (left ? c->start : c->start + c->len)), extent = clip_source_end(c);
     if (!want) return;
     int start = c->start + (left ? want : 0), len = c->len + (left ? -want : want), off = c->region_start + (left ? want : 0);
@@ -174,7 +175,7 @@ static void clip_drag(int x, int y) {
     AudioEdit ed = c->ed;
     if (off < 0 || off + len > extent || off + len > UINT16_MAX || !clip_fits(c->track, start, len, D.ci) || (left && c->kind == CLIP_AUDIO && !audio_window(D.ci, want, -1, &ed))) return;
     if (!D.moved) { undo_named(0, left ? "Trim left" : "Trim right"); D.moved = 1; }
-    song_lock(); c->source_len = extent; c->start = start; c->len = len; c->region_start = off; c->ed = ed; song_unlock();
+    song_lock(); c->source_len = extent; c->start = start; c->len = len; c->region_start = off; c->ed = ed; if (left) clip_dubs_move(c, want); song_unlock();
     if (c->kind == CLIP_AUDIO) audio_clip_render(D.ci);
 }
 

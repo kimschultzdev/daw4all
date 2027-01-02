@@ -59,6 +59,15 @@ played = [n for t, n in playback(7)]
 assert played == [40, 42, 41, 43, 41, 42, 41, 43, 44], played
 print("groove: scheduler, loops and MIDI OK")
 
+# every note once, wherever the audio blocks fall: a boundary just past a note must not play it again
+for bpm in (120, 124, 128, 140, 150, 174):
+    for swing in (50, 58, 66):
+        song("\n".join(f"n {i*24} 12 {36+i} 90" for i in range(16)))
+        source.write_text(re.sub(r"(?m)^bpm .*", f"bpm {bpm}", source.read_text()).replace("\nclip 0", f"\nswing {swing}\nclip 0", 1))
+        played = [n for t, n in playback(3)]
+        assert played == list(range(36, 52)), (bpm, swing, played)
+print("groove: every note exactly once OK")
+
 def render(expr):
     song(f"n 0 24 36 127{expr}\nn 24 24 48 85")
     run(f"0:load={source},0.05:play,0.1:midiexport={d}/pair.mid", D4A_WAV=str(d / "pair.wav"))

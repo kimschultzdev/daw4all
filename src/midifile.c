@@ -66,7 +66,7 @@ int midi_file_export(const char *path, char *msg, int n) {
     if (!ev) { snprintf(msg, n, "Out of memory"); return -1; }
     for (int t = 0; t < g_song.track_count; t++) {
         int has = 0;
-        for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && g_song.clip[i].kind == CLIP_MIDI && g_song.clip[i].nnotes) has = 1;
+        for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].track == t && (g_song.clip[i].kind == CLIP_MIDI || g_song.clip[i].frozen) && g_song.clip[i].nnotes) has = 1;
         if (has) ntracks++;
         else if (g_song.tr[t].gen) gen_only++;
     }
@@ -92,7 +92,7 @@ int midi_file_export(const char *path, char *msg, int n) {
         int ch = track_kit(trk) ? 9 : -1;
         for (int i = 0; i < g_song.clip_top; i++) {
             const Clip *c = &g_song.clip[i];
-            if (!c->used || c->muted || c->track != t || c->kind != CLIP_MIDI) continue;
+            if (!c->used || c->muted || c->track != t || (c->kind != CLIP_MIDI && !c->frozen)) continue;
             for (int j = 0; j < c->nnotes; j++) {
                 const Note *no = &c->notes[j];
                 if (!clip_in_window(c, no->t) || !note_fires(c, no, 0)) continue;
