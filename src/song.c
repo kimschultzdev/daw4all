@@ -560,7 +560,9 @@ static int sample_used(const Song *s, int i) {
 static uint8_t g_hold[MAX_SAMPLES];
 void sample_hold(int i) { if (i < 0) memset(g_hold, 0, sizeof g_hold); else if (i < MAX_SAMPLES) g_hold[i] = 1; }
 static int made_here(const char *n) { return !strncmp(n, "freeze-", 7) || !strncmp(n, "gen-", 4) || !strncmp(n, "kit-", 4); }       /* frozen clips, made hits, the pads of a kit looked at in the menu */
-static int freeze_idle(int i) { return !g_hold[i] && made_here(base_name(g_samples[i].path)) && !sample_used(&g_song, i); }
+const Track *g_sample_keep;
+static int kept(int i) { if (g_sample_keep) for (int p = 0; p < SA_PRESETS; p++) for (int k = 0; k < SA_PADS; k++) if (g_sample_keep->sa_slot[p][k] == i + 1) return 1; return 0; }
+static int freeze_idle(int i) { return !g_hold[i] && !kept(i) && made_here(base_name(g_samples[i].path)) && !sample_used(&g_song, i); }
 static int in_history(int i) {
     for (int k = 0; g_undo && k < u_n; k++) if (sample_used(g_undo[(u_top + UNDO_N - 1 - k) % UNDO_N], i)) return 1;
     for (int k = 0; g_redo && k < r_n; k++) if (sample_used(g_redo[(r_top + UNDO_N - 1 - k) % UNDO_N], i)) return 1;

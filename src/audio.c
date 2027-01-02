@@ -417,6 +417,21 @@ static uint64_t sm_mask(int engine, int wave) {
     }
     return mask[engine < NENGINES ? engine : 0][wave ? 1 : 0];
 }
+/* What makes the channel a different instrument: everything else is a setting of the one it has. */
+extern float g_cut_last[MAX_TRACKS][2]; void synth_track_cut(int t);
+static float cut_tail[MAX_TRACKS][2]; static uint32_t cut_id[MAX_TRACKS]; static float cut_trim[MAX_TRACKS];
+static void instrument_changed(int t, const Track *tr) {
+    uint32_t id = tr->engine | (uint32_t)tr->voice << 4 | (uint32_t)(tr->wave != 0) << 8 | (uint32_t)(tr->engine == ENG_MIDI ? 0 : tr->preset) << 9;
+    if (smp_track(tr) || tr->wave) id = id * 31 + tr->wsound;
+    if (smp_track(tr) && !tr->wsound) id = id * 31 + tr->sa_slot[0][0];
+    if (tr->engine == ENG_SA) for (const char *c = tr->kitname; *c; c++) id = id * 31 + (uint8_t)*c;
+    const float trim = mix_state.trim[t];
+    if (sm_init && id != cut_id[t]) {
+        for (int c = 0; c < 2; c++) { cut_tail[t][c] += g_cut_last[t][c] * (trim > 0 ? cut_trim[t] / trim : 1); g_cut_last[t][c] = 0; }
+        synth_track_cut(t);
+    }
+    cut_id[t] = id; cut_trim[t] = trim;
+}
 static void smooth_params(int t, const Track *tr, float a) {
     int wave = smp_track(tr) ? -1 - tr->wsound : wave_live(t);
     int snap = !sm_init || sm_eng[t] != tr->engine || sm_pre[t] != tr->preset || sm_wave[t] != wave;
@@ -459,6 +474,7 @@ static void update_params(int locked, int n) {
     for (int t = 0; t < s->track_count; t++) {
         const Track *tr = &s->tr[t];
         mix_state.muted[t] = !g_only && (tr->mute || (any_solo && !tr->solo));
+        instrument_changed(t, tr);
         g_teng[t] = tr->engine; g_tvoice[t] = tr->voice;
         if (tr->engine == ENG_SA) synth_sa_snapshot(t, tr);
         if (smp_track(tr)) smp_snapshot(t, tr);
@@ -658,6 +674,11 @@ static void render_tracks(int tracks, int n) {
         tvoices[t] = 1;
     }
     for (int t = 0; t < tracks; t++) if (lite_end(t, tbuf[t][0], tbuf[t][1])) tvoices[t] = 1;
+    for (int t = 0; t < tracks; t++) for (int c = 0; c < 2; c++) {            /* the old instrument goes to zero in 5 ms instead of at once: no click */
+        float x = cut_tail[t][c];
+        if (x != 0) { const float k = expf(-1.f / (.0012f * g_rate)); for (int i = 0; i < n; i++) tbuf[t][c][i] += x *= k; cut_tail[t][c] = fabsf(x) < 1e-5f ? 0 : x; tvoices[t] = 1; }
+        g_cut_last[t][c] = tvoices[t] ? tbuf[t][c][n - 1] : 0;
+    }
 }
 
 static void render_seg(float *out, int n) {
@@ -923,12 +944,13 @@ void audio_render(float *out, int frames) {
     /* Refresh voice parameters before the first live note on a new instrument.
      * Keep queue order (including stop/locate) and never wait on the UI. */
     Cmd c;
-    int refreshed = 0;
-    while (cmd_recv(&c)) {
-        if (!refreshed && c.type == CMD_NOTE_ON && song_trylock()) {
+    static Cmd held; static int waits;                     /* a note whose instrument could not be read: first in the next block */
+    while (waits || cmd_recv(&c)) {
+        if (waits) { c = held; waits = 0; }
+        if (c.type == CMD_NOTE_ON) {                       /* every one: the instrument may have changed since the last */
+            if (!song_trylock()) { held = c; waits = 1; break; }
             update_params(1, 0);
             song_unlock();
-            refreshed = 1;
         }
         apply(&c);
     }

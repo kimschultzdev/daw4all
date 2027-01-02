@@ -292,6 +292,7 @@ typedef struct {
     uint8_t *peaks;        /* waveform overview for drawing: one peak per PEAK_FRAMES frames, 0..255 */
     int    npeaks;
 } Sample;
+extern const Track *g_sample_keep;       /* the channel as it was when the preset menu opened: its files stay, too */
 void sample_hold(int i);                 /* this entry stays until sample_hold(-1): nothing in the song points at it yet */
 int  sample_write(const char *path, const Sample *s);      /* 1 = written, 32-bit float WAV */
 void sample_refresh(const char *path);   /* the file changed: read it again if the pool has it */

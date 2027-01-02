@@ -882,7 +882,7 @@ static void draw_plugins(void) {
                 text_r(F_SEMI, S_SM, right, vcen(S_SM, yy, rh - 2), on ? TEXT : FAINT, s);
                 width -= (int)text_w(F_SEMI, S_SM, s) + p;
             }
-            text_fit(on ? F_BOLD : F_SEMI, S_MD, tx, vcen(S_MD, yy, rh - 2), width, on ? TEXT : DIM,
+            text_fit(on ? F_BOLD : F_SEMI, S_MD, tx, vcen(S_MD, yy, rh - 2), width, on ? TEXT : c == 1 && !plg_count(plug, i) ? FAINT : DIM,
                      c == 0 ? PLG_NAME[i] : c == 1 ? plg_cat_name(plug, i) : plg_name(plug, plg_id(plug, cat, i)));
         }
         if (cnt > rows) {

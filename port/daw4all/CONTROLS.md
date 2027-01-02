@@ -175,7 +175,7 @@ sound and can be relinked in SETTINGS > SONG. Imports use the first three minute
 
 1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLER** in the PLUGIN column, then a category: PIANO, ORGAN,
    STRINGS, BRASS, WINDS, GUITAR, MALLETS, BASS, CHORDS, VOICE, LOOPS, FX, SF2, MY SOUNDS, or YOUR FILES (the audio files of the song). SF2 and MY SOUNDS show when there is something in them.
-   FAVORITES and RECENT come last: **X** on a preset marks it as a favorite, or takes the mark away.
+   FAVORITES and RECENT come last: **X** on a preset marks it as a favorite, or takes the mark away. Empty categories are grey and skipped.
 2. **SAMPLE FILE** (bottom row), or X anywhere, opens the browser: a WAV, MP3 or FLAC becomes the instrument.
 3. The d-pad moves between the panels and the lit one has the sticks. A shows the next knobs, B gives the four knobs under
    the sticks back to the sound, hold A + d-pad turns two of them, Y plays a note.

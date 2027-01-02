@@ -317,7 +317,7 @@ int wave_apply(Track *tr, int t, int i) {
     unsigned char k[WAVE_KNOBS];
     if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, 1, k)) return 0;
     int e = wave_preset_cat(i);
-    if (tr->engine != e) { tr->engine = (uint8_t)e; tr->preset = 0; }
+    tr->engine = (uint8_t)e; tr->preset = 0;
     tr->bank = 1; tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
     for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
     tr->trim = (int8_t)sound_trim(tr); tr->voice = 1;
@@ -907,7 +907,9 @@ void synth_note_off(int t, int note) {
         if (note < 0) { midi_held_off(t, -1, 0, -1); for (int k = 0; k < 128; k++) midi_out_note(ch, midi_note_for(t, k, p), 0, 0); }
     }
 }
+float g_cut_last[MAX_TRACKS][2];     /* audio.c: the last sample of every channel, for the fade when its instrument changes */
 void synth_all_off(int hard) {
+    if (hard) memset(g_cut_last, 0, sizeof g_cut_last);
     memset(sa_turn, 0, sizeof sa_turn);      /* the takes start over with the song */
     wave_all_off(-1, hard);
     lite_all_off(-1, hard); smp_all_off(-1, hard);
@@ -931,6 +933,13 @@ void synth_track_off(int t) {
     for (int i = 0; i < NGHOST; i++) if (G[i].track == t) G[i].st = ST_OFF;
     midi_live_off(t, -1);
     if (g_teng[t] == ENG_MIDI) { midi_held_off(t, -1, 0, 0); midi_out_cc(1 + (int)(g_tp[t][P_M1] * 15), 123, 0); }
+}
+/* another instrument on the channel: what the last one still plays ends here. Nobody else may read the new settings */
+void synth_track_cut(int t) {
+    wave_all_off(t, 1); lite_all_off(t, 1); smp_all_off(t, 1);
+    for (int i = 0; i < MAXV; i++) if (V[i].track == t) V[i].st = ST_OFF;
+    for (int i = 0; i < NGHOST; i++) if (G[i].track == t) G[i].st = ST_OFF;
+    midi_held_off(t, -1, 0, 0); midi_live_off(t, -1);
 }
 /* test: LITE voices still held (gate < 0, not releasing) */
 int synth_held(void) { int n = lite_held() + smp_held(); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF && V[i].st != ST_REL && V[i].gate < 0; return n; }

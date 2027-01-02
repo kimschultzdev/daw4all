@@ -1,6 +1,16 @@
 # Changelog
 
-## 1.4.2 (in development)
+## 1.4.3 (in development)
+
+Changing the instrument of a channel:
+- Notes of the old instrument went on ringing with the settings of the new one. They now fade out in 5 ms.
+- A preview could start on the instrument before it.
+- Settings of pads and slices, and the file of a SAMPLER channel, could end up on the next kit. A factory kit could keep the pads of a kit from MY KITS. A new instrument now starts as its preset is; going back with B or undo still brings back your own settings.
+- PRESETS could show one plugin while the channel played another, when FAVORITES, RECENT or another category was empty. Empty categories are grey and the cursor goes over them.
+- Taking the mark off a favorite in FAVORITES left the cursor on another sound than the one playing.
+- B in PRESETS also ends the preview.
+
+## 1.4.2
 
 - SF2 (SoundFont 2) files in `data/sf2/`: every preset is a SAMPLER instrument in the category SF2. Key and velocity ranges, layers, tuning, volume, pan, loudness envelopes and loops per zone; cutoff and vibrato per preset. Not read: modulation envelopes, modulators, effects, choke groups, compressed SF3.
 - New settings page SLICE. FIND SLICES by ATTACKS with a SENSITIVITY, or on a GRID, 8 to 64 of them; SPLIT, MERGE and MOVE single slices.
