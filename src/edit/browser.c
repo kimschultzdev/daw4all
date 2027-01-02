@@ -125,7 +125,7 @@ static void br_pick(const char *name) {
     if (g_ui.browse_for == 1) {                               /* the SAMPLER engine plays pool entries in load order */
         int idx = 0;
         for (int i = 0; i < si; i++) if (g_samples[i].data) idx++;
-        undo_push(0); set_param(g_ui.track, P_M1, (idx * 127 + MAX_SAMPLES - 2) / (MAX_SAMPLES - 1));
+        undo_push(0); set_param(g_ui.track, P_M1, (idx * 127 + OLD_SAMPLES - 2) / (OLD_SAMPLES - 1));
         ui_toast("%s on %s", g_samples[si].name, g_song.tr[g_ui.track].name);
         return;
     }

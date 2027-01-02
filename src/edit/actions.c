@@ -114,8 +114,18 @@ static void page_open(int tab) {
         if (!clip_in_window(c, g_ui.step * STEP_TICKS)) g_ui.step = c->region_start / STEP_TICKS;
     }
 }
-void do_action(int a) {
+/* another channel, or fewer slices: the selected pad stays one that is there */
+static void pads_clamp(void) {
+    const int t = g_ui.track; if (t < 0 || t >= g_song.track_count) return;
+    const Track *tr = &g_song.tr[t]; const int sl = smp_slices(tr), n = sl ? smp_slice_count(tr) : SA_PADS, banks = pad_banks(tr, n);
+    if (g_ui.sa_pad >= (sl && n > SA_PADS ? n : SA_PADS)) { g_ui.sa_pad %= SA_PADS; g_ui.sa_bank = g_ui.sa_pad / 8; }
+    if (g_ui.sa_bank >= banks) g_ui.sa_bank = g_ui.sa_pad / 8 < banks ? g_ui.sa_pad / 8 : 0;
+}
+static void action_of(int a);
+void do_action(int a) { action_of(a); pads_clamp(); }
+static void action_of(int a) {
     g_ui.dirty = 1; g_act_at = now_seconds();
+    if (a == ACT_LIVE_ARM || a == ACT_LIVE_CLEAR) { if (!g_ui.overlay) live_record_action(a); return; }
     if (a == ACT_PANIC) { cmd_send((Cmd){ CMD_PANIC }); ui_toast("All voices off"); return; }
     if (g_ui.mat_pick) { matrix_pick_action(a); return; }
     if ((a >= ACT_ARM && a <= ACT_PADS) || a == ACT_HOLD_LEFT || a == ACT_HOLD_RIGHT) { if (!g_ui.overlay) channel_action(a); return; }
@@ -136,6 +146,10 @@ void do_action(int a) {
         || ((a == ACT_TRACK_PREV || a == ACT_TRACK_NEXT) && !g_ui.overlay)) { transport_action(a); return; }
     if (g_ui.overlay == OV_BROWSER) { browser_action(a); return; }
     if (g_ui.overlay == OV_SETTINGS) { settings_action(a); return; }
+    if (g_ui.overlay == OV_INSERT) {
+        if (a != ACT_TAB_PREV && a != ACT_TAB_NEXT) { insert_action(a); return; }
+        insert_action(ACT_BACK);  /* stop band audition before leaving MIX */
+    }
     if (g_ui.overlay == OV_PLUGINS) { plugins_action(a); return; }
     if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) { page_open((g_ui.tab + (a == ACT_TAB_NEXT ? 1 : NTABS - 1)) % NTABS); return; }
     if (a == ACT_ZOOM_OUT || a == ACT_ZOOM_IN) {

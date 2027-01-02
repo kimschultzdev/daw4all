@@ -228,7 +228,7 @@ def hanging():
         if m[0] >> 4 == 9 and m[2]: held.add((m[0] & 15, m[1])); ons.append(m[0] & 15)
         elif m[0] >> 4 in (8, 9): held.discard((m[0] & 15, m[1]))
     return ons, held
-s, end = taps(0.3, "X " + "DOWN " * 15 + "A", 0.04)     # faster than a preview note lasts
+s, end = taps(0.3, "X " + "DOWN Y " * 15 + "A", 0.04)     # Y plays each, faster than a note lasts
 run(f"{start},0:plug=7/0,0.1:param=1/2/80,{s},{end:.2f}:save=@/chan", end + 1, D4A_MIDILOG=str(LOG))
 c = Ch("chan", 1)
 assert c.engine == 7 and c.p[0] * 15 // 127 == 15 and c.p[2] == 80, c.p[:4]

@@ -166,7 +166,7 @@ static void draw_shortcuts(void) {
         if (order[i] < 0) continue;
         int b = order[i], a = pad_action_for(l, b), xx = x + w/2*(i%2) + u/2, yy = y+3*p+rh*(1+i/2);
         int on = (a == ACT_ARM && tr->armed) || (a == ACT_SOLO && tr->solo) || (a == ACT_MUTE && tr->mute) ||
-                 (a == ACT_LOOP && g_song.loop_on) || (a == ACT_RECORD && g_ui.rec) ||
+                 (a == ACT_LOOP && g_song.loop_on) || (a == ACT_RECORD && g_ui.rec) || (a == ACT_LIVE_ARM && g_ui.live_arm) ||
                  (a == ACT_METRONOME && atomic_load(&g_play.metronome));
         int lit = on || g_pad.down[b];
         rbox(xx,yy,3*u,rh-p,u/5,lit ? c : LINE);
@@ -281,7 +281,15 @@ static void draw_hints(void) {
         int audio = g_ui.clip >= 0 && g_song.clip[g_ui.clip].used && g_song.clip[g_ui.clip].kind == CLIP_AUDIO;
         if (g_ui.overlay == OV_BROWSER) { a = "open"; bb = "back"; xx = "close"; }
         else if (g_ui.overlay == OV_SETTINGS) { a = g_ui.set_page == SET_PAD ? "reset button" : "choose"; bb = "back"; ha = NULL; }
-        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, kbd("L2 / R2", "-  =", "1 / 2"), "jump 8", DIM); }
+        else if (g_ui.overlay == OV_INSERT) {
+            int k = g_ui.ov_sel - 1;
+            a = k < 0 ? "apply" : "reset"; bb = "close";
+            if (k >= INS_WET && k != INS_MATCH) xx = "point";
+            if (k < 0 && ins_preset >= INS_FACTORY) yy = "store";
+            if (insert_band(k) >= 0) yy = ins_listen < 0 ? "audition" : "end solo";
+            x = hint_chip(x, cy, ch, "D-PAD", "select / change", DIM);
+        }
+        else if (g_ui.overlay == OV_PLUGINS) { a = "keep"; bb = "cancel"; yy = "listen"; if (g_ui.pb_col == 2) xx = "favorite"; if (g_ui.pb_col) x = hint_chip(x, cy, ch, kbd("L2 / R2", "-  =", "1 / 2"), "jump 8", DIM); }
         else switch (g_ui.tab) {
         case TAB_ARRANGE:
             if (g_ui.arr_env) { a = "point"; bb = "delete point"; xx = "parameter"; yy = "done"; ha = "value/move"; }
@@ -302,10 +310,15 @@ static void draw_hints(void) {
             if (sa && pn >= 4) a = pn == 4 ? kit ? "pad / kit" : "pads" : pn == 5 ? kit ? "reset pad" : "factory" : "load file";
             const int smp = surface && smp_track(&g_song.tr[g_ui.track]), sl = smp && smp_slices(&g_song.tr[g_ui.track]);
             if (smp && pn >= 5) a = pn == 7 ? "load file" : "switch"; else if (smp && pn == 2) a = g_ui.syn_knob_bank % 2 ? "loudness" : "filter env";
-            const int cells = surface && pn >= 4 && is_wave_track(g_ui.track); if (cells) a = "open";
+            const int cells = surface && pn >= 4 && pn < WAVE_FIRST && is_wave_track(g_ui.track); if (cells) a = "open";
             bb = cells ? "" : sa && pn >= 4 ? pn == 6 ? "factory" : "" : surface ? "reset 4" : "reset";
             xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets";
             yy = "listen"; ha = sa && pn == 0 && kit ? "pick pad" : surface && !(sa && pn >= 4) ? "2 knobs" : surface ? NULL : "change";
+            if (cells) ha = NULL;
+            if (surface && pn >= WAVE_FIRST && is_wave_track(g_ui.track)) {
+                static const char *windows[] = { "next: 2-5", "next: 3-6", "next: 1-4" };
+                a = windows[g_ui.syn_knob_bank % 3];
+            }
             if (smp) { bb = pn == 7 ? "" : pn >= 5 ? "reset" : "reset 4"; ha = pn == 0 ? sl ? "pick slice" : "pick key" : pn < 5 ? "2 knobs" : NULL; }
             break;
         }
@@ -328,7 +341,7 @@ static void draw_hints(void) {
         case TAB_MIX: {
             int r = g_ui.mix_row, ch = g_ui.mix_ch;
             int knob = r < 7 || r >= 11;
-            a = ch == MIX_ADD ? "add channel" : ch < 0 ? (r == MIX_FX_TYPE && ch != MIX_MASTER ? "next effect" : "") : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : "";
+            a = ch == MIX_ADD ? "add channel" : ch < 0 ? (r == MIX_FX_TYPE && ch != MIX_MASTER ? "next effect" : "") : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : (r == 3 || r == 4 || r == 11) ? "inserts" : "";
             bb = ch == MIX_ADD ? "" : knob ? "reset" : ""; xx = ch >= 0 ? "automation" : ch == MIX_FX_A || ch == MIX_FX_B ? "next effect" : ""; yy = ch >= 0 ? "listen" : ""; ha = ch == MIX_ADD ? NULL : ch >= 0 && r == 12 ? "depth / sticks key" : knob || ch < 0 ? "change" : NULL;
             break;
         }

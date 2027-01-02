@@ -174,14 +174,15 @@ sound and can be relinked in SETTINGS > SONG. Imports use the first three minute
 ## SYNTH · SAMPLER
 
 1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLER** in the PLUGIN column, then a category: PIANO, ORGAN,
-   STRINGS, BRASS, WINDS, GUITAR, MALLETS, BASS, CHORDS, VOICE, LOOPS, FX, or YOUR FILES (the audio files of the song).
+   STRINGS, BRASS, WINDS, GUITAR, MALLETS, BASS, CHORDS, VOICE, LOOPS, FX, SF2, MY SOUNDS, or YOUR FILES (the audio files of the song). SF2 and MY SOUNDS show when there is something in them.
+   FAVORITES and RECENT come last: **X** on a preset marks it as a favorite, or takes the mark away. Empty categories are grey and skipped.
 2. **SAMPLE FILE** (bottom row), or X anywhere, opens the browser: a WAV, MP3 or FLAC becomes the instrument.
 3. The d-pad moves between the panels and the lit one has the sticks. A shows the next knobs, B gives the four knobs under
    the sticks back to the sound, hold A + d-pad turns two of them, Y plays a note.
 4. **PLAY AS** (bottom row, A switches):
    - **KEYBOARD**: the recording over the keys, as long as a key is held. LOOP repeats the green part: OFF, FORWARD or PING-PONG.
    - **ONE SHOT**: every note plays to the end, however short it is.
-   - **SLICES**: the recording in up to 16 parts, one per key from C2, on sixteen pads.
+   - **SLICES**: the recording in up to 16 parts, one per key from C2, on sixteen pads. Settings > SLICE cuts up to 64.
 5. **SAMPLE**: START, END, LOOP, LOOP START, LOOP END and CROSSFADE, which blends the end of the loop into its start.
    The white line is the newest note. Gray is what does not play.
 6. **KEYS**: every box is one recording, its keys across and how hard you play upwards. Hold A + d-pad picks a key and plays it
@@ -206,6 +207,7 @@ Each channel has its own instrument, saved with the song:
 - **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — 104 instruments, or a file of your own (below) · **MIDI** — channels 1-16.
 
 **Left/right** on the first row changes the instrument, on the second row the sound. **A** on either opens the preset menu.
+Changing sounds is silent, here and in the menu: **Y** plays the one you are on.
 
 - **Preset menu: PLUGIN | CATEGORY | PRESET.** Left/right changes column, up/down moves, **L2/R2** jump 8. The sound loads
   and plays as you move. **A** keeps it (one undo step), **B** puts the channel back exactly as it was.
@@ -222,7 +224,8 @@ Each channel has its own instrument, saved with the song:
 - **OUTPUT:** what the channel plays now, with LEVEL, PAN and the two sends · **TONE:** the strip's EQ curve and COMP.
 - Below: **PRESETS**, **MATRIX** and **ENGINE** (how many channels may use WAVE4ALL). A opens them.
 
-The sticks, A, B and hold A work as on the LITE page.
+- Keep pressing **Down** to scroll through two oscillators, two filters, AMP ENV, ENV 2, two LFOs, distortion, chorus, delay and reverb. **Left/Right** changes panel. The bar at the right shows your position.
+- In each six-knob panel, **A** cycles the four stick axes through 1–4, 2–5 and 3–6. **B** resets those four. Hold A and use the D-pad for the first two marked knobs. The graphs show base settings. NOT ROUTED means the patch has no destination for that source. Edits belong to the song, not the original preset.
 
 **The LITE page.** Panels: OSCILLATORS, FILTER, AMP ENVELOPE, FILTER ENVELOPE, LFO 1, LFO 2 and VOICE. The pictures are drawn
 from the settings: what you see is what plays.
@@ -255,6 +258,8 @@ bar beside them moves with the source.
 - In a list: left/right or L1/R1 change category, up/down moves, A chooses, B leaves.
 
 ## MIX
+
+**Channel inserts:** tap A on EQ LO, MID or HI. Up/down selects a setting, left/right changes it, A resets it and B closes. Reorder the three processors, match gain automatically or blend the chain with Wet. On a parametric band, Y isolates it for listening. On Load preset, A applies the selection; Y stores a chain in User A or B. X adds/removes an automation point; while stopped, L2/R2 move by a sixteenth. L1/R1 leave for the next DAW tab. Master LUFS-M measures the last 400 ms.
 All channels side by side, each as wide as the others, with **FX A**, **FX B** and **MASTER** always in place on the right.
 When there are more channels than fit, the row scrolls: left/right walks through it, **L2 / R2** jump a screen.
 The **+** strip after the last channel adds one (A).
@@ -292,6 +297,9 @@ A channel: COMP · DUCK · SEND A · SEND B · EQ LO · EQ MID · EQ HI · PAN �
 An effect nobody sends to costs no time.
 
 ## PERFORM
+
+**Live FX:** SELECT + L3 arms or disarms stick recording. Play and move the sticks here, or hold L2 in ARRANGE to record throws and effects. Centre the sticks, disarm and rewind to hear it. SELECT + R3 clears the recorded lane (undoable). Full mix renders include it.
+
 Clips on top, the live effects below, and four boxes beside the clips. The d-pad moves between all of them: down past the last
 channel reaches the effects, right past the last clip the boxes.
 
@@ -342,6 +350,34 @@ Open and closed hats cut each other off.
 its MIX strip) adds a stick -> parameter pair and arms it. While recording, stick moves are
 written into the clip under the playhead, or into the channel's AUTOMATION lane where it
 has no clip. MATRIX changes the source, destination and amount.
+
+## SLICE: cut sounds, fill pads, keep them
+**START + X**, then **R1** to SLICE. It works on the SAMPLER channel you are on. On an audio clip in ARRANGE, **A** on
+SOUND slices it on a new channel. **Y** listens.
+
+| Row | Does |
+|---|---|
+| FIND SLICES | Left/right: ATTACKS or GRID. A cuts |
+| SENSITIVITY | Higher finds softer and closer hits. It cuts again as you change it |
+| SLICES | Up to 8, 16, 32 or 64 |
+| SLICE | Left/right picks one and plays it |
+| MOVE ITS START | 2 ms a step, faster while held |
+| SPLIT IT | At its next attack, else in the middle. Both keep its settings |
+| MERGE WITH THE NEXT | Keeps the settings of the first |
+| TO PATTERN | A clip that plays them: AS PLAYED or ON THE GRID. At the cursor's bar, or the next free place |
+| TAKE GROOVE | Reads how late and how loud each 1/16 of the sound is |
+| APPLY GROOVE | Onto the marked clips (A + R1 in ARRANGE) or the one under the cursor, by the percentage shown |
+| RECORD TO PADS | AUDIO INPUT or THE MIX. A starts, play up to 16 hits, A ends. B throws it away. One minute at most |
+| GENERATE HIT | Left/right picks the pad, also for RECORD TO PADS. Each A makes another one |
+| GENERATE KIT | Left/right picks the style. All 16 pads |
+| SAVE SOUND / SAVE KIT | Up/down letter, left/right moves, A saves. Into PRESETS > MY SOUNDS or MY KITS |
+
+L2 / R2 go through all slices on the SAMPLER page, and through the banks in PERFORM. Turning CUT there goes back to the
+automatic cuts. Changing the sound of a channel removes its cuts.
+
+**SF2 files:** copy them to `ports/daw4all/data/sf2/` and start daw4all again. They are in PRESETS > SAMPLER > SF2, named
+PRESET / FILE. A song needs the file to play them. Your own sounds are in `data/instruments/`, your kits in `data/kits/`:
+to remove one, delete its files.
 
 ## RENDER: clips and ranges to audio
 **START + X**, then **R1** to RENDER. Up/down picks a row, **A** does it. It works on the marked clips (hold A + R1 in
@@ -397,6 +433,7 @@ SETTINGS opens on **SONG**. **L1 / R1** switch categories:
 - **RECORD** — `RECORD SOURCE` (NOTES + STICKS / THE MIX / AUDIO INPUT / ARMED CHANNELS), count-in, loop
   recording (OVERDUB / REPLACE), record quantise and what each does.
   This is where to check or change the source that AUTO selects.
+- **SLICE** — cut sounds, groove, pads, save your own: see above.
 - **RENDER** — clips and ranges to audio, freeze, overdubs: see above.
 - **THEME** — how it looks. **THEME**: DAW DARK, MIDNIGHT, FOREST, MONO, SUNSET, DAW LIGHT, PAPER, DAYLIGHT, NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA.
   **UI SIZE**: from 25 to 200 %, as far as the screen allows. Small shows more channels, bars and notes at once, big reads from further away.

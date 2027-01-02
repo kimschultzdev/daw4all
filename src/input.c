@@ -176,6 +176,7 @@ int pad_action_for(int layer, int b) {
             [B_UP]=ACT_UP, [B_DOWN]=ACT_DOWN, [B_LEFT]=ACT_LEFT, [B_RIGHT]=ACT_RIGHT
         },
         [TAB_PERFORM] = {
+            [B_L3]=ACT_LIVE_ARM, [B_R3]=ACT_LIVE_CLEAR,
             [B_A]=ACT_OK, [B_B]=ACT_BACK, [B_X]=ACT_ALT, [B_Y]=ACT_MENU,
             [B_L2]=ACT_ZOOM_OUT, [B_R2]=ACT_ZOOM_IN,
             [B_L1]=ACT_TRACK_PREV, [B_R1]=ACT_TRACK_NEXT,

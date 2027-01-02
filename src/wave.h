@@ -10,6 +10,20 @@ extern "C" {
 #define WAVE_NAME 64          /* longest sound name a song keeps, with the 0 */
 #define WAVE_MAX_TRACKS 16
 
+/* The first seven panels are the performance controls, strip and shortcuts.
+ * Each subsequent module has six slots. Slot numbers are part of the song format. */
+enum { WAVE_FIRST = 7, WAVE_MODULES = 12, WAVE_SLOTS = WAVE_MODULES * 6,
+       WAVE_PANELS = WAVE_FIRST + WAVE_MODULES, WAVE_PARAM = 500 };
+typedef struct { unsigned char slot[WAVE_SLOTS]; } WaveEdits; /* zero = exact preset, else value + 1 */
+int wave_alias(int t, int slot);    /* shared performance knob or -1 */
+int wave_setting(int t, int slot, const WaveEdits *ed, const unsigned char *knobs);
+int wave_steps(int t, int slot);     /* 0 = continuous */
+const char *wave_label(int t, int slot);
+void wave_value_text(int t, int slot, const WaveEdits *ed, const unsigned char *knobs, char *out, int n);
+void wave_graph(int t, int module, const WaveEdits *ed, const unsigned char *knobs,
+                float *points, int n, char *info, int len);
+void wave_snapshot(int t, const WaveEdits *ed);  /* audio: before dispatching render jobs */
+
 /* UI thread */
 int  wave_init(int rate, int max_tracks, const char *preset_dir);   /* presets found */
 void wave_set_max(int n);

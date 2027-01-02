@@ -311,10 +311,13 @@ static void run_cmd(char *c) {
     else if (IS("sounds")) {    /* the whole preset menu: plugin/category/row, engine, name */
         for (int pl = 0; pl < NPLG; pl++) for (int c = plg_cats(pl) > 1; c < plg_cats(pl); c++) for (int i = 0; i < plg_count(pl, c); i++)
             d4a_log("test: menu %d/%d/%d | %d | %d | %s", pl, c, i, plg_cat_engine(pl, c), plg_id(pl, c, i) % 256, plg_name(pl, plg_id(pl, c, i))); }
+    else if (IS("lufs")) d4a_log("test: LUFS-M x10 %d", master_lufs10());
     else if (IS("peaks")) {     /* the loudest sample of every channel and the master since the last time, in dB */
         char s[240] = ""; for (int t = 0; t < NMETERS; t++) { if (t >= g_song.track_count && t < MAX_TRACKS) continue;
             float pk = atomic_exchange(&g_play.peak[t], 0) / 1000.f; snprintf(s + strlen(s), sizeof s - strlen(s), " %.1f", pk > 0 ? 20 * log10f(pk) : -99.f); }
         d4a_log("test: peaks%s", s); }
+    else if (IS("pstate")) { const Track *tr = &g_song.tr[g_ui.track]; const int id = plg_id(g_ui.pb_plug, g_ui.pb_cat, g_ui.pb_pre);      /* the preset menu: what it shows, what the channel has */
+        d4a_log("test: pstate shown[%s %s] has[%s %s]", PLG_NAME[clampi(g_ui.pb_plug, 0, NPLG - 1)], plg_name(g_ui.pb_plug, id), PLG_NAME[plg_of(tr)], plg_track_name(tr)); }
     else if (IS("setpage")) { g_ui.set_page = atoi(v); g_ui.ov_sel = 0; }
     else if (IS("stick")) { sscanf(v, "%d.%d", &x, &y); if (x >= 0 && x < 4) atomic_store(&g_play.stick[x], y); }
     else if (IS("demo"))  { song_demo(); demo_load_audio(); track_clamp_ui(); }
@@ -347,7 +350,7 @@ static void run_cmd(char *c) {
     else if (IS("midiimport")) { char m[240]; int k = midi_file_import(v, 0, m, sizeof m); track_clamp_ui(); d4a_log("test: midiimport %d: %s", k, m); }
     else if (IS("uisize")) { if (atoi(v)) ui_size_set(atoi(v)); else ui_size_set(ui_size_step(*v == '+' ? 1 : -1)); d4a_log("test: ui size %d unit %d", g_ui_config.size, g_lay.u); }
     else if (IS("theme")) { extern void theme_set(int); theme_set(atoi(v)); }
-    else if (IS("pad"))   { g_ui.sa_pad = clampi(atoi(v), 0, SA_PADS - 1); g_ui.sa_bank = g_ui.sa_pad / 8; }
+    else if (IS("pad"))   { g_ui.sa_pad = clampi(atoi(v), 0, SLICE_MOST - 1); g_ui.sa_bank = g_ui.sa_pad / 8; }
     else if (IS("held"))  { extern int synth_held(void); d4a_log("test: held %d", synth_held()); }
     else if (IS("notes")) { int nn = 0, nc = 0; for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].kind == CLIP_MIDI) { nc++; nn += g_song.clip[i].nnotes; }
                             d4a_log("test: notes %d in %d clips, %d channels, %.2f BPM", nn, nc, g_song.track_count, g_song.bpm); }

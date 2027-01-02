@@ -22,6 +22,8 @@
  * block (~1.5 ms). The audio thread never waits. */
 #pragma once
 #include <stddef.h>
+#include "wave.h"
+#include "live.h"
 #include <stdint.h>
 #include "../third_party/sample4all/sample4all.h"
 
@@ -39,7 +41,10 @@
 #define MAX_STEPS    (MAX_CLIP_BARS * 16)   /* automation resolution: one point per 1/16 */
 #define NLANES       2           /* automation lanes per clip (the two stick axes) */
 #define LANE_EMPTY   255
-#define MAX_SAMPLES  48          /* loaded audio files */
+#define MAX_SAMPLES  128         /* loaded audio files (48 until 1.4.1) */
+#define OLD_SAMPLES  48          /* how many the sampler of songs before 1.3.5 spreads its SAMPLE knob over */
+#define SLICE_MOST   64          /* slices of one sound */
+#define SLICE_ONE    (1 << 24)   /* slice positions are parts of the whole sound, so they fit it at any rate */
 #define NSCENES      64          /* PERFORM slots per track */
 
 /* ---- instruments ------------------------------------------------------------
@@ -151,6 +156,16 @@ typedef struct {
 #define ENV_POINTS 128
 typedef struct { int32_t t; uint8_t v; } EnvPoint;
 typedef struct { uint8_t param, n; EnvPoint pt[ENV_POINTS]; } Envelope;
+/* Insert fields are append-only in fm insert; COMP shares the strip knob. */
+enum { INS_ORDER, INS_WET, INS_MATCH, INS_DRIVE, INS_FREQ, INS_GAIN, INS_Q,
+       INS_F2, INS_G2, INS_Q2, INS_F3, INS_G3, INS_Q3, INS_COMP, INS_COUNT };
+enum { INS_EQ, INS_SAT, INS_DYN, INS_LANES = 4, INS_ORDERS = 6 };
+typedef struct { uint8_t v[INS_COMP]; } Insert;
+enum { INS_FACTORY = 5, INS_USER = 2 };
+typedef struct { Insert chain; uint8_t comp, used; } InsertPreset;
+extern const Insert INS_DEFAULT;
+extern const uint8_t INS_PATH[INS_ORDERS][3];
+static inline int insert_band(int k) { return k >= INS_FREQ && k < INS_COMP ? (k - INS_FREQ) / 3 : -1; }
 enum { MENV_VOL, MENV_RET_A, MENV_RET_B, NMENV };   /* master lane targets */
 static inline float env_value(const Envelope *e, double t) {   /* -1 = no points */
     if (!e->n) return -1;
@@ -213,12 +228,18 @@ typedef struct {
     uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
     uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
     uint8_t  wave;                       /* synth channel: 1 = WAVE4ALL, 0 = WAVE4ALL LITE */
+    WaveEdits wed;                       /* WAVE4ALL module controls, separate from automation destinations */
     uint16_t wsound;                     /* WAVE4ALL sound + 1, 0 = the first of its category (runtime number: saved by name) */
     char     wmiss[64];                  /* the song's sound is not in the folder: its name, kept for the next save */
     int8_t gen_octave;                   /* GEN output transpose in octaves, -4..4 */
     uint8_t sa_slot[SA_PRESETS][SA_PADS]; /* 0 factory, else sample pool index + 1 */
-    uint8_t sa_pp[SA_PADS][SA_PP];       /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel) */
+    uint8_t sa_pp[SLICE_MOST][SA_PP];    /* 1.25: each kit pad's own settings, value + 1 (0 = follow the channel). Pads use the first 16, slices all */
+    uint8_t nslice;                      /* 1.4.2: SAMPLER: the channel's own cuts, 0 = the CUT setting decides */
+    uint32_t slice[SLICE_MOST];          /* where they start, in 1/SLICE_ONE of the sound; slice[0] = 0 */
+    char    kitname[32];                 /* 1.4.2: SAMPLE4ALL: the kit of your own it came from, for the screen */
     uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */
+    Insert insert;
+    Envelope iauto[INS_LANES];
     Envelope env;                        /* channel automation over the song */
 } Track;
 int  mod_add(Track *tr, int src, int dst, int amount);     /* a new route at the end; its number, or -1 */
@@ -262,6 +283,7 @@ typedef struct {
                                           * had until 1.3.4 */
     uint8_t rec_src;
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
+    LiveLane live_lane;                  /* absolute song time, independent of clip launches */
     uint8_t live_fx[8], live_set[8];     /* PERFORM: the effect on each stick direction and its setting (live.h) */
     uint8_t launch_q;                    /* PERFORM: when a launched clip starts (LAUNCH_TICKS) */
     Duck duck;
@@ -269,6 +291,7 @@ typedef struct {
     uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
     int32_t mark_t[MAX_MARKS];
     uint8_t mark_name[MAX_MARKS];        /* index into MARK_NAME */
+    InsertPreset ipreset[INS_USER];
     Envelope menv;                       /* master automation: param is MENV_* */
     Track   tr[MAX_TRACKS];
     uint32_t gen_id;                     /* which GEN state belongs to it (gen_keep): not saved */
@@ -286,6 +309,10 @@ typedef struct {
     uint8_t *peaks;        /* waveform overview for drawing: one peak per PEAK_FRAMES frames, 0..255 */
     int    npeaks;
 } Sample;
+extern const Track *g_sample_keep;       /* the channel as it was when the preset menu opened: its files stay, too */
+void sample_hold(int i);                 /* this entry stays until sample_hold(-1): nothing in the song points at it yet */
+int  sample_write(const char *path, const Sample *s);      /* 1 = written, 32-bit float WAV */
+void sample_refresh(const char *path);   /* the file changed: read it again if the pool has it */
 #define PEAK_FRAMES 512
 
 /* cached render of an audio clip (trim / pitch / stretch baked in) */
@@ -436,6 +463,7 @@ enum { PLG_WAVE, PLG_LITE, PLG_SA, PLG_SAMPLER, PLG_MIDI, NPLG };
 extern const char *PLG_NAME[NPLG];
 int  plg_of(const Track *tr);
 int  plg_cats(int plg);
+int  plg_cats_own(int plg);               /* without FAVORITES and RECENT */
 const char *plg_cat_name(int plg, int cat);
 int  plg_cat_engine(int plg, int cat);              /* whose colour the category wears */
 int  plg_count(int plg, int cat);

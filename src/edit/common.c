@@ -78,6 +78,7 @@ static void audition_for(int t, int note, int vel, int whole) {
     cmd_send((Cmd){ CMD_NOTE_ON, t, note, vel, 0 });
     g_aud.track = t; g_aud.note = note; g_aud.off_at = now_seconds() + (whole ? sound_seconds(tr, note, vel) : .35);
 }
+static void audition_stop(void) { g_aud_late.track = -1; if (g_aud.track >= 0) cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 }); g_aud.track = -1; }
 static void audition(int t, int note, int vel) { audition_for(t, note, vel, 0); }          /* one note, as in a clip */
 static void audition_late(void) {
     if (g_aud_late.track < 0) return;

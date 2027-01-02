@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.4.5 (in development)
+
+- WAVE4ALL: the SYNTH page scrolls down to 12 more panels. D-pad focus follows the two-column grid; A cycles the four active stick axes through each six-knob panel. Edits are saved in the project.
+- MIX: channel inserts with reorderable parametric EQ, Drive and COMP, band audition, automatic gain matching, parallel blending, chain presets and four automation lanes per channel.
+- PERFORM and ARRANGE: record and replay live stick FX and send throws, punch in over part of a take, undo or clear. Full mix exports include the gestures.
+
+- MIX: master momentary loudness (LUFS-M) measures the last 400 ms of stereo audio after the limiter, before the metronome. It updates every 100 ms. This is not a whole-song integrated reading and does not adjust the volume.
+
+## 1.4.4
+
+- Going through presets no longer plays them: in PRESETS, with left/right on the SYNTH page, and with SELECT + L2 / R2. Y plays the sound you are on (SELECT + Y outside the SYNTH page). While the song plays, its notes use the sound you are on, as before.
+
+## 1.4.3
+
+Changing the instrument of a channel:
+- Notes of the old instrument went on ringing with the settings of the new one. They now fade out in 5 ms.
+- A preview could start on the instrument before it.
+- Settings of pads and slices, and the file of a SAMPLER channel, could end up on the next kit. A factory kit could keep the pads of a kit from MY KITS. A new instrument now starts as its preset is; going back with B or undo still brings back your own settings.
+- PRESETS could show one plugin while the channel played another, when FAVORITES, RECENT or another category was empty. Empty categories are grey and the cursor goes over them.
+- Taking the mark off a favorite in FAVORITES left the cursor on another sound than the one playing.
+- B in PRESETS also ends the preview.
+
+## 1.4.2
+
+- SF2 (SoundFont 2) files in `data/sf2/`: every preset is a SAMPLER instrument in the category SF2. Key and velocity ranges, layers, tuning, volume, pan, loudness envelopes and loops per zone; cutoff and vibrato per preset. Not read: modulation envelopes, modulators, effects, choke groups, compressed SF3.
+- New settings page SLICE. FIND SLICES by ATTACKS with a SENSITIVITY, or on a GRID, 8 to 64 of them; SPLIT, MERGE and MOVE single slices.
+- SLICES on the SAMPLER page shows sixteen at a time, PERFORM eight pads in up to eight banks.
+- TO PATTERN: a MIDI clip that plays the slices as recorded or on the grid. TAKE GROOVE and APPLY GROOVE: timing and loudness of a recording for other clips.
+- RECORD TO PADS: audio input or the mix, with the song stopped or playing; each hit goes on a pad.
+- GENERATE HIT and GENERATE KIT: computed drums in seven styles, a new variation each time.
+- SAVE SOUND (MY SOUNDS, `data/instruments/`) and SAVE KIT (MY KITS, `data/kits/`), each with its audio.
+- PRESETS: categories FAVORITES and RECENT. X marks a favorite there; it used to close the menu, as B does.
+- A song holds up to 128 audio files, 48 before. Versions before 1.4.2 open songs made here without their own cuts; songs with more than 48 audio files they refuse.
+- `tools/chip-sf2.py` writes GAME CHIPS.sf2, 22 computed instruments in the manner of old consoles (CC0).
+
 ## 1.4.1 (in development)
 
 - New settings page RENDER: EXPORT AS WAV, TO SAMPLER, TO DRUM PAD, BOUNCE IN PLACE, FREEZE / UNFREEZE and REMOVE LAST OVERDUB. They work on the marked clips or the one under the cursor; the first three also on the loop range.

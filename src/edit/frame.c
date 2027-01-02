@@ -197,13 +197,20 @@ static void stick_knobs(double t) {
     if (tr < 0 || tr >= MAX_TRACKS) return;
     float ax[4]; quad_axes(ax);
     if (inst_surf) {
+        synth_focus();
         int params[6], bank;                          /* four of the panel's settings: synth_panel */
         synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, params, &bank);
         for (int i = 0; i < 4; i++) {
             int k = params[i + bank];
             if (k < 0) continue;
-            int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
+            int choices = k >= WAVE_PARAM ? wave_steps(tr, k - WAVE_PARAM) : 0;
+            int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, choices ? (choices > 20 ? 60.f : 12.f) : 210.f);
             if (!st) continue;
+            if (k >= WAVE_PARAM) {
+                undo_push(800 + k);
+                syn_turn(tr, k, st > 0 ? 1 : -1, abs(st));
+                continue;
+            }
             undo_push(800 + k + (k >= SMP_PP || syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
             smp_loop_own(tr, k);
             int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
@@ -381,6 +388,7 @@ static void autosave_tick(double t) {
 }
 
 void edit_tick(double t) {
+    if (ins_listen >= 0 && g_ui.overlay != OV_INSERT) { ins_listen = -1; insert_monitor(-1, -1); }
     { int see = g_ui.tab == TAB_SYNTH && is_wave_track(g_ui.track) ? g_ui.track : -1;      /* the scope */
       if (atomic_exchange(&g_play.scope_track, see) != see) atomic_store(&g_play.scope_live, 0); }
     if (g_aud.track >= 0 && t >= g_aud.off_at) { cmd_send((Cmd){ CMD_NOTE_OFF, g_aud.track, g_aud.note, 0, 0 }); g_aud.track = -1; }
@@ -388,6 +396,7 @@ void edit_tick(double t) {
     atomic_store(&g_play.cur_track, g_ui.track);
     atomic_store(&g_play.fx_layer, pad_fx() ? 1 : g_ui.tab == TAB_PERFORM && !g_ui.overlay ? 2 : 0);
     live_sticks();
+    if (g_ui.live_arm) live_record_tick();
     stick_grid(t);
     stick_zoom_loop(t);
     int bits = 0;
@@ -401,7 +410,7 @@ void edit_tick(double t) {
     gen_sticks(t);
     gen_frame();
     wave_sync();
-    kits_sync(); sounds_sync(0); audition_late();
+    pads_clamp(); slice_tick(t); kits_sync(); sounds_sync(0); audition_late();
     rec_sticks();
     int pl = playing();
     if (g_rec_was_playing && !pl && atomic_load(&g_rec_on) && atomic_load(&g_rec_frames) > 0) {
@@ -496,7 +505,7 @@ void edit_init(const char *data_dir) {
             if (cand[i] && *cand[i] && stat(cand[i], &st) == 0 && wave_init(g_rate, 3, cand[i]) > 0) break;
         }
     }
-    sounds_open();                        /* the SAMPLER's library, before a song asks for its instruments */
+    library_open(data_dir); sounds_open(data_dir);                        /* the SAMPLER's library, before a song asks for its instruments */
     snprintf(g_proj_dir, sizeof g_proj_dir, "%s/projects", data_dir); mkdirs(g_proj_dir);
     snprintf(g_rec_dir, sizeof g_rec_dir, "%s/recordings", data_dir); mkdirs(g_rec_dir);
     const char *sd = getenv("D4A_SAMPLES"), *md = getenv("D4A_MUSIC");

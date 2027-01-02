@@ -11,9 +11,6 @@ static void slot_path(char *out, size_t n, int slot) { snprintf(out, n, "%s/SONG
 /* Select files without a fixed list limit. Scan only on entry or navigation,
  * never in the frame loop. The PROJECT- prefix protects reserved slot names. */
 static char named_file[128], recovery_file[128];
-static char draft[32];
-static int name_cursor = -1, confirm_replace;
-static const char alphabet[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
 
 static void project_step(int recovery, int d) {
     char *current = recovery ? recovery_file : named_file;
@@ -60,14 +57,8 @@ static void project_open(const char *path) {
 
 static void project_edit_name(int a) {
     if (a != ACT_OK) confirm_replace = 0;
-    if (a == ACT_BACK || a == ACT_MENU || a == ACT_ALT) { name_cursor = -1; return; }
-    if (a == ACT_LEFT || a == ACT_RIGHT) {
-        name_cursor = clampi(name_cursor + (a == ACT_LEFT ? -1 : 1), 0, (int)sizeof draft - 2);
-        if (!draft[name_cursor]) draft[name_cursor] = ' ';
-    } else if (a == ACT_UP || a == ACT_DOWN) {
-        int n = (int)strlen(alphabet), at = (int)(strchr(alphabet, draft[name_cursor]) - alphabet);
-        draft[name_cursor] = alphabet[(at + (a == ACT_UP ? 1 : n - 1)) % n];
-    } else if (a == ACT_OK) {
+    if (a != ACT_OK) { name_step(a); return; }
+    {
         char name[32], path[1300], old[32];
         snprintf(name, sizeof name, "%s", draft + strspn(draft, " "));
         size_t len = strlen(name);
@@ -92,6 +83,7 @@ int settings_rows(void) {
     if (g_ui.set_page == SET_MIDI) { int n = MR_MAP0; for (int i = 0; i < MIDI_MAPS; i++) n += g_midi_map[i].used; return n; }
     if (g_ui.set_page == SET_RECORD) return NRECORD;
     if (g_ui.set_page == SET_RENDER) return NRENDER;
+    if (g_ui.set_page == SET_SLICE) return NSLICE;
     if (g_ui.set_page == SET_THEME) return NTHEME_ROWS - !g_keyboard;
     return NSONG;
 }
@@ -158,6 +150,7 @@ const char *settings_row(int i, int *hdr) {
         return b;
     }
     if (g_ui.set_page == SET_RENDER) return render_row(i, hdr);
+    if (g_ui.set_page == SET_SLICE) return slice_row(i, hdr);
     if (g_ui.set_page == SET_RECORD) {
         switch (i) {
         case RR_SOURCE: snprintf(b, sizeof b, "RECORD SOURCE  < %s >", g_song.rec_src == REC_MIX ? "THE MIX (resample)" : REC_SRC_NAME[g_song.rec_src]); break;
@@ -221,10 +214,11 @@ const char *settings_row(int i, int *hdr) {
     return b;
 }
 static void settings_action(int a) {
-    static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_RENDER, SET_THEME, SET_PAD, SET_MIDI };
+    static const int ORDER[SET_COUNT] = { SET_SONG, SET_RECORD, SET_RENDER, SET_SLICE, SET_THEME, SET_PAD, SET_MIDI };
     if (name_cursor >= 0 && g_ui.set_page == SET_SONG && g_ui.ov_sel == SR_NAMED_SAVE) {
         project_edit_name(a); return;
     }
+    if (slice_naming()) { sl_name(a); return; }
     name_cursor = -1;
     if (a == ACT_TAB_PREV || a == ACT_TAB_NEXT) {
         int k = 0;
@@ -320,6 +314,7 @@ static void settings_action(int a) {
         return;
     }
     if (g_ui.set_page == SET_RENDER) { render_action(a, r, d); return; }
+    if (g_ui.set_page == SET_SLICE) { slice_action(a, r, d); return; }
     if (g_ui.set_page == SET_RECORD) {
         if (a == ACT_BACK || a == ACT_ALT || a == ACT_MENU) { g_ui.overlay = OV_NONE; return; }
         if (r == RR_COUNTIN && (d || a == ACT_OK)) {

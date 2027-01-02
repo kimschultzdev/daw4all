@@ -26,7 +26,7 @@ typedef struct {
     double   inc; float at_pitch, at_hz, at_res, a1, a2, a3, k, k0, b1, b2, b3, ic[2][4]; int filt, left, dead;
 } Voice;
 static Voice V[SMP_POOL]; static uint32_t g_age;
-static struct { const SmpInst *in; int slot; uint8_t pp[SA_PADS][SA_PP]; unsigned turn; float last; } C[MAX_TRACKS];
+static struct { const SmpInst *in; int slot; uint8_t pp[SLICE_MOST][SA_PP]; int nslice; uint32_t slice[SLICE_MOST]; unsigned turn; float last; } C[MAX_TRACKS];
 static _Atomic uint32_t g_show[MAX_TRACKS];             /* for the screen: 1 | note | zone | position */
 
 float smp_hz(float v) { return 30 * powf(600, v); }                         /* 30 Hz .. 18 kHz */
@@ -38,7 +38,7 @@ float smp_lfo_hz(float v) { return .05f * powf(400, v); }                   /* .
 void smp_snapshot(int t, const Track *tr) {
     const Sample *f = smp_track_file(tr);
     C[t].in = smp_track_inst(tr); C[t].slot = f ? (int)(f - g_samples) : -1;
-    memcpy(C[t].pp, tr->sa_pp, sizeof C[t].pp);
+    memcpy(C[t].pp, tr->sa_pp, sizeof C[t].pp); C[t].nslice = tr->nslice; memcpy(C[t].slice, tr->slice, sizeof C[t].slice);
 }
 int smp_zone(const SmpInst *in, int note, int vel, unsigned turn) {
     int best = -1, far = 999, n = 0;
@@ -56,15 +56,7 @@ int smp_zone(const SmpInst *in, int note, int vel, unsigned turn) {
     return best;
 }
 static void ends(Voice *v) { if (v->kill >= 1) v->kill = .9999f; }
-void smp_note_on(int t, int note, int vel, int delay, int gate, const float *p) {
-    const SmpInst *in = C[t].in; const int16_t *pcm = in ? atomic_load_explicit(&in->pcm, memory_order_acquire) : 0;
-    const Sample *own = !in && C[t].slot >= 0 && g_samples[C[t].slot].data ? &g_samples[C[t].slot] : 0;
-    const int mode = smp_pick(p[SMP_MODE], SMP_MODES), poly = smp_pick(p[SMP_VOICES], SMP_POLYS);
-    if (!pcm && !own) return;
-    Voice *old = 0;
-    for (int i = 0; i < SMP_POOL; i++) if (V[i].st && V[i].track == t && V[i].kill >= 1 && (!old || V[i].age > old->age)) old = &V[i];
-    if (poly == SMP_LEGATO && mode == SMP_KEYS && old && old->st != REL) { old->pitch_to += note - old->note; old->note = (uint8_t)note; old->gate = gate < 0 ? -1 : gate + delay; return; }
-    if (poly != SMP_POLY) for (int i = 0; i < SMP_POOL; i++) if (V[i].st && V[i].track == t) ends(&V[i]);
+static void start(int t, int note, int vel, int delay, int gate, const float *p, const SmpInst *in, const int16_t *pcm, const Sample *own, int zone, int mode, int poly) {
     int best = 0; uint32_t oldest = ~0u;
     for (int i = 0; i < SMP_POOL; i++) {
         if (!V[i].st) { best = i; break; }
@@ -73,20 +65,23 @@ void smp_note_on(int t, int note, int vel, int delay, int gate, const float *p) 
     }
     Voice *v = &V[best]; memset(v, 0, sizeof *v);
     SmpZone z = { 0, 127, 60, 1, 127, 0, 0, 0, own ? (uint32_t)own->frames : 0, 0, 0 };
-    if (in) { if ((v->zone = smp_zone(in, note, vel, C[t].turn++)) < 0) return; z = in->z[v->zone]; v->s16 = pcm; v->ch = in->ch; v->base = (float)in->rate / g_rate; }
+    if (in) { v->zone = zone; z = in->z[zone]; v->s16 = pcm; v->ch = in->ch; v->base = (float)in->rate / g_rate; }
     else { v->f32 = own->data; v->ch = 2; v->base = 1; }
     float gain = 1, pan = 0; int slice = -1;
     v->org = (int32_t)z.at; v->len = (int32_t)z.frames; v->rev = p[SMP_REVERSE] > .5f;
     v->first = (int32_t)(p[SMP_START] * v->len); v->last = (int32_t)(p[SMP_END] * v->len + .5f);
     if (mode == SMP_SLICE) {
-        const SmpCuts *cut = in ? in->cuts : smp_file_cuts(own);
+        const SmpCuts *cut = C[t].nslice ? NULL : in ? in->cuts : smp_file_cuts(own);
         if (cut) cut += smp_pick(p[SMP_CUT], SMP_CUTS);
-        if (!cut || cut->n < 1) return;
-        slice = ((note - SMP_ROOT_SLICE) % cut->n + cut->n) % cut->n;
-        const uint8_t *o = C[t].pp[slice]; const int a = (int)cut->at[slice], b = (int)cut->at[slice + 1];
+        const int n = C[t].nslice ? C[t].nslice : cut ? cut->n : 0; const uint32_t all = in ? in->z[0].frames : (uint32_t)own->frames;
+        if (n < 1) return;
+        slice = ((note - SMP_ROOT_SLICE) % n + n) % n;
+        #define CUT(I) (cut ? cut->at[I] : (I) >= n ? all : (uint32_t)(((uint64_t)C[t].slice[I] * all + SLICE_ONE / 2) >> 24))
+        const uint8_t *o = C[t].pp[slice]; const int a = (int)CUT(slice), b = (int)CUT(slice + 1);
         v->org = in ? (int32_t)in->z[0].at : 0;
         v->first = a + (o[SA_START] ? (o[SA_START] - 1) * (b - a) / 128 : 0); v->last = v->first + (o[SA_LENGTH] ? (int)((int64_t)(b - v->first) * (o[SA_LENGTH] - 1) / 127) : b - v->first);
-        v->len = (int32_t)cut->at[cut->n];
+        v->len = (int32_t)(cut ? cut->at[n] : all);
+        #undef CUT
         if (o[SA_TUNE]) v->tune = (o[SA_TUNE] - 1 - 64) * .5f;
         if (o[SA_REVERSE]) v->rev = o[SA_REVERSE] - 1 > 63;
         if (o[SA_GAIN]) gain = (o[SA_GAIN] - 1) / 85.f;
@@ -94,7 +89,7 @@ void smp_note_on(int t, int note, int vel, int delay, int gate, const float *p) 
     }
     if (v->last - v->first < 32) { v->last = v->first + 32; if (v->last > v->len) { v->last = v->len; v->first = v->last > 32 ? v->last - 32 : 0; } }
     if (v->last - v->first < 8) return;
-    v->loop = mode == SMP_KEYS ? (uint8_t)smp_pick(p[SMP_LOOP], SMP_LOOPS) : SMP_OFF;
+    v->loop = mode == SMP_KEYS ? (uint8_t)smp_pick(p[SMP_LOOP], SMP_LOOPS) : SMP_OFF; if (z.once) v->loop = SMP_OFF;
     if (v->loop) {
         const int as_recorded = z.loopb > z.loopa && p[SMP_LOOPA] <= 0 && p[SMP_LOOPB] >= 1;
         v->la = as_recorded ? (int32_t)z.loopa : v->first + (int32_t)(p[SMP_LOOPA] * (v->last - v->first)); v->lb = as_recorded ? (int32_t)z.loopb : v->first + (int32_t)(p[SMP_LOOPB] * (v->last - v->first));
@@ -108,14 +103,40 @@ void smp_note_on(int t, int note, int vel, int delay, int gate, const float *p) 
     }
     v->track = (uint8_t)t; v->note = (uint8_t)note; v->mode = (uint8_t)mode; v->poly = (uint8_t)poly; v->dir = v->rev ? -1 : 1; v->st = ATT; v->age = ++g_age; v->delay = delay;
     v->gate = mode == SMP_KEYS ? gate < 0 ? -1 : gate : -1; v->pos = v->rev ? v->last - 1 : v->first; v->in = (v->rev ? v->last < v->len : v->first > 0) ? 0 : 1; v->kill = 1;
-    v->pitch_to = (slice >= 0 ? 0 : note - z.root) - z.cents * .01f; v->pitch = v->pitch_to;
+    v->pitch_to = (slice >= 0 || z.fixed ? 0 : note - z.root) - z.cents * .01f + z.tune; v->pitch = v->pitch_to;
     if (p[P_GLIDE] > .004f && slice < 0 && C[t].turn > 1) v->pitch += C[t].last - note;
-    C[t].last = (float)note;
-    v->vel = vel / 127.f; v->amp = powf(v->vel, in && in->nz > 1 ? 1.1f : 1.5f) * gain; v->pan = pan; v->at_pitch = v->at_hz = 1e9f;
+    v->vel = vel / 127.f; v->amp = powf(v->vel, in && in->nz > 1 ? 1.1f : 1.5f) * gain; v->pan = pan; if (z.pan) { v->pan += z.pan / 63.f; v->pan = v->pan < -1 ? -1 : v->pan > 1 ? 1 : v->pan; } if (z.gain) v->amp *= powf(10, z.gain / 20); v->at_pitch = v->at_hz = 1e9f;
     v->ftype = (uint8_t)smp_pick(p[P_FTYPE], SMP_FILTERS); v->sus = p[P_SUS]; v->fsus = p[P_FSUS]; v->fst = ATT;
-    const float k = (float)STEP / g_rate;
-    v->att = p[P_ATK] <= 0 ? 2 : k / smp_time(p[P_ATK]); v->dec = 1 - expf(-3 * k / smp_time(p[P_DEC])); v->rel = expf(-5 * k / (smp_time(p[P_REL]) + .002f));
+    const float k = (float)STEP / g_rate; float env[4] = { p[P_ATK], p[P_DEC], p[P_SUS], p[P_REL] };
+    if (z.own_env) {                                    /* an SF2 zone has its own envelope; the knobs move all of them together */
+        for (int i = 0; i < 4; i++) { env[i] += (z.env[i] - in->p[P_ATK + i]) / 127.f; env[i] = env[i] < 0 ? 0 : env[i] > 1 ? 1 : env[i]; }
+        v->sus = env[2];
+    }
+    v->att = env[0] <= 0 ? 2 : k / smp_time(env[0]); v->dec = 1 - expf(-3 * k / smp_time(env[1])); v->rel = expf(-5 * k / (smp_time(env[3]) + .002f));
     v->fatt = p[P_FATK] <= 0 ? 2 : k / smp_time(p[P_FATK]); v->fdec = 1 - expf(-3 * k / smp_time(p[P_FDCY])); v->frel = expf(-5 * k / (smp_time(p[P_FREL]) + .002f));
+}
+void smp_note_on(int t, int note, int vel, int delay, int gate, const float *p) {
+    const SmpInst *in = C[t].in; const int16_t *pcm = in ? atomic_load_explicit(&in->pcm, memory_order_acquire) : 0;
+    const Sample *own = !in && C[t].slot >= 0 && g_samples[C[t].slot].data ? &g_samples[C[t].slot] : 0;
+    const int mode = smp_pick(p[SMP_MODE], SMP_MODES), poly = smp_pick(p[SMP_VOICES], SMP_POLYS);
+    if (!pcm && !own) return;
+    Voice *old = 0;
+    for (int i = 0; i < SMP_POOL; i++) if (V[i].st && V[i].track == t && V[i].kill >= 1 && (!old || V[i].age > old->age)) old = &V[i];
+    if (poly == SMP_LEGATO && mode == SMP_KEYS && old && old->st != REL) { old->pitch_to += note - old->note; old->note = (uint8_t)note; old->gate = gate < 0 ? -1 : gate + delay; return; }
+    if (poly != SMP_POLY) for (int i = 0; i < SMP_POOL; i++) if (V[i].st && V[i].track == t) ends(&V[i]);
+    if (!in || mode == SMP_SLICE || in->from != SMP_SF2) {
+        const int zone = in ? smp_zone(in, note, vel, C[t].turn++) : 0;
+        if (zone >= 0) start(t, note, vel, delay, gate, p, in, pcm, own, zone, mode, poly);
+    } else {                                            /* an SF2 preset: every recording for this key and velocity sounds */
+        int n = 0;
+        for (int i = 0; i < in->nz && n < SMP_LAYERS; i++) {
+            const SmpZone *z = &in->z[i]; if (note < z->lo || note > z->hi || vel < z->vlo || vel > z->vhi) continue;
+            start(t, note, vel, delay, gate, p, in, pcm, own, i, in->drums && z->once && mode == SMP_KEYS ? SMP_ONESHOT : mode, poly); n++;
+        }
+        C[t].turn++;
+        if (!n && !in->drums) { const int zone = smp_zone(in, note, vel, 0); if (zone >= 0) start(t, note, vel, delay, gate, p, in, pcm, own, zone, mode, poly); }
+    }
+    C[t].last = (float)note;
 }
 void smp_note_off(int t, int note) {
     for (int i = 0; i < SMP_POOL; i++) if (V[i].st && V[i].track == t && V[i].mode == SMP_KEYS && V[i].gate < 0 && (note < 0 || V[i].note == note)) V[i].gate = 0;
@@ -301,4 +322,31 @@ void smp_find_cuts(const int16_t *s16, const float *f32, int ch, int rate, uint3
         }
         q->at[q->n] = frames;
     }
+}
+
+/* The attacks of a recording, as many as `most`, the strongest ones. sens 0 = only the hard, loud ones, 1 = every small one. The level
+ * of its bright part jumps against the 10 ms before; at 2 ms steps, so that a cut lies just ahead of its attack. */
+int smp_detect(const int16_t *s16, const float *f32, int ch, int rate, uint32_t frames, float sens, int most, uint32_t *at) {
+    const int hop = rate / 500 > 1 ? rate / 500 : 1, nh = (int)(frames / (uint32_t)hop);
+    at[0] = 0; if (most < 2 || nh < 8) return 1;
+    float *e = malloc(sizeof(float) * 2 * (size_t)nh), *rise = e + nh; int *peak = malloc(sizeof(int) * (size_t)nh), np = 0, n = 1, pick[SLICE_MOST] = { 0 };
+    if (!e || !peak) { free(e); free(peak); return 1; }
+    float top = 1e-9f;
+    for (int h = 0; h < nh; h++) {
+        float s = 0, was = 0;
+        for (int i = 0; i < hop; i++) { const int64_t k = ((int64_t)h * hop + i) * ch; const float x = s16 ? s16[k] * 3.0517578e-5f : f32[k], d = x - was; was = x; if (i) s += x * x * .25f + d * d; }
+        e[h] = s / hop; if (e[h] > top) top = e[h];
+    }
+    const float floor_ = top * 1e-5f + 1e-9f;           /* 50 dB under the loudest counts as silence, or noise would be full of attacks */
+    for (int h = 0; h < nh; h++) e[h] = logf(e[h] + floor_);
+    for (int h = 0; h < nh; h++) { float lo = 0; int k = 0; for (int q = h - 5; q < h; q++) if (q >= 0) { lo += e[q]; k++; } rise[h] = k ? e[h] - lo / k : 0; }
+    const float quiet = logf(top) - (16 + 32 * sens) * .2303f;              /* 16 dB under the loudest attack .. 48 dB */
+    const float least = 4 * powf(.0875f, sens); const int gap = (int)((.12f - .095f * sens) * 500);
+    for (int h = 1; h + 1 < nh; h++) if (rise[h] > least && rise[h] >= rise[h - 1] && rise[h] > rise[h + 1] && (e[h] > quiet || e[h + 1] > quiet || (h + 2 < nh && e[h + 2] > quiet))) peak[np++] = h;
+    for (int i = 1; i < np; i++) { const int x = peak[i]; int j = i; for (int lo = 0, hi = i; lo < hi; ) { const int m = (lo + hi) / 2; if (rise[peak[m]] >= rise[x]) lo = m + 1; else hi = m; j = lo; } if (j < i) { memmove(peak + j + 1, peak + j, sizeof(int) * (size_t)(i - j)); peak[j] = x; } }
+    for (int i = 0; i < np && n < most; i++) { int ok = peak[i] >= gap && peak[i] < nh - 4; for (int k = 1; ok && k < n; k++) if (abs(pick[k] - peak[i]) < gap) ok = 0; if (ok) pick[n++] = peak[i]; }
+    for (int i = 2; i < n; i++) for (int j = i; j > 1 && pick[j - 1] > pick[j]; j--) { const int x = pick[j]; pick[j] = pick[j - 1]; pick[j - 1] = x; }
+    for (int i = 1; i < n; i++) { const int64_t a = (int64_t)pick[i] * hop - rate / 700; at[i] = a > 0 ? (uint32_t)a : 0; }
+    free(e); free(peak);
+    return n;
 }

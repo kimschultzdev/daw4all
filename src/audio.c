@@ -56,6 +56,7 @@ static void fp_set(uint64_t r) { (void)r; }
 static void cpu_pause(void) {}
 #endif
 
+#include "master_meter.h"
 PlayState g_play;
 int g_rate = 44100;
 
@@ -105,9 +106,11 @@ static int cmd_recv(Cmd *c) {
 typedef struct {
     uint8_t track_count, muted[MAX_TRACKS];
     float   trim[MAX_TRACKS];
+    float   insert[MAX_TRACKS][INS_COMP];
     uint8_t master_vol, comp, ret_a, ret_b;
     FxSet   fx[NRETURNS];
     uint8_t live_fx[LIVE_SLOTS], live_set[LIVE_SLOTS];
+    LiveSpan live_auto;
     uint8_t duck_rel;                                     /* the source is a channel from 1.3.4 or later */
     int8_t  duck_src;                                     /* 1.25: the channel DUCK follows */
     Duck duck;
@@ -124,6 +127,7 @@ static double g_link_beat0, g_link_tick0;
 static int g_link_align = 1;
 static int g_straight;                     /* an export goes from start to end, whatever the loop switch says */
 static int g_offline;                      /* export / bench: no MIDI out, no external clock */
+#include "insert_audio.h"
 static int g_clk_on, g_clk_reloc;          /* MIDI clock SEND: start sent / a locate needs a new position */
 static unsigned g_x_start, g_x_stop, g_x_spp; static int g_x_was, g_x_wait;   /* MIDI clock FOLLOW: events seen */
 /* stems (export_render): each channel's signal after its fader, and the two FX
@@ -184,7 +188,7 @@ static void duck_pad(const Duck *d, float *depth, int n) {
 }
 
 /* recorder (REC_MIX / REC_INPUT): 16-bit stereo, buffer set up by the UI before arming */
-int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; double g_rec_start_tick;
+int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; static _Atomic int g_rec_loose; double g_rec_start_tick;
 int g_rec_ch[16], g_rec_nch; static int g_rec_w;      /* REC_CHANNELS: where this segment goes, -1 = not recording */
 
 #define CLICK_MS 60
@@ -417,6 +421,21 @@ static uint64_t sm_mask(int engine, int wave) {
     }
     return mask[engine < NENGINES ? engine : 0][wave ? 1 : 0];
 }
+/* What makes the channel a different instrument: everything else is a setting of the one it has. */
+extern float g_cut_last[MAX_TRACKS][2]; void synth_track_cut(int t);
+static float cut_tail[MAX_TRACKS][2]; static uint32_t cut_id[MAX_TRACKS]; static float cut_trim[MAX_TRACKS];
+static void instrument_changed(int t, const Track *tr) {
+    uint32_t id = tr->engine | (uint32_t)tr->voice << 4 | (uint32_t)(tr->wave != 0) << 8 | (uint32_t)(tr->engine == ENG_MIDI ? 0 : tr->preset) << 9;
+    if (smp_track(tr) || tr->wave) id = id * 31 + tr->wsound;
+    if (smp_track(tr) && !tr->wsound) id = id * 31 + tr->sa_slot[0][0];
+    if (tr->engine == ENG_SA) for (const char *c = tr->kitname; *c; c++) id = id * 31 + (uint8_t)*c;
+    const float trim = mix_state.trim[t];
+    if (sm_init && id != cut_id[t]) {
+        for (int c = 0; c < 2; c++) { cut_tail[t][c] += g_cut_last[t][c] * (trim > 0 ? cut_trim[t] / trim : 1); g_cut_last[t][c] = 0; }
+        synth_track_cut(t);
+    }
+    cut_id[t] = id; cut_trim[t] = trim;
+}
 static void smooth_params(int t, const Track *tr, float a) {
     int wave = smp_track(tr) ? -1 - tr->wsound : wave_live(t);
     int snap = !sm_init || sm_eng[t] != tr->engine || sm_pre[t] != tr->preset || sm_wave[t] != wave;
@@ -449,6 +468,10 @@ static void update_params(int locked, int n) {
         else if (s->menv.param == MENV_RET_A) mix_state.ret_a = v;
         else mix_state.ret_b = v;
     }
+    if (E.playing && !g_only && s->live_lane.n) {
+        const LiveSpan *v = live_at(&s->live_lane, E.tick);
+        if (v) mix_state.live_auto = *v;
+    }
     memcpy(mix_state.live_fx, s->live_fx, sizeof s->live_fx); memcpy(mix_state.live_set, s->live_set, sizeof s->live_set);
     int any_solo = 0;
     for (int t = 0; t < s->track_count; t++) { any_solo |= s->tr[t].solo; mix_state.trim[t] = s->tr[t].trim ? exp2f(s->tr[t].trim * 0.0830482f) : 1; }   /* half dB */
@@ -459,6 +482,7 @@ static void update_params(int locked, int n) {
     for (int t = 0; t < s->track_count; t++) {
         const Track *tr = &s->tr[t];
         mix_state.muted[t] = !g_only && (tr->mute || (any_solo && !tr->solo));
+        instrument_changed(t, tr);
         g_teng[t] = tr->engine; g_tvoice[t] = tr->voice;
         if (tr->engine == ENG_SA) synth_sa_snapshot(t, tr);
         if (smp_track(tr)) smp_snapshot(t, tr);
@@ -514,7 +538,16 @@ static void update_params(int locked, int n) {
             g_tp[t][ms->dst] = v < 0 ? 0 : v > 1 ? 1 : v;
         }
         }
+        float *iv = mix_state.insert[t];
+        for (int k = 0; k < INS_COMP; k++) iv[k] = tr->insert.v[k];
+        if (E.playing) for (int j = 0; j < INS_LANES; j++) {
+            const Envelope *lane = &tr->iauto[j];
+            if (!lane->n) continue;
+            if (lane->param == INS_COMP) g_tp[t][P_COMP] = env_value(lane, E.tick) / 127.f;
+            else if (lane->param < INS_COMP && lane->param > INS_ORDER) iv[lane->param] = env_value(lane, E.tick);
+        }
         smooth_params(t, tr, sm_a);
+        if (tr->wave) wave_snapshot(t, &tr->wed);
         /* audio clip snapshot for this block */
         AudioPlay *ap = &E.ap[t];
         /* Reuse the first lookup for audio. Preserve overlapping legacy clips. */
@@ -658,6 +691,11 @@ static void render_tracks(int tracks, int n) {
         tvoices[t] = 1;
     }
     for (int t = 0; t < tracks; t++) if (lite_end(t, tbuf[t][0], tbuf[t][1])) tvoices[t] = 1;
+    for (int t = 0; t < tracks; t++) for (int c = 0; c < 2; c++) {            /* the old instrument goes to zero in 5 ms instead of at once: no click */
+        float x = cut_tail[t][c];
+        if (x != 0) { const float k = expf(-1.f / (.0012f * g_rate)); for (int i = 0; i < n; i++) tbuf[t][c][i] += x *= k; cut_tail[t][c] = fabsf(x) < 1e-5f ? 0 : x; tvoices[t] = 1; }
+        g_cut_last[t][c] = tvoices[t] ? tbuf[t][c][n - 1] : 0;
+    }
 }
 
 static void render_seg(float *out, int n) {
@@ -708,6 +746,7 @@ static void render_seg(float *out, int n) {
             E.eqlo[t][0] = E.eqlo[t][1] = E.eqhi[t][0] = E.eqhi[t][1] = 0;
             memset(E.eqm[t], 0, sizeof E.eqm[t]);
             E.tc_env[t] = 0; E.tc_gain[t] = 1;
+            memset(&ins_state[t], 0, sizeof ins_state[t]);
             continue;
         }
         /* EQ: low shelf (one-pole at ~250 Hz) and high shelf (~4 kHz), +-12 dB */
@@ -773,17 +812,33 @@ static void render_seg(float *out, int n) {
             }
             E.eqm[t][k][0] = s0; E.eqm[t][k][1] = s1;
         }
-        if (camt > 0.004f) for (int i = 0; i < n; i++) {
-            float a0 = fabsf(y[0][i]), a1 = fabsf(y[1][i]), lv = a0 > a1 ? a0 : a1;
-            int now = lv > env;
-            if (now) env = lv; else env *= c_rl;
-            if (now || (i & 3) == 0) {
-                float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
-                cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
+        const float *iv = s->insert[t];
+        InsertState *is = &ins_state[t];
+        int monitor = g_offline ? 0 : atomic_load_explicit(&ins_monitor, memory_order_relaxed);
+        int listen = monitor > 3*t && monitor <= 3*t+3 ? monitor - 3*t : 0;
+        if (is->listen != listen) { memset(is, 0, sizeof *is); is->listen = listen; }
+        int blend = !listen && (iv[INS_MATCH] || iv[INS_WET] < 127);
+        float dry[2][BLK];
+        if (blend) for (int c = 0; c < 2; c++) memcpy(dry[c], y[c], n*sizeof(float));
+        if (listen) ins_process_eq(is, iv, listen, y, n);
+        else for (int slot = 0; slot < 3; slot++) {
+            int unit = INS_PATH[(int)iv[INS_ORDER]][slot];
+            if (unit == INS_EQ) { ins_process_eq(is, iv, 0, y, n); continue; }
+            if (unit == INS_SAT) { if (iv[INS_DRIVE]) ins_drive(iv[INS_DRIVE], y, n); continue; }
+            if (camt > 0.004f) for (int i = 0; i < n; i++) {
+                float a0 = fabsf(y[0][i]), a1 = fabsf(y[1][i]), lv = a0 > a1 ? a0 : a1;
+                int now = lv > env;
+                if (now) env = lv; else env *= c_rl;
+                if (now || (i & 3) == 0) {
+                    float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
+                    cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
+                }
+                if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
+                y[0][i] *= cg; y[1][i] *= cg;
             }
-            if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
-            y[0][i] *= cg; y[1][i] *= cg;
         }
+        if (blend) ins_blend(is, iv, dry, y, n);
+        else is->match = is->power_in = is->power_out = 0;
         for (int i = 0; i < n; i++) y[0][i] *= pl;
         for (int i = 0; i < n; i++) y[1][i] *= pr;
         if (s->duck.pad && dk > 0.004f && t != duck_src) {
@@ -835,6 +890,16 @@ static void render_seg(float *out, int n) {
     if (fx) live_collect(&lm, s->live_fx, s->live_set, stk, fx == 1 ? 4 : 0);       /* live.c */
     float thrown[2] = { lm.amt[LIVE_FXA] * lm.set[LIVE_FXA] / 127.f, lm.amt[LIVE_FXB] * lm.set[LIVE_FXB] / 127.f };
     if (fx == 1) for (int k = 0; k < 2; k++) if (stk[k] > 0) thrown[k] += stk[k] * 0.6f;          /* ARRANGE: the left stick is the two sends */
+    /* Take over the whole gesture while the player is touching an FX axis.
+     * Never sum a recorded throw with its live monitor during a punch. */
+    if (s->live_auto.end && E.playing) {
+        int manual = thrown[0] > 0 || thrown[1] > 0;
+        for (int t = LIVE_CHANNEL + 1; t < NLIVE; t++) manual |= lm.amt[t] > 0;
+        if (!manual) {
+            live_replay(&lm, thrown, &s->live_auto);
+            fx = 2;
+        }
+    }
     /* the two returns, FX A then FX B (fx.c). PERFORM and the ARRANGE FX layer throw the whole mix in. */
     float ret_a = s->ret_a / 127.f * 1.25f, ret_b = s->ret_b / 127.f * 1.25f;
     for (int k = 0; k < NRETURNS; k++) {
@@ -862,6 +927,7 @@ static void render_seg(float *out, int n) {
         float want = a * E.lim_gain > 0.944f ? 0.944f / a : 1;
         if (want < E.lim_gain) E.lim_gain = want; else E.lim_gain += (1 - E.lim_gain) * rel;
         l = soft(l * E.lim_gain); r = soft(r * E.lim_gain);
+        if (!g_offline) loud_push(l,r);
         out[2 * i] += l; out[2 * i + 1] += r;
         if (a * E.lim_gain > pkm) pkm = a * E.lim_gain;
     }
@@ -923,12 +989,13 @@ void audio_render(float *out, int frames) {
     /* Refresh voice parameters before the first live note on a new instrument.
      * Keep queue order (including stop/locate) and never wait on the UI. */
     Cmd c;
-    int refreshed = 0;
-    while (cmd_recv(&c)) {
-        if (!refreshed && c.type == CMD_NOTE_ON && song_trylock()) {
+    static Cmd held; static int waits;                     /* a note whose instrument could not be read: first in the next block */
+    while (waits || cmd_recv(&c)) {
+        if (waits) { c = held; waits = 0; }
+        if (c.type == CMD_NOTE_ON) {                       /* every one: the instrument may have changed since the last */
+            if (!song_trylock()) { held = c; waits = 1; break; }
             update_params(1, 0);
             song_unlock();
-            refreshed = 1;
         }
         apply(&c);
     }
@@ -1084,7 +1151,7 @@ void audio_render(float *out, int frames) {
         if (g_rec_w >= 0) { atomic_store_explicit(&g_rec_frames, g_rec_w + n, memory_order_relaxed); g_rec_w = -1; }
         click_seg(out + 2 * done, n, t0, 0);
         /* recorder: the master (REC_MIX); REC_INPUT is written by the capture callback */
-        if (atomic_load_explicit(&g_rec_on, memory_order_relaxed) && E.playing && E.rec_src == REC_MIX && g_rec_buf) {
+        if (g_rec_buf && ((atomic_load_explicit(&g_rec_on, memory_order_relaxed) && E.playing && E.rec_src == REC_MIX) || atomic_load_explicit(&g_rec_loose, memory_order_relaxed) == 2)) {
             int w = atomic_load_explicit(&g_rec_frames, memory_order_relaxed);
             if (w == 0) g_rec_start_tick = t0;          /* where the recording lands in the song */
             for (int i = 0; i < n && w < g_rec_cap; i++, w++) {
@@ -1137,11 +1204,14 @@ static void callback(void *ud, Uint8 *stream, int len) {
     atomic_store_explicit(&g_play.cpu_x10, (int)(g_load * 1000), memory_order_relaxed);
 }
 
+/* RECORD TO PADS: takes the input (1) or the mix (2) while the song may stand still. -1 only asks */
+int audio_rec_free(int what) { if (what >= 0) atomic_store(&g_rec_loose, what); return atomic_load(&g_rec_loose); }
 /* line / mic input (REC_INPUT): written straight into the record buffer */
 static void cap_callback(void *ud, Uint8 *stream, int len) {
     (void)ud;
-    if (!atomic_load_explicit(&g_rec_on, memory_order_relaxed) || !atomic_load_explicit(&g_play.playing, memory_order_relaxed) || !g_rec_buf) return;
-    if (atomic_load_explicit(&g_play.countin_x1000, memory_order_relaxed)) return;   /* not during the count-in */
+    const int loose = atomic_load_explicit(&g_rec_loose, memory_order_relaxed) == 1;
+    if (!loose && (!atomic_load_explicit(&g_rec_on, memory_order_relaxed) || !atomic_load_explicit(&g_play.playing, memory_order_relaxed))) return;
+    if (!g_rec_buf || (!loose && atomic_load_explicit(&g_play.countin_x1000, memory_order_relaxed))) return;   /* not during the count-in */
     const float *in = (const float *)stream;
     int frames = len / (int)(2 * sizeof(float));
     int w = atomic_load_explicit(&g_rec_frames, memory_order_relaxed);
@@ -1155,9 +1225,9 @@ static void cap_callback(void *ud, Uint8 *stream, int len) {
 }
 static float input_tone(void) { static float hz = -1; if (hz < 0) { const char *e = getenv("D4A_TEST") ? getenv("D4A_INPUT_TONE") : NULL; hz = e ? (float)atof(e) : 0; } return hz; }
 void audio_test_input(int frames) {
-    static double ph; float buf[2 * 2048];
-    if (input_tone() <= 0 || frames > 2048 || E.rec_src != REC_INPUT) return;
-    for (int i = 0; i < frames; i++) { buf[2 * i] = buf[2 * i + 1] = 0.25f * (float)sin(ph); ph += 2 * M_PI * input_tone() / g_rate; }
+    static double ph, pulse = -1; float buf[2 * 2048]; if (pulse < 0) pulse = getenv("D4A_INPUT_PULSE") ? atof(getenv("D4A_INPUT_PULSE")) : 0;      /* one hit every so many seconds */
+    if (input_tone() <= 0 || frames > 2048 || (E.rec_src != REC_INPUT && atomic_load(&g_rec_loose) != 1)) return;
+    for (int i = 0; i < frames; i++) { buf[2 * i] = buf[2 * i + 1] = 0.25f * (float)sin(ph) * (pulse ? expf(-(float)fmod(ph / 6.283185307 / input_tone(), pulse) * 18) : 1); ph += 2 * M_PI * input_tone() / g_rate; }
     cap_callback(NULL, (Uint8 *)buf, (int)sizeof(float) * 2 * frames);
 }
 int audio_input_open(void) {
@@ -1193,6 +1263,7 @@ void audio_offline_start(double tick) {
     memset(E.eqlo, 0, sizeof E.eqlo);
     memset(E.eqhi, 0, sizeof E.eqhi);
     memset(E.tc_env, 0, sizeof E.tc_env);
+    memset(ins_state, 0, sizeof ins_state);
     memset(E.tc_gain, 0, sizeof E.tc_gain);
     E.pass = 0; E.playing = 1; E.pre = 0; E.tick = E.sched = tick; E.metronome = 0;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ln[t].pend = 0; }
@@ -1218,6 +1289,7 @@ int audio_init(int rate, int block, int open_device) {
         if (!g_dev) { d4a_log("audio: %s", SDL_GetError()); }
         else { g_rate = have.freq; g_out_latency = (double)have.samples / have.freq; g_block_have = have.samples; d4a_log("audio: %d Hz, block %d, %s", have.freq, have.samples, SDL_GetCurrentAudioDriver()); }
     }
+    loud_init(g_rate);
     synth_init(g_rate);
     click_build();
     fx_init(g_rate);

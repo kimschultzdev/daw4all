@@ -33,6 +33,73 @@ static void live_sticks(void) {
         atomic_store(&g_play.live[k], v);
     }
 }
+/* Replace only [start,end), retaining any old automation on either side.
+ * UI is the sole writer. Lock only for the bounded array move, never for undo. */
+static int live_punch(LiveSpan v, int first) {
+    LiveLane *l = &g_song.live_lane;
+    int i = 0, j, n = 0;
+    LiveSpan put[3];
+    while (i < l->n && l->span[i].end <= v.start) i++;
+    j = i;
+    while (j < l->n && l->span[j].start < v.end) j++;
+    if (i < j && l->span[i].start < v.start) { put[n] = l->span[i]; put[n++].end = v.start; }
+    put[n++] = v;
+    if (i < j && l->span[j - 1].end > v.end) { put[n] = l->span[j - 1]; put[n++].start = v.end; }
+    if (l->n - (j - i) + n > LIVE_SPANS) return 0;
+    if (first) undo_named(0, "Record live FX");
+    song_lock();
+    if (i + n != j) memmove(l->span + i + n, l->span + j, (l->n - j) * sizeof v);
+    memcpy(l->span + i, put, n * sizeof v);
+    l->n += n - (j - i);
+    song_unlock();
+    return 1;
+}
+static void live_record_action(int a) {
+    g_ui.live_writing = 0;
+    if (a == ACT_LIVE_ARM) {
+        g_ui.live_arm ^= 1;
+        ui_toast(g_ui.live_arm ? "Live FX armed: play and move sticks" : "Live FX recording off");
+    } else {
+        g_ui.live_arm = 0;
+        if (!g_song.live_lane.n) { ui_toast("No live FX recorded"); return; }
+        undo_named(0, "Clear live FX");
+        song_lock(); g_song.live_lane.n = 0; song_unlock();
+        ui_toast("Live FX automation cleared");
+    }
+}
+static void live_record_tick(void) {
+    static LiveSpan last;
+    if (!playing() || countin_left() > 0) { g_ui.live_writing = 0; return; }
+    int tick = (int)play_tick(), layer = atomic_load(&g_play.fx_layer), active = 0;
+    LiveSpan v = { .start = tick, .end = tick + 1 };
+    if (layer) for (int k = 0; k < 4; k++) {
+        int d = atomic_load(&g_play.live[k]) * (k & 1 ? -1 : 1);
+        int slot = 4 * (k / 2) + (k & 1 ? (d > 0 ? 2 : 3) : (d > 0));
+        int type = g_song.live_fx[slot], set = g_song.live_set[slot];
+        if (layer == 1 && k < 2) {
+            if (d <= 0) continue;
+            type = LIVE_THROW_A + k; set = 0;
+        } else if (type <= LIVE_CHANNEL || abs(d) < 50) continue;
+        /* Round ties down: exactly halfway must NOT fire REPEAT or TAPE STOP. */
+        v.axis[k] = (LiveAxis){ type, set, clampi((abs(d) * 127 + 499) / 1000, 1, 127) };
+        active = 1;
+    }
+    /* Don't draw a line across a seek or loop wrap. Each update leaves a
+     * closed span, so saving or stopping mid-gesture never leaves FX stuck. */
+    if (g_ui.live_writing && (tick < last.end - 1 || tick - last.end > STEP_TICKS)) g_ui.live_writing = 0;
+    if (g_ui.live_writing && !memcmp(v.axis, last.axis, sizeof v.axis)) v.start = last.start;
+    else if (g_ui.live_writing && tick > last.end) {
+        last.end = tick;
+        if (!live_punch(last, 0)) goto full;
+    }
+    if (active && !live_punch(v, !g_ui.live_writing)) goto full;
+    g_ui.live_writing = active;
+    last = v;
+    return;
+full:
+    g_ui.live_arm = g_ui.live_writing = 0;
+    ui_toast("Live FX lane full: recording off");
+}
 void live_set_fx(int slot, int type) {
     const int left = slot < 4;
     type = (type + NLIVE) % NLIVE;
@@ -53,6 +120,10 @@ static void live_turn(int slot, int d) {
     song_unlock();
 }
 static void launch(int t, int clip) { cmd_send((Cmd){ CMD_LAUNCH, t, clip, LAUNCH_TICKS[g_song.launch_q], 0 }); }
+static void pads_bank(int d, int round) {                 /* eight pads each: two of a kit, up to eight of a cut sound */
+    const Track *tr = &g_song.tr[g_ui.track]; const int n = pad_banks(tr, smp_slices(tr) ? smp_slice_count(tr) : 0);
+    g_ui.sa_bank = round ? (g_ui.sa_bank + d + n) % n : clampi(g_ui.sa_bank + d, 0, n - 1);
+}
 /* the cells beside the clips: LOOP, RECORD, LAUNCH, PADS */
 static void side_action(int a, int held) {
     const int d = a == ACT_RIGHT ? 1 : a == ACT_LEFT ? -1 : 0, v = a == ACT_UP ? 1 : a == ACT_DOWN ? -1 : 0, cell = g_ui.perf_side;
@@ -70,7 +141,7 @@ static void side_action(int a, int held) {
         int q = held ? clampi(g_song.launch_q + (d ? d : v), 0, NLAUNCHQ - 1) : (g_song.launch_q + 1) % NLAUNCHQ;
         undo_push(581); song_lock(); g_song.launch_q = (uint8_t)q; song_unlock();
     } else if (!held) { g_ui.pads = !g_ui.pads; if (g_ui.pads) g_ui.perf_zone = 0; ui_toast(g_ui.pads ? "Pads on: L2 turns them off" : "Pads off"); }
-    else if (track_pads(&g_song.tr[g_ui.track])) g_ui.sa_bank ^= 1;
+    else if (track_pads(&g_song.tr[g_ui.track])) pads_bank(1, 1);
     else g_ui.pad_oct = clampi(g_ui.pad_oct + (d ? d : v), 1, 7);
 }
 /* the effects: eight directions around two sticks. Columns 0-2 are the left stick, 3-5 the right. */
@@ -128,11 +199,11 @@ static void perform_action(int a) {
         if (g_ui.pads) g_ui.perf_zone = 0;
         ui_toast(g_ui.pads ? "Pads on" : "Pads off"); break;
     case ACT_ZOOM_IN:
-        if (track_pads(&g_song.tr[t])) { g_ui.sa_bank ^= 1; g_ui.pads = 1; g_ui.perf_zone = 0; }
+        if (track_pads(&g_song.tr[t])) { pads_bank(1, 1); g_ui.pads = 1; g_ui.perf_zone = 0; }
         else g_ui.pad_oct = g_ui.pad_oct >= 7 ? 1 : g_ui.pad_oct + 1;
         break;
     case ACT_NUDGE_UP: case ACT_NUDGE_DOWN:
-        if (track_pads(&g_song.tr[t])) g_ui.sa_bank = a == ACT_NUDGE_UP;
+        if (track_pads(&g_song.tr[t])) pads_bank(a == ACT_NUDGE_UP ? 1 : -1, 0);
         else g_ui.pad_oct = clampi(g_ui.pad_oct + (a == ACT_NUDGE_UP ? 1 : -1), 1, 7);
         break;
     }

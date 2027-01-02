@@ -12,6 +12,7 @@
  * knobs and rings are batched into a handful of geometry calls a frame. */
 #include "daw.h"
 #include "sampler.h"
+#include "library.h"
 #include "fx.h"
 #include "live.h"
 #include "lite/lite.h"

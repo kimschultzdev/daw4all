@@ -89,7 +89,7 @@ try:
     s = pads(run("0:new,0.1:down=R1,0.12:padstate,0.5:up=R1,0.52:padstate,0.55:tap=L1,0.6:down=L1,0.62:padstate,0.7:up=L1,0.8:padstate"))
     check("tabs switch once on press, before release", [p['tab'] for p in s] == ['1','1','6','6'], str(s))
     s = pads(run("0:new,0:overlay=settings," + ",".join(f"{0.1 + i / 10:.1f}:tap=R1,{0.15 + i / 10:.2f}:padstate" for i in range(5))))
-    check("SETTINGS goes round five pages, without MIDI", [x["page"] for x in s] == ["1", "2", "3", "4", "0"], s)
+    check("SETTINGS goes through six pages, without MIDI", [x["page"] for x in s] == ["1", "2", "3", "4", "5"], s)
     exe = BIN.read_bytes()
     check("no text sends the user to an FN button", not re.search(rb"[^\x00]*\bFN \+[^\x00]*|Hold FN[^\x00]*", exe), re.findall(rb"[^\x00]*\bFN \+[^\x00]*", exe)[:3])
     # touch only exists in the running app, on a real screen: guard the switch it depends on (1.3.4 nearly shipped without)

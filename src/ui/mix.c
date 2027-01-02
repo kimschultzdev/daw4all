@@ -55,6 +55,14 @@ static void draw_strip(int ch, int x, int w) {
     int y0 = b.y + u * 3 / 2, y_ms = top + h - u * 5 / 4 - p, under = u + p + 4 + th + p + 4;
     { int most = ((y_ms - y0 - under - h / 5) / 7 - th - 1) / 2; if (kr > most) kr = most < u / 3 ? u / 3 : most; }       /* a fader keeps a fifth of the strip */
     int step = kr * 2 + th + 1, y_pan = y0 + 7 * step, y_fad = y_pan + u + p + 4, fh = y_ms - y_fad - th - p - 4;
+    if (ch == MIX_MASTER) {
+        int level = master_lufs10(), yy = y0 + 2 * step;
+        char db[24];
+        if (level == -990) snprintf(db, sizeof db, "--");
+        else snprintf(db, sizeof db, "%.1f", level / 10.f);
+        text_c(F_SEMI, S_SM, x+w/2, yy, DIM, "LUFS-M");
+        text_c(F_BOLD, S_MD, x+w/2, yy+th+2, WARN, db);
+    }
     int rows[13], n = mix_rows(ch, rows), q[4], slot = 0;
     mix_quad_rows(ch, g_ui.mix_row, q);
     char s[48];
@@ -104,6 +112,7 @@ static void draw_strip(int ch, int x, int w) {
     }
     if (!is_tr) text_c(F_SEMI, S_SM, x + w / 2.f, vcen(S_SM, y_ms, u * 5 / 4), FAINT, is_fx ? "RETURN" : "OUT");
 }
+#include "mix_insert.c"
 static void draw_mix(void) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, p = g_lay.pad, sw = mix_strip_w(), all = mix_strips(), fit = mix_fit(), cn = mix_count();

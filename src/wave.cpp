@@ -22,6 +22,7 @@
 #include "modulation_connection_processor.h"
 #include "line_generator.h"
 #include "wavetable.h"
+#include "wave_frame.h"
 #include "wavetables.h"
 
 #include <algorithm>
@@ -77,7 +78,21 @@ static const int NFACTORY = (int)(sizeof FACTORY / sizeof *FACTORY);
 
 /* ---- one instance ------------------------------------------------------------------------ */
 struct Pend { int delay, note, vel, on; };
+struct Binding {
+    vital::Value *control = nullptr;
+    float initial = 0, lo = 0, hi = 1;
+    int alias = -1, steps = 0;
+    const char *name = nullptr, *label = nullptr;
+    float raw(int v) const {
+        float x = lo + (hi - lo) * v / 127.f;
+        return steps ? roundf(x) : x;
+    }
+    int dial(float v) const { return std::clamp((int)lroundf(127 * (v - lo) / (hi - lo)), 0, 127); }
+};
 struct Inst {
+    Binding edit[WAVE_SLOTS];
+    WaveEdits pending{}, applied{};
+    float power[2][3] = {};
     vital::SoundEngine *e = nullptr;
     vital::control_map C;
     std::string mod_src[vital::kMaxModulationConnections], mod_dst[vital::kMaxModulationConnections];
@@ -128,6 +143,49 @@ static vital::modulation_change make_change(Inst *I, vital::ModulationConnection
     return ch;
 }
 
+/* Bind once, after factory voicing and play-knob substitutions. Never look up a
+ * name or read a mutable DSP control from the UI while the engine is playing. */
+static void bind_editor(Inst *I) {
+    static const struct { const char *name, *label; } slots[] = {
+#define OSC(p) {p "on", "POWER"}, {p "level", "LEVEL"}, {p "transpose", "SEMI"}, {p "wave_frame", "FRAME"}, {p "unison_voices", "VOICES"}, {p "destination", "TO"}
+#define FILTER(p) {p "on", "POWER"}, {p "cutoff", "CUTOFF"}, {p "resonance", "RES"}, {p "blend", "BLEND"}, {p "drive", "DRIVE"}, {p "mix", "MIX"}
+#define ENV(p) {p "delay", "DELAY"}, {p "attack", "ATK"}, {p "hold", "HOLD"}, {p "decay", "DEC"}, {p "sustain", "SUS"}, {p "release", "REL"}
+#define LFO(p) {p "sync", "SYNC"}, {p "tempo", "DIV"}, {p "frequency", "HZ"}, {p "phase", "PHASE"}, {p "fade_time", "FADE"}, {p "delay_time", "DELAY"}
+        OSC("osc_1_"), OSC("osc_2_"), FILTER("filter_1_"), FILTER("filter_2_"),
+        ENV("env_1_"), ENV("env_2_"), LFO("lfo_1_"), LFO("lfo_2_"),
+#undef OSC
+#undef FILTER
+#undef ENV
+#undef LFO
+        {"distortion_on", "POWER"}, {"distortion_drive", "DRIVE"}, {"distortion_mix", "MIX"}, {"distortion_type", "TYPE"}, {"distortion_filter_order", "FILTER"}, {"distortion_filter_cutoff", "CUTOFF"},
+        {"chorus_on", "POWER"}, {"chorus_dry_wet", "MIX"}, {"chorus_mod_depth", "DEPTH"}, {"chorus_feedback", "FDBK"}, {"chorus_spread", "WIDTH"}, {"chorus_voices", "VOICES"},
+        {"delay_on", "POWER"}, {"delay_dry_wet", "MIX"}, {"delay_feedback", "FDBK"}, {"delay_sync", "SYNC"}, {"delay_tempo", "DIV"}, {"delay_frequency", "HZ"},
+        {"reverb_on", "POWER"}, {"reverb_dry_wet", "MIX"}, {"reverb_size", "SIZE"}, {"reverb_decay_time", "DECAY"}, {"reverb_delay", "PRE"}, {"reverb_pre_high_cutoff", "HI CUT"}
+    };
+    static_assert(sizeof slots / sizeof *slots == WAVE_SLOTS, "editor layout");
+    for (int i = 0; i < WAVE_SLOTS; ++i) {
+        auto &b = I->edit[i]; b = {};
+        b.name = slots[i].name; b.label = slots[i].label;
+        if ((i == 3 || i == 9) && I->e->getWavetable(i / 6)->numFrames() < 2) {
+            b.name = i == 3 ? "osc_1_tune" : "osc_2_tune"; b.label = "FINE";
+        }
+        const auto it = I->C.find(b.name);
+        if (it == I->C.end()) continue;
+        b.control = it->second; b.initial = b.control->value();
+        const auto &d = vital::Parameters::getDetails(b.name);
+        b.lo = d.min; b.hi = d.max;
+        if (i == 5 || i == 11) b.hi -= 1; // Vital's destination max is one past the list
+        if (d.value_scale == vital::ValueDetails::kIndexed) b.steps = (int)(b.hi - b.lo) + 1;
+        for (int k = 0; k < WAVE_KNOBS; k++) if (I->kv[k] == b.control) b.alias = k;
+    }
+    for (int j = 0; j < 2; ++j) {
+        int k = 0;
+        for (const char *stage : {"attack", "decay", "release"})
+            I->power[j][k++] = I->C.at("env_" + std::to_string(j+1) + "_" + stage + "_power")->value();
+    }
+    I->pending = {}; I->applied = {};
+}
+
 static void bind_knobs(Inst *I) {
     for (int k = 0; k < WAVE_KNOBS; ++k) {
         auto it = I->C.find(I->knob[k]);
@@ -171,6 +229,7 @@ static void bind_knobs(Inst *I) {
         }
     }
     I->wakes_now = -1;
+    bind_editor(I);
 }
 /* audio thread, when a control moved: switch what now has to be on or off */
 static void wake_modules(Inst *I, const float *p) {
@@ -475,6 +534,129 @@ extern "C" void wave_knob_text(int t, int k, int v127, char *buf, int len) {
     snprintf(buf, len, "%d%%", v127 * 100 / 127);
 }
 
+static const Binding &binding(int t, int slot) {
+    static const Binding empty;
+    return wave_has(t) && (unsigned)slot < WAVE_SLOTS ? g_inst[t]->edit[slot] : empty;
+}
+int wave_alias(int t, int slot) { return binding(t, slot).alias; }
+int wave_steps(int t, int slot) { return binding(t, slot).steps; }
+const char *wave_label(int t, int slot) { const auto &b = binding(t, slot); return b.control ? b.label : nullptr; }
+
+/* Mirror the performance knob's auto-enable rule, unless the user has
+ * explicitly edited the switch. No audio-thread values are read here. */
+static float base_value(const Inst *I, int slot, const WaveEdits *ed, const unsigned char *knobs) {
+    const auto &b = I->edit[slot];
+    if (b.alias >= 0) return b.raw(knobs[b.alias]);
+    if (ed->slot[slot]) return b.raw(ed->slot[slot] - 1);
+    if (I->wakes.load(std::memory_order_relaxed)) for (int k = 0; k < WAVE_KNOBS; ++k)
+        if (I->wake[k] && I->wake[k] == b.control && knobs[k] != I->kdef[k]) return I->awake[k];
+    return b.initial;
+}
+int wave_setting(int t, int slot, const WaveEdits *ed, const unsigned char *knobs) {
+    const auto &b = binding(t, slot);
+    if (!b.control) return 0;
+    if (b.alias >= 0) return knobs[b.alias];
+    return ed->slot[slot] ? ed->slot[slot] - 1 : b.dial(base_value(g_inst[t], slot, ed, knobs));
+}
+/* Values and diagrams are the unmodulated patch, not an estimate of a
+ * currently sounding voice. Audio-rate modulation stays inside Vital. */
+static float fourth(float x) { return x*x*x*x; }
+void wave_value_text(int t, int slot, const WaveEdits *ed, const unsigned char *knobs, char *out, int n) {
+    const auto &b = binding(t, slot);
+    if (!b.control) { snprintf(out, n, "--"); return; }
+    const float v = base_value(g_inst[t], slot, ed, knobs);
+    const int i = (int)roundf(v);
+    const auto &d = vital::Parameters::getDetails(b.name);
+    static const char *const sync[] = {"FREE", "TEMPO", "DOT", "TRIP", "KEY"};
+    static const char *const dst[] = {"FLT 1", "FLT 2", "BOTH", "FX", "OUT", "CHORUS", "COMP", "DELAY", "DIST", "EQ", "FX FLT", "FLANGE", "PHASER", "VERB"};
+    static const char *const type[] = {"SOFT", "HARD", "FOLD", "SINE", "CRUSH", "DOWN"};
+    if (!strcmp(b.label, "POWER")) snprintf(out, n, "%s", i ? "ON" : "OFF");
+    else if (!strcmp(b.label, "SYNC")) snprintf(out, n, "%s", sync[std::clamp(i,0,4)]);
+    else if (!strcmp(b.label, "TO")) snprintf(out, n, "%s", dst[std::clamp(i,0,13)]);
+    else if (!strcmp(b.label, "TYPE")) snprintf(out, n, "%s", type[std::clamp(i,0,5)]);
+    else if (b.steps && d.string_lookup) snprintf(out, n, "%s", d.string_lookup[std::clamp(i, (int)b.lo, (int)b.hi)].c_str());
+    else if (b.steps || !strcmp(b.label, "FRAME")) snprintf(out, n, "%d", i);
+    else if (d.display_units == " semitones") {
+        float hz = 440 * exp2f((v-69)/12);
+        if (hz >= 1000) snprintf(out,n,"%.1fk",hz/1000); else snprintf(out,n,"%.0fHz",hz);
+    } else if (strstr(b.name, "frequency")) snprintf(out,n,"%.2f",exp2f(v));
+    else if (d.display_units == " secs" || slot == 70) {
+        float sec = d.value_scale == vital::ValueDetails::kQuartic ? fourth(v) : slot == 69 ? exp2f(v) : v;
+        if (sec < 1) snprintf(out,n,"%.0fms",sec*1000); else snprintf(out,n,"%.2fs",sec);
+    } else if (strstr(b.name, "drive")) snprintf(out,n,"%.1fdB",v);
+    else if (!strcmp(b.label,"FINE")) snprintf(out,n,"%+dc",(int)roundf(v*100));
+    else if (!strcmp(b.label,"PHASE")) snprintf(out,n,"%d deg",(int)roundf(v*360));
+    else snprintf(out,n,"%.0f%%",100 * (b.hi == 2 ? v/2 : v));
+}
+
+void wave_graph(int t, int m, const WaveEdits *ed, const unsigned char *knobs,
+                float *points, int n, char *info, int len) {
+    if (!wave_has(t) || (unsigned)m >= WAVE_MODULES || n < 2) return;
+    Inst *I = g_inst[t];
+    float v[6];
+    for (int j = 0; j < 6; ++j) v[j] = base_value(I, m*6+j, ed, knobs);
+    if (m < 2) {
+        auto *table = I->e->getWavetable(m);
+        int frame = table->numFrames() < 2 ? 0 : std::clamp((int)roundf(v[3]), 0, table->numFrames()-1);
+        const float *data = table->getBuffer(frame);
+        for (int j = 0; j < n; ++j) points[j] = data[j * vital::WaveFrame::kWaveformSize / n] * v[1];
+        snprintf(info, len, "%s  /  %d FRAME%s", v[0] ? "ON" : "OFF", table->numFrames(), table->numFrames() == 1 ? "" : "S");
+    } else if (m == 2 || m == 3) {
+        // A cutoff/resonance point, not a fictitious low-pass response for every model.
+        points[0] = (v[1] - 8) / 128; points[1] = v[2];
+        snprintf(info, len, "%s  /  CUTOFF x RES", v[0] ? "ON" : "OFF");
+    } else if (m < 8) {
+        std::string source = (m < 6 ? "env_" : "lfo_") + std::to_string(1 + m%2);
+        int routes = (int)std::count(std::begin(I->mod_src), std::end(I->mod_src), source);
+        if (m == 4) snprintf(info, len, "AMPLITUDE");
+        else if (!routes) snprintf(info, len, "NOT ROUTED");
+        else snprintf(info, len, "%d PATCH ROUTE%s", routes, routes == 1 ? "" : "S");
+        if (m >= 6) {
+            auto *line = I->e->getLfoSource(m - 6);
+            for (int j = 0; j < n; ++j) points[j] = 1 - 2 * line->getValueAtPhase(fmodf(v[3] + float(j) / n, 1.f));
+            return;
+        }
+        // Compress long stages for a small screen. Sustain is the held portion.
+        float span[6], total = 0;
+        for (int j = 0; j < 6; ++j) {
+            span[j] = j == 4 ? 1 : log1pf(100 * fourth(v[j]));
+            total += span[j];
+        }
+        const float level[] = {0,0,1,1,v[4],v[4],0};
+        const float *p = I->power[m-4];
+        const float curve[] = {0,-p[0],0,p[1],0,p[2]};
+        for (int j = 0; j < n; ++j) {
+            float x = j * total / (n-1); int k = 0;
+            while (k < 5 && x >= span[k]) { x -= span[k]; ++k; }
+            float f = span[k] > 0 ? std::clamp(x/span[k],0.f,1.f) : 1;
+            if (fabsf(curve[k]) > .01f) f = expm1f(curve[k]*f) / expm1f(curve[k]);
+            points[j] = 2 * (level[k] + f * (level[k+1]-level[k])) - 1;
+        }
+    } else {
+        float mix = v[m == 8 ? 2 : 1]; points[0] = mix;
+        snprintf(info,len,"%s  /  DRY - WET", v[0] ? "ON" : "OFF");
+    }
+}
+
+void wave_snapshot(int t, const WaveEdits *ed) {
+    if (Inst *I = g_live[t].load(std::memory_order_acquire)) I->pending = *ed;
+}
+static void apply_edits(Inst *I, const float *p, bool moved) {
+    if (!moved && !memcmp(&I->pending, &I->applied, sizeof I->pending)) return;
+    // Preserve macro automation. An explicit switch or route wins over auto-wake.
+    wake_modules(I, p);
+    for (int s = 0; s < WAVE_SLOTS; ++s) {
+        const auto &b = I->edit[s];
+        if (b.alias >= 0 || !b.control) continue;
+        int v = I->pending.slot[s];
+        if (!v && !I->applied.slot[s]) continue;
+        if (!v && std::find(I->wake, I->wake + WAVE_KNOBS, b.control) != I->wake + WAVE_KNOBS) continue;
+        float x = v ? b.raw(v - 1) : b.initial;
+        if (x != b.control->value()) b.control->set(x);
+    }
+    I->applied = I->pending;
+}
+
 /* ---- C API: audio thread ----------------------------------------------------------------- */
 extern "C" int wave_live(int t) { return t >= 0 && t < WAVE_MAX_TRACKS && g_live[t].load(std::memory_order_acquire) != nullptr; }
 
@@ -518,7 +700,7 @@ extern "C" int wave_render(int t, float *l, float *r, int n, const float *p, dou
         I->kv[k]->set(v);
         I->klast[k] = p[k]; moved = true;
     }
-    if (moved) wake_modules(I, p);
+    apply_edits(I, p, moved);
     if ((float)bpm != I->bpm) { I->bpm = (float)bpm; E->setBpm(I->bpm); }
     /* silence gate: no voices, nothing waiting, quiet for half a second -> skip the engine */
     if (I->npend == 0 && I->voices == 0 && I->silent > g_rate / 2) return 0;

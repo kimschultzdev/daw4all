@@ -68,7 +68,7 @@ static void draw_synth_panels(int x, int y, int w, int h, const Track *tr, int e
         text_fit(F_SEMI, S_SM, px, py + 2 + text_h(S_MD) + p + th + 1, pw, FAINT, s);
         (void)ph;
     } else if (is_sampler) {
-        int want = (int)(tr->p[P_M1] / 127.f * (MAX_SAMPLES - 1)), at = -1, seen = 0;
+        int want = (int)(tr->p[P_M1] / 127.f * (OLD_SAMPLES - 1)), at = -1, seen = 0;
         for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { if (seen++ == want) { at = i; break; } }
         if (at < 0) for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].data) { at = i; break; }
         text(F_BOLD, S_SM, x + u / 2, y + p / 2, cc, "SAMPLE");
@@ -599,14 +599,91 @@ static void draw_sample_surface(int x, int y, int w, int h, const Track *tr, Col
     }
 }
 
-/* WAVE4ALL: eight dials with the names the sound gave them, what comes out, the strip's tone, three buttons */
+/* One continuous WAVE4ALL rack. The graphs show the patch before modulation;
+ * the OUTPUT scope above them is the actual signal. */
+static void wave_module(int m, int x, int y, int w, int h, const Track *tr) {
+    static const char *const title[WAVE_MODULES] = {
+        "OSCILLATOR 1", "OSCILLATOR 2", "FILTER 1", "FILTER 2", "AMP ENV", "ENV 2",
+        "LFO 1", "LFO 2", "DISTORTION", "CHORUS", "DELAY", "REVERB"
+    };
+    const int t = g_ui.track, p = g_lay.pad, u = g_lay.u, th = text_h(S_SM);
+    const int panel = WAVE_FIRST + m, focus = g_ui.syn_row >= 2 && g_ui.syn_panel == panel;
+    const int bank = focus ? g_ui.syn_knob_bank % 3 : 0;
+    const int gx = x + p, gw = w - 2*p, gy = y + 2*p + text_h(S_MD), cell = gw / 6;
+    const int kr = SDL_clamp(cell / 5, 4, u * 2 / 3), cy = y + h - 2*th - p - u/4 - kr;
+    const int gh = cy - kr - 2*p - gy;
+    const Col col = m % 2 ? GREEN : INFO;
+    char info[64] = "";
+    float plot[256] = {0};
+    wave_graph(t, m, &tr->wed, tr->p, plot, 256, info, sizeof info);
+    sa_panel(panel, x,y,w,h, title[m], info, col);
+    if (gh > 4) {
+        fill(gx, gy, gw, gh, alpha(BG, 120));
+        for (int j = 1; j < 4; j++) {
+            hline(gx, gy + gh*j/4, gw, alpha(LINE2, 130));
+            vline(gx + gw*j/4, gy, gh, alpha(LINE2, 110));
+        }
+        if (m == 2 || m == 3) {
+            int dx = SDL_clamp((int)(plot[0]*gw), 2, gw-3), dy = SDL_clamp((int)((1-plot[1])*gh), 2, gh-3);
+            fill(gx, gy+dy, dx, gh-dy, alpha(col, 40));
+            hline(gx, gy+dy, gw, col); vline(gx+dx, gy, gh, col);
+            disc(gx+dx, gy+dy, 3, col);
+        } else if (m >= 8) {
+            int wet = SDL_clamp((int)(plot[0]*gw), 0, gw);
+            fill(gx, gy + gh/3, gw, gh/3, LINE2);
+            fill(gx, gy + gh/3, wet, gh/3, col);
+            vline(gx + wet, gy+1, gh-2, TEXT);
+        } else {
+            int prev = 0;
+            for (int i = 0; i < gw; ++i) {
+                int yy = SDL_clamp((int)((1-plot[i*255/(gw-1)])*(gh-2)*.5f), 0, gh-2);
+                if (!i) prev = yy;
+                int lo = yy < prev ? yy : prev;
+                fill(gx+i, gy+yy, 1, gh-yy, alpha(col, 25));
+                fill(gx+i, gy+lo, 1, abs(prev-yy)+2, col); prev = yy;
+            }
+        }
+    }
+    if (focus) {
+        fill(gx + bank*cell, cy-kr-p, 4*cell, 2*kr+2*th+2*p, alpha(ACCENT, 22));
+        frame(gx + bank*cell, cy-kr-p, 4*cell, 2*kr+2*th+2*p, 1, ACCENT);
+    }
+    for (int j = 0; j < 6; j++) {
+        int slot = m*6 + j, cx = gx + cell*j + cell/2, active = focus && j >= bank && j < bank+4;
+        if (!wave_label(t,slot)) continue;
+        int v = wave_setting(t, slot, &tr->wed, tr->p);
+        char value[24]; wave_value_text(t, slot, &tr->wed, tr->p, value, sizeof value);
+        knob(cx, cy, kr, v/127.f, active ? ACCENT : col, wave_label(t,slot), "", active, 0);
+        float width = text_w(F_SEMI, S_SM, value);
+        text_fit(F_SEMI, S_SM, cx - (width < cell-2 ? width : cell-2)/2, cy+kr+u/5+th, cell-2, active ? ACCENT : DIM, value);
+        if (active) axis_tag(cx + kr + th/2 + 2, cy-kr, j-bank, ACCENT);
+        ui_input_add(&g_ui_input, (UiControl){ .rect = {gx + j*cell, cy-kr-p, cell, 2*kr+2*th+2*p},
+                                                .id = UI_CTL_SYNTH_KNOB_BASE + WAVE_PARAM + slot });
+    }
+}
 static void draw_wave_surface(int x, int y, int w, int h, const Track *tr, Col c) {
     const int u = g_lay.u, p = g_lay.pad, gap = p, th = text_h(S_SM), hd = p + text_h(S_MD) + p, t = g_ui.track;
-    const int h3 = th * 3 + 3 * p, h1 = (h - h3 - 2 * gap) * 47 / 100, h2 = h - h3 - 2 * gap - h1, wl = (w - gap) / 2, foot = th * 2 + u * 4 / 3 + 3 * p;
+    const int focus = g_ui.syn_row >= 2 ? g_ui.syn_panel : -1;
+    const int row = focus < 0 ? 0 : focus < 4 ? focus/2 : focus < WAVE_FIRST ? 2 : 3+(focus-WAVE_FIRST)/2;
+    const int rows = 3 + WAVE_MODULES/2, h3 = th + text_h(S_MD) + 2*p;
+    const int foot = th * 2 + u * 4 / 3 + 3 * p;
+    // Snap by one row, never register off-screen hit targets. The shortcut row
+    // is shorter, so keep it in addition to the full-height modules where possible.
+    int count = SDL_clamp((h - h3) / (hd + foot + th + gap), 1, rows-1);
+    if (count > 3 && h < 4 * (hd + foot + 3*th + gap)) count = 3;
+    int top = SDL_clamp(g_ui.wave_top, 0, rows-count);
+    if (row < top) top = row;
+    while (row >= top + count + (top <= 2 && top + count >= 2)) ++top;
+    g_ui.wave_top = top;
+    int buttons = top <= 2 && top + count >= 2;
+    int end = top + count + buttons;
+    int rh = (h + gap - buttons*(h3+gap)) / count - gap;
+    fill(x+w-3, y, 3, h, LINE2);
+    fill(x+w-3, y+h*top/rows, 3, h*end/rows-h*top/rows, ACCENT);
+    w -= p + 3;
+    const int wl = (w - gap) / 2, h1 = rh, h2 = rh;
     char s[96], a[48];
-    int hot[6], hb = 0; const int focus = g_ui.syn_row >= 2 ? g_ui.syn_panel : -1;
-    if (focus >= 0) synth_panel(focus, 0, hot, &hb); else for (int i = 0; i < 6; i++) hot[i] = -1;
-    for (int i = 0; i < 2; i++) {
+    if (!top) for (int i = 0; i < 2; i++) {
         const int px = x + i * (wl + gap), pw = i ? w - wl - gap : wl, cell = (pw - 2 * p) / 4, room = h1 - hd - 3 * th - 2 * p;
         int r = cell * 2 / 5; if (r > room / 2) r = room / 2; if (r > u * 5 / 2) r = u * 5 / 2;
         const int cy = y + hd + p + (room - 2 * r) / 2 + r;
@@ -621,11 +698,18 @@ static void draw_wave_surface(int x, int y, int w, int h, const Track *tr, Col c
             const int ny = cy + r + p; const float w1 = text_w(F_BOLD, S_SM, a), w2 = b ? text_w(F_BOLD, S_SM, b) : 0;
             text_fit(F_BOLD, S_SM, cx - (w1 < cell ? w1 : cell) / 2, ny, cell, on ? TEXT : DIM, a);
             if (b) text_fit(F_BOLD, S_SM, cx - (w2 < cell ? w2 : cell) / 2, ny + th, cell, on ? TEXT : DIM, b);
-            text_c(F_SEMI, S_SM, cx, ny + (b ? 2 : 1) * th, on ? ACCENT : FAINT, synth_param_text(tr, P_M1 + q, v, sizeof v));
+            /* A performance knob can be a second view of a module control.
+             * Then use the same units and precision in both locations. */
+            const char *value = synth_param_text(tr, P_M1 + q, v, sizeof v);
+            for (int slot = 0; slot < WAVE_SLOTS; slot++) if (wave_alias(t, slot) == q) {
+                wave_value_text(t, slot, &tr->wed, tr->p, v, sizeof v); value = v; break;
+            }
+            text_c(F_SEMI, S_SM, cx, ny + (b ? 2 : 1) * th, on ? ACCENT : DIM, value);
             ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - cell / 2, cy - r, cell, 2 * r + 3 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + P_M1 + q });
         }
     }
-    const int y2 = y + h1 + gap, gh = h2 - hd - foot;
+    if (top <= 1 && end > 1) {
+    const int y2 = y + (1-top)*(h1+gap), gh = h2 - hd - foot;
     {   /* what the channel plays now, from a rising zero crossing so that it stands still */
         const int gx = x + p, gw = wl - 2 * p, gy = y2 + hd; short v[SCOPE_N];
         const unsigned at = atomic_load_explicit(&g_play.scope_at, memory_order_acquire); const int live = atomic_load(&g_play.scope_live); int from = 0, top = 1;
@@ -656,7 +740,9 @@ static void draw_wave_surface(int x, int y, int w, int h, const Track *tr, Col c
         }
         sa_knobs(3, sx, y2, sw, h2, tr, GREEN);
     }
-    const int y3 = y2 + h2 + gap, bw = (w - 2 * gap) / 3;
+    }
+    if (buttons) {
+    const int y3 = y + (2-top)*(rh+gap), bw = (w - 2 * gap) / 3;
     for (int i = 0; i < 3; i++) {
         const int bx = x + i * (bw + gap), on = focus == 4 + i; const char *head = i == 0 ? "PRESETS" : i == 1 ? "MATRIX" : "ENGINE", *tip = i == 0 ? "A opens them" : i == 1 ? "A opens it" : "A sets how many";
         if (i == 0) snprintf(s, sizeof s, "%d SOUNDS", plg_count(PLG_WAVE, 0)); else if (i == 1) snprintf(s, sizeof s, tr->nmod == 1 ? "%d ROUTE" : tr->nmod ? "%d ROUTES" : "NO ROUTES", tr->nmod); else snprintf(s, sizeof s, "%d OF %d CHANNELS", wave_count(), wave_max());
@@ -664,6 +750,12 @@ static void draw_wave_surface(int x, int y, int w, int h, const Track *tr, Col c
         text(F_SEMI, S_SM, bx + p, y3 + p, DIM, head); text_r(F_SEMI, S_SM, bx + bw - p, y3 + p, on ? TEXT : FAINT, tip);
         text_fit(F_BOLD, S_MD, bx + p, y3 + p + th, bw - 2 * p, on ? ACCENT : TEXT, s);
         ui_input_add(&g_ui_input, (UiControl){ .rect = { bx, y3, bw, h3 }, .id = UI_CTL_SYNTH_PANEL_BASE + 4 + i });
+    }
+    }
+    for (int i = top < 3 ? 3 : top; i < end; ++i) {
+        int by = y + (i-top-buttons)*(rh+gap) + buttons*(h3+gap);
+        wave_module((i-3)*2, x, by, wl, rh, tr);
+        wave_module((i-3)*2+1, x+wl+gap, by, w-wl-gap, rh, tr);
     }
 }
 
@@ -744,6 +836,7 @@ static void draw_synth(void) {
     /* faceplate */
     int fx = b.x + p, fy = b.y + p, fw = b.w - 2 * p;
     int fh = text_h(S_LG) + text_h(S_SM) * 2 + p * 4;
+    if (is_wave_track(t) && !tr->wmiss[0] && b.w >= 600) fh -= text_h(S_SM);
     rbox(fx, fy, fw, fh, u / 3, PANEL);
     fill(fx, fy, u / 4, fh, cc);
     for (int i = 0; i < 8; i++) fill(fx + fw * (60 + i * 5) / 100, fy, fw * 5 / 100, fh, alpha(cc, 6 + i * 3));
@@ -771,7 +864,7 @@ static void draw_synth(void) {
     char full[160]; snprintf(full, sizeof full, "%d of %d in use: this channel plays LITE. Free one, or raise WAVE4ALL CHANNELS in SETTINGS > SONG.", wave_count(), wave_max());
     if (wv && tr->wmiss[0]) snprintf(full, sizeof full, "Sound not found: %s. Playing INIT until its file is back in the wave folder or you pick another.", tr->wmiss);
     text_wrap2(F_SEMI, S_SM, fx + u / 2, fy + p * 2 + text_h(S_LG), fw - u, mixc(TEXT, DIM, 0.4f),
-               wv && tr->wmiss[0] ? full : wv ? "The full wave4all engine. Every sound brings its own eight controls; the rest of it is inside the preset."
+               wv && tr->wmiss[0] ? full : wv ? "D-pad scrolls through sound, mixer, oscillators, filters, envelopes, LFOs and effects."
                   : plug == PLG_WAVE ? full : smp_track(tr) ? smp_about(tr) : plugin_blurb(e));
     if (g_ui.syn_row == 0) frame(fx, fy, fw, fh, 2, ACCENT);
     if (g_ui.syn_row == 1) hline(fx + fw - u / 2 - (int)text_w(F_BOLD, S_MD, s), fy + p + text_h(S_MD) + 1, (int)text_w(F_BOLD, S_MD, s), ACCENT);
@@ -811,11 +904,7 @@ static void draw_synth(void) {
         if (g_ui.syn_row == 2 + row) axis_tag(cx + kr + text_h(S_SM) / 2, cy - kr - text_h(S_SM) / 2, col, g_ui.syn_col == col ? ACCENT : DIM);
     }
     int ey = ky + 2 * cell;
-    if (!wv) draw_adsr(b.x + p, ey, b.w - 2 * p, env_h, tr, g_ui.syn_col, g_ui.syn_row == 4, cc);
-    else {
-        rbox(b.x + p, ey, b.w - 2 * p, env_h, u / 4, PANEL);
-        text_c(F_SEMI, S_SM, b.x + b.w / 2.f, ey + env_h / 2.f - text_h(S_SM) / 2.f, FAINT, "The envelopes live inside the WAVE4ALL preset: pick another preset to change them");
-    }
+    draw_adsr(b.x + p, ey, b.w - 2 * p, env_h, tr, g_ui.syn_col, g_ui.syn_row == 4, cc);
     int sy = ey + env_h + p;
     for (int a = 0; a < 2; a++) {
         int x = b.x + p + a * (b.w / 2), w = b.w / 2 - 2 * p, sel = g_ui.syn_row == 5 && g_ui.syn_col == a;
@@ -863,7 +952,7 @@ static void draw_plugins(void) {
         int cnt = c == 0 ? NPLG : c == 1 ? plg_cats(plug) : plg_count(plug, cat), right = cx[c] + cw[c] - u / 3;
         rbox(cx[c], cy, cw[c], ch, u / 5, foc ? PANEL2 : alpha(PANEL2, 120));
         text(F_BOLD, S_SM, cx[c] + u / 3, cy + p, foc ? ACCENT : FAINT, HEAD[c]);
-        if (c == 2) { snprintf(s, sizeof s, "%d / %d", sel + 1, cnt); text_r(F_SEMI, S_SM, right, cy + p, FAINT, s); }
+        if (c == 2) { snprintf(s, sizeof s, "%d / %d", cnt ? sel + 1 : 0, cnt); text_r(F_SEMI, S_SM, right, cy + p, FAINT, s); }
         int top = sel - rows / 2;
         if (top > cnt - rows) top = cnt - rows;
         if (top < 0) top = 0;
@@ -872,8 +961,9 @@ static void draw_plugins(void) {
             Col cc = CATC[c == 0 ? plg_cat_engine(i, 0) : plg_cat_engine(plug, c == 1 ? i : cat)];
             if (on) rbox(cx[c] + 2, yy, cw[c] - 4, rh - 2, 4, foc ? mixc(cc, PANEL2, 0.55f) : LINE);
             if (i < 1000) ui_input_add(&g_ui_input, (UiControl){ .rect = { cx[c], yy, cw[c], rh }, .id = UI_CTL_PRESET_BASE + c * 1000 + i });
+            if (c == 2 && library_fav(plug, plg_id(plug, cat, i))) { rbox(right - u / 3, yy + rh / 2 - u / 6 - 1, u / 3, u / 3, u / 6, ACCENT); }
             if (c < 2) { fill(tx - p / 2, yy + rh / 4, 4, rh / 2, cc); tx += u / 3; }
-            int width = right - tx;
+            int width = right - tx - (c == 2 ? u / 2 : 0);
             s[0] = 0;
             if (c == 0 && i == PLG_WAVE) snprintf(s, sizeof s, "%d/%d", wave_count(), wave_max());
             if (c == 1) snprintf(s, sizeof s, "%d", plg_count(plug, i));
@@ -881,7 +971,7 @@ static void draw_plugins(void) {
                 text_r(F_SEMI, S_SM, right, vcen(S_SM, yy, rh - 2), on ? TEXT : FAINT, s);
                 width -= (int)text_w(F_SEMI, S_SM, s) + p;
             }
-            text_fit(on ? F_BOLD : F_SEMI, S_MD, tx, vcen(S_MD, yy, rh - 2), width, on ? TEXT : DIM,
+            text_fit(on ? F_BOLD : F_SEMI, S_MD, tx, vcen(S_MD, yy, rh - 2), width, on ? TEXT : c == 1 && !plg_count(plug, i) ? FAINT : DIM,
                      c == 0 ? PLG_NAME[i] : c == 1 ? plg_cat_name(plug, i) : plg_name(plug, plg_id(plug, cat, i)));
         }
         if (cnt > rows) {

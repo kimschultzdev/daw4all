@@ -13,7 +13,31 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.4.1 (in development)
+## 1.4.5 (in development) — Phase 4
+
+- [WAVE4ALL editor](docs/wave-editor.md): move down the SYNTH page for oscillators, filters, envelopes, LFOs and effects. No extra tabs.
+- [Channel inserts](docs/insert-guide.md): tap A on a MIX EQ knob to reorder EQ, Drive and COMP, audition a band, blend dry and wet, match gain, save chains and automate controls. The master shows momentary loudness.
+- [Record live FX](docs/live-fx.md): SELECT + L3 in PERFORM arms gesture recording. Play back the moves in your song or export them in the mix.
+
+## 1.4.4
+
+Scrolling through presets is silent. **Y** plays the one you are on.
+
+## 1.4.3
+
+Changing instruments is clean: the old one stops at once, and nothing of it stays on the new one.
+
+## 1.4.2
+
+Your own sounds. **START + X, then R1 to SLICE** cuts sounds and fills pads; PRESETS keeps the results.
+- **SF2 files** in `data/sf2/` appear in PRESETS > SAMPLER > **SF2**, one instrument per preset. Restart after copying.
+- **Slices:** up to 64, found at the attacks (with a sensitivity) or on a grid. Split, merge and move them one by one.
+- **TO PATTERN** writes a clip that plays the slices in place. **TAKE / APPLY GROOVE** moves the timing and loudness of
+  a recording onto your own clips.
+- **RECORD TO PADS** puts each hit that comes in on a pad of its own. **GENERATE HIT / KIT** makes new drums in seven styles.
+- **SAVE SOUND** and **SAVE KIT** keep them in MY SOUNDS and MY KITS. X in PRESETS marks a favorite; RECENT fills itself.
+
+## 1.4.1
 
 Clips and ranges become audio. Everything is on one page: **START + X, then R1 to RENDER**.
 - **FREEZE** plays a clip as audio and keeps its notes, which takes most of the load of a WAVE4ALL channel away. The
@@ -212,17 +236,17 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.4.1-PortMaster.zip
+make port      # dist/daw4all-1.4.5-PortMaster.zip
 ```
 
 Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
 
 ```sh
-make windows   # dist/daw4all-1.4.1-Windows-x64.zip
-make macos     # dist/daw4all-1.4.1-macOS-AppleSilicon.zip and -Intel.zip
-make linux     # dist/daw4all-1.4.1-Linux-x86_64.tar.gz
-make android   # dist/daw4all-1.4.1-Android.apk (once before: make android-tools, 4.3 GB)
-make switch    # dist/daw4all-1.4.1-Switch.nro (Docker)
+make windows   # dist/daw4all-1.4.5-Windows-x64.zip
+make macos     # dist/daw4all-1.4.5-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.4.5-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.4.5-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.4.5-Switch.nro (Docker)
 ```
 
 ## Controls
