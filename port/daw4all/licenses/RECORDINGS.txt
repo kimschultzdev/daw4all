@@ -7,6 +7,8 @@ No credit is asked for. Here it is anyway, with thanks.
 kits/ (SAMPLE4ALL)
   Virtuosity Drums: Versilian Studios, Karoryfer Samples    https://github.com/sfzinstruments/virtuosity_drums
   Big Rusty Drums: Karoryfer Samples    https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+  Swirly Drums: Karoryfer Samples    https://github.com/sfzinstruments/karoryfer.swirly-drums  (c40dafe001)
+  Unruly Drums: Karoryfer Samples    https://github.com/sfzinstruments/karoryfer.unruly-drums  (9bf75c2a13)
   Versilian Community Sample Library    https://github.com/sgossner/VCSL
 
 sounds/ (SAMPLER)
@@ -24,6 +26,7 @@ sounds/ (SAMPLER)
   Karoryfer Samples: 272 Merry Orks    https://github.com/sfzinstruments/karoryfer.272-merry-orks  (a437e2c020)
 
 Every other kit and instrument was computed for daw4all by Kim Schultz (tools/sounds here, tools/kits in sample4all):
-the drum machines, most basses, chords and effects. The loops are played by the kits. Nothing here was taken from a
+the drum machines, most basses, chords and effects. The loops are played by the kits.
+The classic breaks are replayed with Virtuosity Drums and Big Rusty Drums: known patterns, no part of the records. Nothing here was taken from a
 commercial record or sample pack.
 Names of instruments and makers only say what a sound resembles or what was recorded.

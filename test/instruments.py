@@ -43,7 +43,7 @@ err, _ = run("menu", "0:new,0:sounds", 1); menu = {m[2]: m[1] for m in re.findit
 def plays(n):
     i = L[n]; key = 36 if i["cat"] == "BASS" else 60; p = i["p"]; sliced = p.get(15, 0) * 3 // 128 == 2; tag = re.sub(r"\W", "_", n); s = f"0:new,0:track=0,0:sound={menu[n]}," + DRY
     if sliced:
-        x = run(tag, s + ",".join(f"{.1 + k * .25:.2f}:noteon={36 + k}/110" for k in range(16)), 5)[1]; q = [rms(part(x, .1 + k * .25, .3 + k * .25)) for k in range(16)]
+        x = run(tag, s + ",".join(f"{.1 + k * .25:.2f}:noteon={36 + pad}/110" for k, pad in enumerate((3,10,1,14,8,2,11,5,9,15,6,0,13,7,4,12))), 5)[1]; q = [rms(part(x, .1 + k * .25, .3 + k * .25)) for k in range(16)]
         assert min(q) > 15, (n, "a slice is silent", [round(v) for v in q]); return "slices"
     held = p.get(2, 0) * 3 // 128 > 0 and p.get(15, 0) * 3 // 128 == 0; lo, hi = min(z[2] for z in i["z"]), max(z[2] for z in i["z"])
     x = run(tag, s + f"0.1:noteon={key}/100,5.5:noteoff={key},8.5:noteon={lo}/100,8.9:noteoff={lo},10:noteon={hi}/100,10.4:noteoff={hi}", 12)[1]

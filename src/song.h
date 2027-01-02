@@ -187,6 +187,7 @@ typedef struct {
     uint8_t engine, preset;
     uint8_t voice;                       /* 1 = the sound was picked in 1.3.4 or later. LITE plays the new synthesizer (src/lite) then, 0 = the one
                                           * older songs were made with; DUCK follows the channel by its own level then. A drum kit: 1 = recorded, 0 = computed */
+    uint8_t bank;                        /* 1: 1.3.5 WAVE voicing or kit. Absent in older projects. */
     int8_t  trim;                        /* gain before the strip in half dB, set with the sound (sound_trim); 0 in older songs */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
@@ -221,6 +222,7 @@ void kits_ahead(const int *preset, int n);   /* the sound menu is open: read the
 void synth_sa_forget(const int16_t *pcm, uint32_t frames);      /* ends every hit that reads this memory: before it is freed */
 void kits_close(void);
 SaSource kits_source(const Track *tr, int pad);
+SaSource kits_hit(int p, int bank, int pad, int vel, unsigned turn);
 
 #define MAX_MARKS 16
 enum { NMARKNAME = 9 };

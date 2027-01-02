@@ -5,7 +5,7 @@
  * A kit is 0.3 to 3 MB on disk and up to 8 MB in memory. kits_sync() runs on the UI thread every frame and before a
  * new sound is heard, so the audio thread only ever finds a whole kit or none. While the sound menu is open a thread
  * reads the kits next to the selected one ahead, so stepping through them does not stutter. Kits no channel uses stay
- * until a limit is passed (all 84 are 220 MB); then the one unused longest goes.
+ * until a limit is passed (all 84 are 290 MB); then the one unused longest goes.
  * Songs from before 1.3.4 (Track.voice 0) keep the kits they were made with. Those, and the pitched
  * sounds, are computed: also only the ones a song uses. */
 #include "daw.h"
@@ -15,9 +15,31 @@
 #include <string.h>
 #include "../third_party/dr_flac.h"
 
-enum { K_NONE, K_LOADING, K_READY, K_MISSING, AHEAD = 6 };
-static _Atomic int g_state[SA_PRESETS], g_quit, g_want[AHEAD];          /* preset + 1, 0 = nothing */
-static uint32_t g_used[SA_PRESETS], g_frame;                            /* UI thread */
+#include "kits_134.h"
+/* Reserve separate cache slots, not different menu entries. An old and a new track
+ * can play different generations of the same kit at the same time. */
+enum { K_NONE, K_LOADING, K_READY, K_MISSING, AHEAD = 6, SLOTS = SA_PRESETS + SA_MADE };
+static _Atomic(const int16_t *) old_pcm[SA_MADE];
+static int kit_id(int p, int bank) { return !bank && (unsigned)p < SA_MADE && OLD_FRAMES[p] ? SA_PRESETS + p : p; }
+static uint32_t frames(int p) { return p < SA_PRESETS ? sa_kit_frames(p) : OLD_FRAMES[p - SA_PRESETS]; }
+static const char *kit_name(int p) { return sa_presets[p % SA_PRESETS].name; }
+SaSource kits_hit(int p, int bank, int pad, int vel, unsigned turn) {
+    if (kit_id(p, bank) < SA_PRESETS) return sa_hit(p, pad, vel, turn);
+    if ((unsigned)p >= SA_MADE || (unsigned)pad >= SA_PADS) return (SaSource){0};
+    const int16_t *pcm = atomic_load(&old_pcm[p]);
+    if (!pcm) return (SaSource){0};
+    const SaHit *h = OLD_HITS + OLD_AT[p][pad], *end = OLD_HITS + OLD_AT[p][pad + 1];
+    if (h == end) return (SaSource){0};
+    int layers = end[-1].layer + 1, want = layers == 1 ? 0 : layers == 2 ? vel > 72 : (vel > 48) + (vel > 92);
+    while (h < end && h->layer != want) h++;
+    if (h == end) return (SaSource){0};
+    unsigned takes = 1;
+    while (h + takes < end && h[takes].layer == want) takes++;
+    h += turn % takes;
+    return (SaSource){ 0, (int)h->frames, 2 - !h->stereo, SA_KIT_RATE, pcm + 2 * (size_t)h->at, layers };
+}
+static _Atomic int g_state[SLOTS], g_quit, g_want[AHEAD];          /* preset + 1, 0 = nothing */
+static uint32_t g_used[SLOTS], g_frame;                            /* UI thread */
 static _Atomic size_t g_bytes;
 static SDL_Thread *g_th; static SDL_sem *g_wake;
 
@@ -34,7 +56,7 @@ static int kit_path(int p, char *b, int n) {
     if (w) snprintf(dir[1], sizeof dir[1], "%s/../kits", w);               /* a launcher from before 1.3.4 */
     for (int i = 0; i < 4; i++) {
         if (!dir[i][0]) continue;
-        snprintf(b, (size_t)n, "%s/%s.flac", dir[i], sa_presets[p].name);
+        snprintf(b, (size_t)n, "%s/%s%s.flac", dir[i], p >= SA_PRESETS ? "1.3.4/" : "", kit_name(p));
         FILE *f = fopen(b, "rb");
         if (f) { fclose(f); return 1; }
     }
@@ -45,9 +67,11 @@ static int kit_read(int p) {
     if (!kit_path(p, path, sizeof path)) return 0;
     drflac *f = drflac_open_file(path, NULL);
     if (!f) return 0;
-    uint32_t n = sa_kit_frames(p);
+    uint32_t n = frames(p);
     int16_t *pcm = f->channels == 2 && f->totalPCMFrameCount == n ? malloc((size_t)n * 4) : NULL;
-    int ok = pcm && drflac_read_pcm_frames_s16(f, n, pcm) == n && sa_kit_set(p, pcm, n);
+    int ok = pcm && drflac_read_pcm_frames_s16(f, n, pcm) == n;
+    if (ok && p >= SA_PRESETS) atomic_store(&old_pcm[p - SA_PRESETS], pcm);
+    else if (ok) ok = sa_kit_set(p, pcm, n);
     drflac_close(f);
     if (!ok) free(pcm); else atomic_fetch_add(&g_bytes, (size_t)n * 4);
     return ok;
@@ -58,8 +82,8 @@ static int kit_need(int p, int ui) {
     if (atomic_compare_exchange_strong(&g_state[p], &was, K_LOADING)) {
         Uint64 t0 = SDL_GetPerformanceCounter();
         int ok = kit_read(p);
-        if (ui && ok) d4a_log("kits: %s, %.0f ms", sa_presets[p].name, 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency());
-        if (ui && !ok) d4a_log("kits: %s.flac is missing or damaged: a computed kit plays", sa_presets[p].name);
+        if (ui && ok) d4a_log("kits: %s, %.0f ms", kit_name(p), 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency());
+        if (ui && !ok) d4a_log("kits: %s.flac is missing or damaged: a computed kit plays", kit_name(p));
         atomic_store(&g_state[p], ok ? K_READY : K_MISSING);
         return ok;
     }
@@ -68,21 +92,22 @@ static int kit_need(int p, int ui) {
 }
 void kits_track(const Track *tr) {
     if (tr->engine != ENG_SA || tr->preset >= SA_PRESETS) return;
-    g_used[tr->preset] = g_frame;
-    if (!sa_kit_frames(tr->preset) || !tr->voice || !kit_need(tr->preset, 1)) sa_make(tr->preset);
+    int slot = kit_id(tr->preset, tr->bank);
+    g_used[slot] = g_frame;
+    if (!frames(slot) || !tr->voice || !kit_need(slot, 1)) sa_make(tr->preset);
 }
 static void kit_drop(int p) {
-    audio_lock(); const int16_t *pcm = sa_kit_drop(p); synth_sa_forget(pcm, sa_kit_frames(p)); audio_unlock();
-    atomic_fetch_sub(&g_bytes, (size_t)sa_kit_frames(p) * 4); free((void *)pcm); atomic_store(&g_state[p], K_NONE);
+    audio_lock(); const int16_t *pcm = p < SA_PRESETS ? sa_kit_drop(p) : atomic_exchange(&old_pcm[p - SA_PRESETS], NULL); synth_sa_forget(pcm, frames(p)); audio_unlock();
+    atomic_fetch_sub(&g_bytes, (size_t)frames(p) * 4); free((void *)pcm); atomic_store(&g_state[p], K_NONE);
 }
 void kits_sync(void) {
     g_frame++;
     for (int t = 0; t < g_song.track_count; t++) kits_track(&g_song.tr[t]);
     while (atomic_load(&g_bytes) > limit()) {
         int old = -1;
-        for (int p = 0; p < SA_PRESETS; p++) if (atomic_load(&g_state[p]) == K_READY && g_used[p] != g_frame && (old < 0 || g_used[p] < g_used[old])) old = p;
+        for (int p = 0; p < SLOTS; p++) if (atomic_load(&g_state[p]) == K_READY && g_used[p] != g_frame && (old < 0 || g_used[p] < g_used[old])) old = p;
         if (old < 0) break;                                             /* the song itself needs all of it */
-        d4a_log("kits: %s leaves the memory", sa_presets[old].name); kit_drop(old);
+        d4a_log("kits: %s leaves the memory", kit_name(old)); kit_drop(old);
     }
 }
 
@@ -108,6 +133,6 @@ void kits_close(void) {
 }
 /* what a pad plays without a file of the user's own, for the pictures */
 SaSource kits_source(const Track *tr, int pad) {
-    if (tr->voice && sa_kit(tr->preset)) { SaSource s = sa_hit(tr->preset, pad, 127, 0); if (s.pcm16) return s; }
+    if (tr->voice && sa_kit(tr->preset)) { SaSource s = kits_hit(tr->preset, tr->bank, pad, 127, 0); if (s.pcm16) return s; }
     return sa_factory(tr->preset, pad);
 }

@@ -195,7 +195,7 @@ Each channel has its own instrument, saved with the song:
 - **WAVE4ALL LITE** — the built-in synth, light enough for every channel: 96 sounds.
 - **WAVE4ALL** — the full wave4all engine, 87 sounds: richer and much heavier. SETTINGS > SONG > **WAVE4ALL CHANNELS**
   sets how many channels can use it at once (default 3, up to 8; on the R36 keep it at 3 or less).
-- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — 98 instruments, or a file of your own (below) · **MIDI** — channels 1-16.
+- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — 104 instruments, or a file of your own (below) · **MIDI** — channels 1-16.
 
 **Left/right** on the first row changes the instrument, on the second row the sound. **A** on either opens the preset menu.
 

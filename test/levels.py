@@ -6,6 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 p = subprocess.run([sys.executable, str(ROOT / "tools/levels.py"), "--check"], capture_output=True, text=True)
 assert p.returncode == 0, p.stdout[:800] + p.stderr[-800:]
+expected = len(list((ROOT / 'port/daw4all/wave').glob('*.w4p'))) + 96 + 88 + sum(
+    l.startswith('i ') for l in (ROOT / 'port/daw4all/sounds/index.txt').read_text().splitlines())
+assert f'{expected} sounds, 0 above' in p.stdout, p.stdout.splitlines()[-1]
 quiet = [l for l in p.stdout.splitlines() if " dB " in l and float(l.split()[0]) < -30]
 assert not quiet, quiet
 d = Path(tempfile.mkdtemp())

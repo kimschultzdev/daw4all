@@ -27,6 +27,7 @@
 void d4a_log(const char *fmt, ...);
 int  envi(const char *k, int def);
 double now_seconds(void);
+void   test_slow(void);
 extern double g_event_wall;   /* clock time of the input event being handled (0 = now) */
 double audio_heard_tick(double wall);
 int    audio_block(void);              /* frames per device callback (0 = no device) */   /* the tick the listener hears at clock time `wall` (UI side) */

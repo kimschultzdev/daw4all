@@ -96,7 +96,7 @@
       "count": "per channel",
       "fields": ["channel", "armed for recording", "writes automation"],
       "about": "Recording state and voice.",
-      "added_later": [{"since": "1.3.4", "fields": ["voice: 0 before 1.3.4, 1 the LITE voice of 1.3.4, 2 the SAMPLER of 1.3.5", "level trim of the sound, 0 = none"]}, {"since": "1.3.5", "fields": ["SAMPLER only, when the voice is 2: the instrument by name, to the end of the line; nothing = the song's own file"]}]
+      "added_later": [{"since": "1.3.4", "fields": ["voice: 0 before 1.3.4, 1 the LITE voice of 1.3.4, 2 the SAMPLER of 1.3.5", "level trim of the sound, 0 = none"]}, {"since": "1.3.5", "fields": ["SAMPLER only, when the voice is 2: the instrument by name, to the end of the line; nothing = the song's own file", "voice 1 only: optional bank 1 for a WAVE4ALL or recorded drum selection from 1.3.5. Omitted = original patch or kit."]}]
     },
     {
       "tag": "gen",

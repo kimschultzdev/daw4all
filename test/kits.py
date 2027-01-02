@@ -53,6 +53,8 @@ printed = {int(l.split()[3]) for l in open(D / "print.d4a") if l.startswith("n "
 assert len(printed) > 3 and printed <= PADS, ("PRINT", printed)
 # 3
 assert len(NAMES) == 84, len(NAMES)
+legacy = {p.stem for p in (KITS / "1.3.4").glob("*.flac")}
+assert len(legacy) == 18 and legacy <= set(NAMES), "legacy recordings are missing"
 def kit(row):
     err, x = run(f"k{row}", f"0:new,0:track=0,0:sound=2/0/{row}," + ",".join(f"{.1 + i * .5:.2f}:noteon={n}/{v}" for i, (n, v) in enumerate([(38, 110), (38, 110), (38, 25), (36, 120)])), 3)
     name = re.search(r"test: sound SAMPLE4ALL \| (.*)", err)[1]; assert f"kits: {name}, " in err, (name, err[-300:])
@@ -64,10 +66,21 @@ def kit(row):
 with ThreadPoolExecutor(6) as ex: assert sorted(ex.map(kit, [r for r in range(88) if not 3 <= r <= 6])) == NAMES
 # memory: with little of it the kits no channel plays go again, oldest first; the ones in the song stay and sound the same
 steps = ",".join(f"{.3 + i * .1:.2f}:tap=RIGHT" for i in range(24))
-def walk(tag, mem): return run(tag, f"0:new,0:track=0,0:sound=2/0/0,0:track=1,0:sound=2/0/7,0:tab=2,0.05:syn=1.0,{steps},3:track=0,3.2:noteon=36/120,3.4:noteon=38/120,3.6:noteon=46/110", 5, D4A_KITMEM=str(mem))
+def walk(tag, mem): return run(tag, f"0:new,0:track=0,0:sound=2/0/0,0:track=1,0:sound=2/0/7,0:tab=2,0.05:syn=1.0,{steps},3:track=0,6.2:noteon=36/120,6.4:noteon=38/120,6.6:noteon=46/110,6.8:noteon=49/110", 9, D4A_KITMEM=str(mem))
 (few, a), (lots, b) = walk("few", 16), walk("lots", 400); gone = re.findall(r"kits: (.*) leaves the memory", few)
 assert len(gone) > 12 and "CLUB KIT" not in gone and "leaves the memory" not in lots, gone
-assert part(a, 3.1, 4.5) == part(b, 3.1, 4.5) and rms(part(a, 3.2, 3.4)) > 100, "a kit of the song changed"
+# from 6 s on: before that a kit may leave while a hit played on the way through the menu still rings (1: rounding in the master compressor)
+assert max(abs(p - q) for p, q in zip(part(a, 6, 8.9), part(b, 6, 8.9))) <= 1 and rms(part(a, 6.2, 6.4)) > 100, "a kit of the song changed"
+# cymbals ring out: no crash or ride stops while it is still to be heard (the first ones of 1.3.5 were cut at 2 seconds)
+def rings(row):
+    x = run(f"cym{row}", f"0:new,0:track=0,0:sound=2/0/{row},0.02:param=0/22/0,0.02:param=0/23/0,0.1:noteon=49/112,6.1:noteon=51/112", 11)[1]; bad = []
+    for name, at in (("crash", .1), ("ride", 6.1)):
+        e = [rms(part(x, at + i * .05, at + i * .05 + .05)) for i in range(96)]; top = max(e); last = max(i for i, v in enumerate(e) if v > 1); k = e[last - max(1, round(last * .1))]          # just before the end
+        if k > top * .035: bad.append((row, name, "stops %.0f dB under its peak" % (20 * __import__("math").log10(top / k))))
+    return bad
+rows = [r for r in range(88) if not 3 <= r <= 6]
+with ThreadPoolExecutor(6) as ex: cut = [b for l in ex.map(rings, rows) for b in l]
+assert not [c for c in cut if c[0] != 18], cut                   # 18, CHIPTUNE: sixteen volume steps, the last one is a step
 # 4
 DRY = ",0.02:param=0/22/0,0.02:param=0/23/0"                                # no sends: their echo is not the drum
 alone = run("hat1", "0:new,0:track=0,0:sound=2/0/7" + DRY + ",0.1:noteon=46/110", 2)[1]; cut = run("hat2", "0:new,0:track=0,0:sound=2/0/7" + DRY + ",0.1:noteon=46/110,0.2:noteon=42/1", 2)[1]
@@ -83,7 +96,7 @@ os.chdir(ROOT)
 # 6
 run("save", f"0:new,0:track=0,0:sound=2/0/8,0.05:gen=0/1/0,0.1:save={D}/new.d4a", 1)
 s = (D / "new.d4a").read_text(); assert re.search(r"^arm 0 \d \d 1 ", s, re.M)
-(D / "old.d4a").write_text(re.sub(r"^(arm 0 \d \d) 1 -?\d+$", r"\1", s, flags=re.M))
+(D / "old.d4a").write_text(re.sub(r"^(arm 0 \d \d) 1 -?\d+(?: 1)?$", r"\1", s, flags=re.M))
 play = "0.2:track=0,0.3:noteon=36/120"
 for f, loads in (("new", 1), ("old", 0)):
     err, x = run("load-" + f, f"0:load={D}/{f}.d4a,{play}", 1); assert ("kits: 909 PUNCH" in err) == bool(loads) and rms(part(x, .3, .5)) > 300, (f, err[-300:])

@@ -22,6 +22,9 @@ def tape(x, n, l):
 def dark(f): return lambda x, n, l: sos(x, "lp", f)
 def hp(f): return lambda x, n, l: sos(x, "hp", f)
 
+# the key that shows an instrument at its best: the menu and the page play it. Without one it is C4, for a bass C2
+HOME = {"VIOLIN SECTION": 74, "CELLO SECTION": 50, "SOLO VIOLIN": 74, "BOWED BASS": 38, "TRUMPET": 67, "MUTED TRUMPET": 67, "TROMBONE": 55, "FRENCH HORN": 53, "FLUTE": 76, "CLARINET": 67, "OBOE": 72, "TENOR SAX": 57, "OCARINA": 76,
+        "CLASSICAL GUITAR": 57, "CLEAN GUITAR": 57, "DISTORTED GUITAR": 52, "HARP": 67, "DAN TRANH": 62, "KALIMBA": 67, "MARIMBA": 65, "VIBRAPHONE": 69, "XYLOPHONE": 84, "GLOCKENSPIEL": 91, "HAND CHIMES": 72, "BALAFON": 65, "HANDPAN": 62, "HARMONICA": 72, "ACCORDION": 65}
 T = {}
 def ins(name, cat, src, want, info, **k): T[name] = (cat, src, want, info, k)
 A = r"[A-G][#b]?-?\d"

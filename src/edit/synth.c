@@ -89,18 +89,23 @@ static void plugins_load(void) {
         if (plg_of(tr) != plug || plg_track_id(tr) != id) {
             /* back on the sound the channel came with: exactly as it was, edits included */
             int own = plg_of(&g_pb_saved) == plug && plg_track_id(&g_pb_saved) == id;
-            if (own ? plug == PLG_WAVE && !wave_attach(t, id, NULL) : !plugin_put(&n, t, plug, id)) return;
+            if (own ? plug == PLG_WAVE && !wave_attach(t, id, n.bank, NULL) : !plugin_put(&n, t, plug, id)) return;
         } else n = *tr;
     }
     song_lock(); *tr = n; song_unlock();      /* WAVE4ALL full: the channel keeps its own sound */
-    if (plg_of(tr) != PLG_WAVE) wave_detach(t);
-    if (plug == PLG_SA) {                     /* the next steps through the menu */
+    if (plg_of(tr) != PLG_WAVE) wave_park(t);
+    if (plug == PLG_SAMPLER) {                /* the next steps through the menu */
+        static const int NEAR[3] = { 1, -1, 2 }; int near[3];
+        for (int i = 0; i < 3; i++) { const int k = plg_id(plug, g_ui.pb_cat, g_ui.pb_pre + NEAR[i]); near[i] = k < sounds_count() ? k : -1; }
+        sounds_sync(0); sounds_ahead(near, 3);
+    }
+    if (plug == PLG_SA) {
         static const int NEAR[6] = { 1, 2, -1, 3, -2, 4 }; int near[6];
         for (int i = 0; i < 6; i++) { const int k = plg_id(plug, g_ui.pb_cat, g_ui.pb_pre + NEAR[i]); near[i] = k < 0 ? -1 : k % 256; }
         kits_ahead(near, 6);
     }
     kits_sync();
-    if (!plugins_full()) audition(t, track_note(t), 100);
+    if (!plugins_full()) audition_sound(t, 100);
 }
 static void plugins_cancel(void) {
     song_lock(); g_song.tr[g_pb_track] = g_pb_saved; song_unlock();
@@ -135,7 +140,7 @@ static void plugins_action(int a) {
         }
         plugins_load();
         break;
-    case ACT_MENU: audition(g_pb_track, track_note(g_pb_track), 100); break;
+    case ACT_MENU: audition_sound(g_pb_track, 100); break;
     case ACT_OK: {
         const Track *tr = &g_song.tr[g_pb_track];
         g_ui.overlay = OV_NONE;
@@ -165,8 +170,9 @@ static void step_preset(int t, int d) {
     memcpy(n.stick_p, tr->stick_p, sizeof n.stick_p);
     song_lock(); *tr = n; song_unlock();
     kits_sync();
+    if (plug == PLG_SAMPLER) { int next[2]; for (int i = 0; i < 2; i++) { const int k = plg_id(plug, cat, row + d * (i + 1)); next[i] = k < sounds_count() ? k : -1; } sounds_sync(0); sounds_ahead(next, 2); }
     if (plug == PLG_SA) { int next[2]; for (int i = 0; i < 2; i++) { const int k = plg_id(plug, cat, row + d * (i + 1)); next[i] = k < 0 ? -1 : k % 256; } kits_ahead(next, 2); }
-    audition(t, track_note(t), 100);
+    audition_sound(t, 100);
     if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
 }
 /* The next plugin: WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER, MIDI. BASS stays BASS where the plugin
@@ -186,10 +192,10 @@ static void step_plugin(int t, int d) {
         n.engine = l->engine; n.preset = l->preset; n.wave = l->wave; n.wsound = l->wsound;
         memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) n.p[k] = l->p[k];   /* the mixer strip stays */
-        n.voice = l->voice; n.trim = l->trim;
+        n.voice = l->voice; n.trim = l->trim; n.bank = l->bank;
         if (to == PLG_SA || to == PLG_SAMPLER) { memcpy(n.sa_pp, l->sa_pp, sizeof n.sa_pp); n.sa_slot[0][0] = l->sa_slot[0][0]; }       /* the pads of a kit, the slices of a loop */
         memcpy(n.stick_p, l->stick_p, sizeof n.stick_p);
-        if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), NULL)) return;
+        if (to == PLG_WAVE && !wave_attach(t, wave_sound(&n), n.bank, NULL)) return;
     } else {
         int c = plg_cats(to) - 1;
         while (c > 0 && strcmp(plg_cat_name(to, c), plg_cat_name(from, cat))) c--;
@@ -197,10 +203,10 @@ static void step_plugin(int t, int d) {
     }
     undo_push(400);
     song_lock(); *tr = n; song_unlock();
-    if (to != PLG_WAVE) wave_detach(t);
+    if (to != PLG_WAVE) wave_park(t);
     g_ui.syn_col = 0;
     kits_sync();
-    audition(t, track_note(t), 100);
+    audition_sound(t, 100);
     if (skipped && !wave_free_for(t)) wave_full_toast();
 }
 static void assign_sample(int t, int si) {
@@ -210,7 +216,7 @@ static void assign_sample(int t, int si) {
     song_lock();
     tr->sa_slot[tr->preset][pad] = (uint8_t)(si + 1);
     song_unlock();
-    audition(t, track_note(t), 104);
+    audition_sound(t, 104);
     ui_toast("%s  /  %s", track_kit(tr) ? sa_pad_names[pad] : "C4", si < 0 ? "Factory sound" : g_samples[si].name);
 }
 
@@ -256,7 +262,7 @@ static int sample_action(int t, int a, int held) {
         if (a == ACT_RIGHT) c = (c + 1) % 4;
         if (a < ACT_UP || a > ACT_RIGHT) return 0;
         g_ui.sa_pad = r * 4 + c; g_ui.sa_bank = g_ui.sa_pad / 8;
-        audition(t, track_note(t), 104);
+        audition_sound(t, 104);
         return 1;
     }
     if (held) return 0;
@@ -272,7 +278,7 @@ static int sample_action(int t, int a, int held) {
     } else if (panel == 5) assign_sample(t, -1);
     else if (panel == 6) { g_ui.overlay = OV_BROWSER; g_ui.browse_for = 2; g_ui.ov_sel = 0; g_ui.ov_scroll = 0; }
     else if (panel == 1) return 0;
-    else audition(t, track_note(t), 104);
+    else audition_sound(t, 104);
     return 1;
 }
 /* ---- SAMPLER: the panels lie in rows (draw_sampler_surface). KEYBOARD, ONE SHOT: sample | keys | envelope, filter,
@@ -303,7 +309,7 @@ static int smp_slice_count(const Track *tr) {
     const SmpInst *in = smp_track_inst(tr); const Sample *f = smp_track_file(tr); const int c = smp_pick(tr->p[SMP_CUT] / 127.f, SMP_CUTS);
     const SmpCuts *k = in ? atomic_load(&in->pcm) ? in->cuts : NULL : f ? smp_file_cuts(f) : NULL; return k && k[c].n > 0 ? k[c].n : 1;
 }
-static void smp_pick_slice(int t, int i) { const int n = smp_slice_count(&g_song.tr[t]); g_ui.sa_pad = (i % n + n) % n; g_ui.sa_bank = g_ui.sa_pad / 8; audition(t, track_note(t), 104); }
+static void smp_pick_slice(int t, int i) { const int n = smp_slice_count(&g_song.tr[t]); g_ui.sa_pad = (i % n + n) % n; g_ui.sa_bank = g_ui.sa_pad / 8; audition_sound(t, 104); }
 /* the next choice of a setting that switches, one step of one that turns */
 static void syn_turn(int t, int k, int d, int step) {
     const int n = smp_track(&g_song.tr[t]) ? smp_choices(k) : 0; smp_loop_own(t, k);
@@ -320,7 +326,7 @@ static int smp_action(int t, int a, int held) {
     if (dir && !held) { smp_nav(t, a); return 1; }
     if (dir && panel == 0) {                              /* hold A + d-pad: another slice, another key */
         if (sl) smp_pick_slice(t, g_ui.sa_pad + (a == ACT_UP ? -4 : a == ACT_DOWN ? 4 : a == ACT_LEFT ? -1 : 1));
-        else { const int was = g_ui.smp_key, n = track_note(t); g_ui.smp_key += a == ACT_UP ? 12 : a == ACT_DOWN ? -12 : a == ACT_LEFT ? -1 : 1; if (track_note(t) == n) g_ui.smp_key = was; audition(t, track_note(t), 104); }
+        else { const int was = g_ui.smp_key, n = track_note(t); g_ui.smp_key += a == ACT_UP ? 12 : a == ACT_DOWN ? -12 : a == ACT_LEFT ? -1 : 1; if (track_note(t) == n) g_ui.smp_key = was; audition_sound(t, 104); }
         return 1;
     }
     if (panel < 5) return 0;
@@ -354,7 +360,7 @@ static void synth_action(int a) {
         if (track_kit(tr)) {
             g_ui.sa_pad = (g_ui.sa_pad + d + SA_PADS) % SA_PADS;
             g_ui.sa_bank = g_ui.sa_pad / 8;
-            audition(t, track_note(t), 104);
+            audition_sound(t, 104);
         } else if (smp_slices(tr) && row >= 2) smp_pick_slice(t, g_ui.sa_pad + d);
         else step_preset(t, d);
         return;
@@ -367,7 +373,7 @@ static void synth_action(int a) {
         else plugins_open();
         return;
     }
-    if (a == ACT_MENU) { audition(t, track_note(t), 100); return; }
+    if (a == ACT_MENU) { audition_sound(t, 100); return; }
     int pp[6], first, steps = synth_surface(tr) && row >= 2 ? synth_panel(g_ui.syn_panel, 0, pp, &first) : 0;
     if (a == ACT_OK && !held && steps > 1) {
         g_ui.syn_knob_bank = (g_ui.syn_knob_bank + 1) % steps;
@@ -387,7 +393,7 @@ static void synth_action(int a) {
                      g_ui.sa_scope ? sa_pad_names[g_ui.sa_pad] : "");
             return;
         }
-        audition(t, track_note(t), 100);
+        audition_sound(t, 100);
         return;
     }
     if (row <= 1 && (a == ACT_LEFT || a == ACT_RIGHT)) {
@@ -434,7 +440,7 @@ static void synth_action(int a) {
         }
         if (smp_track(tr)) { if (pp[0] < 0) return; undo_push(0); for (int i = 0; i < 4; i++) if (pp[first + i] >= 0) smp_reset(t, pp[first + i]); ui_toast("%s", "Back to the sound's own settings"); return; }
         int wave = is_wave_track(t);
-        if (wave ? !wave_attach(t, wave_sound(tr), kn) : !tr->voice) return;      /* an old LITE channel: its preset is gone */
+        if (wave ? !wave_attach(t, wave_sound(tr), tr->bank, kn) : !tr->voice) return;      /* an old LITE channel: its preset is gone */
         if (!wave) preset_apply(&was, e, tr->preset);
         undo_push(0);
         for (int i = 0; i < 4; i++) {
@@ -459,7 +465,7 @@ static void synth_action(int a) {
             if (syn_pad_mode(tr)) { song_lock(); tr->sa_pp[g_ui.sa_pad][sa_pp_index(k)] = 0; song_unlock(); }
             else if (is_wave_track(t)) {                    /* the sound's own knob positions */
                 unsigned char kn[WAVE_KNOBS];
-                if (k <= P_M8 && wave_attach(t, wave_sound(tr), kn)) set_param(t, k, kn[k - P_M1]);
+                if (k <= P_M8 && wave_attach(t, wave_sound(tr), tr->bank, kn)) set_param(t, k, kn[k - P_M1]);
             }
             else { Track tmp = *tr; preset_apply(&tmp, e, e == ENG_MIDI ? midi_channel(tr) : tr->preset); set_param(t, k, tmp.p[k]); }
         }

@@ -82,7 +82,7 @@ static void channel_action(int a) {
         ui_toast("%s  /  %s %s", tr->name, a == ACT_MUTE ? "Mute" : "Solo", *v ? "on" : "off");
         break;
     }
-    case ACT_AUDITION: audition(t, track_note(t), 105); break;
+    case ACT_AUDITION: audition_sound(t, 105); break;
     case ACT_PRESET_PREV: case ACT_PRESET_NEXT: step_preset(t, a == ACT_PRESET_NEXT ? 1 : -1); break;
     case ACT_INSTRUMENT: g_ui.tab = TAB_SYNTH; g_ui.syn_row = g_ui.syn_col = 0; break;
     case ACT_HOLD_LEFT: case ACT_HOLD_RIGHT: live_hold(a == ACT_HOLD_RIGHT); break;
@@ -115,7 +115,7 @@ static void page_open(int tab) {
     }
 }
 void do_action(int a) {
-    g_ui.dirty = 1;
+    g_ui.dirty = 1; g_act_at = now_seconds();
     if (a == ACT_PANIC) { cmd_send((Cmd){ CMD_PANIC }); ui_toast("All voices off"); return; }
     if (g_ui.mat_pick) { matrix_pick_action(a); return; }
     if ((a >= ACT_ARM && a <= ACT_PADS) || a == ACT_HOLD_LEFT || a == ACT_HOLD_RIGHT) { if (!g_ui.overlay) channel_action(a); return; }

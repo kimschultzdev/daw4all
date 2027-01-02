@@ -16,6 +16,7 @@ LOUD = dict(SYNTH=-17.5, BASS=-15.5, KEYS=-17.5, PAD=-19.5, LEAD=-16.5, PLUCK=-1
 PEAK = dict(DRUMS=-2.5); PEAK_ELSE = -5.0
 # what the SAMPLER's categories are played like
 SAMPLER = dict(PIANO="KEYS", ORGAN="KEYS", STRINGS="PAD", BRASS="LEAD", WINDS="LEAD", GUITAR="PLUCK", MALLETS="PLUCK", BASS="BASS", CHORDS="HIT", VOICE="PAD", LOOPS="SLICES", FX="LONG")
+ONE = [("AMEN BREAK 1-2", "AMEN BREAK 3-4")]                                  # parts of one take: they follow each other, so they share a level
 TMP = Path(tempfile.mkdtemp(prefix="levels-"))
 
 def lfilter(b, a, x):                                 # second order, direct form (no scipy needed)
@@ -34,7 +35,7 @@ def lufs(a):
 def notes(cat, up=0):
     """what a player would do with it: (start, length, notes)"""
     if cat == "DRUMS": return [(i * .25, .1, [n]) for i, n in enumerate((36, 42, 38, 42, 36, 36, 39, 46))]
-    if cat == "SLICES": return [(i * .12, .1, [36 + i]) for i in range(16)]
+    if cat == "SLICES": return [(i * .12, .1, [36 + pad]) for i, pad in enumerate((3, 10, 1, 14, 8, 2, 11, 5, 9, 15, 6, 0, 13, 7, 4, 12))]
     if cat == "LONG": return [(0, 8, [60 + up])]
     if cat == "BASS": return [(0, .9, [33 + up]), (1.2, .2, [33 + up]), (1.5, .2, [36 + up])]
     if cat == "HIT": return [(0, .9, [48 + up]), (1.2, .2, [48 + up]), (1.5, .2, [48 + up])]
@@ -64,14 +65,27 @@ def library(plugins=(0, 2, 3)):
     seen, jobs = set(), []
     for plg, cat, row, eng, pid, name in re.findall(r"test: menu (\d+)/(\d+)/(\d+) \| (\d+) \| (\d+) \| (.*)", p.stderr):
         if int(plg) not in plugins or (plg, name) in seen or (plg == "3" and name not in group): continue      # not the files of the song
-        seen.add((plg, name)); kind = group[name] if plg == "3" else "HIT" if plg == "0" and int(cat) >= 7 else CATS[int(eng)] if int(eng) < 6 else "KEYS" if 3 <= int(pid) <= 6 else "DRUMS"   # percussion, FX
+        seen.add((plg, name))
+        if plg == "3": kind = group[name]
+        elif plg == "2": kind = {3:"KEYS", 4:"PLUCK", 5:"BASS", 6:"PAD"}.get(int(pid), "DRUMS")
+        elif plg == "0" and int(cat) == 9: kind = "PAD"
+        elif plg == "0" and (int(cat) >= 6 or name.endswith(" STAB")): kind = "HIT"
+        else: kind = CATS[int(eng)]
         jobs.append((f"{plg}-{cat}-{row}", int(plg), int(cat), int(row), kind, int(pid)))
+    # INIT is a template: selectable in ALL, not in one of the styles.
+    if 0 in plugins:
+        for i, path in enumerate(sorted((ROOT / "port/daw4all/wave").glob("*.w4p"), key=lambda f: f.stem)):
+            if ("0", path.stem) not in seen: jobs.append((f"0-0-{i}", 0, 0, i, "SYNTH", i))
     return jobs
 def common(fn, jobs):
     with ThreadPoolExecutor(os.cpu_count()) as ex: return list(ex.map(fn, jobs))
 def measure(job):
     two = [play(job, 50, u) for u in ((0,) if job[4] in ("DRUMS", "SLICES", "LONG") else (0, 12))]
-    return two[0][0], max(x[1] for x in two) + 12.04, max(x[2] for x in two) + 12.04
+    # Balance stacked stabs on a single strike but leave room for a player voicing chords.
+    peaks = [x[2] for x in two]
+    if job[1] == 0 and (job[2] == 6 or two[0][0].endswith(" STAB")):
+        peaks += [play((*job[:4], "KEYS", job[5]), 50, u)[2] - 3.5 for u in (0, 12)]  # <= -5.4 dB at fader 80
+    return two[0][0], max(x[1] for x in two) + 12.04, max(peaks) + 12.04
 def main():
     if "--check" in sys.argv:                         # what the channel meter shows at the default fader
         jobs = library((0, 1, 2, 3)); r = common(lambda j: play(j, 80, 0, False), jobs); hot = 0
@@ -84,6 +98,14 @@ def main():
         if j[1] == 0: wave_[name] = t
         elif j[1] == 3: smp[name] = t
         else: sa[j[5]] = t; top = max(top, j[5])
+    # Keep the six existing slice banks at the approved level, including the joined pair.
+    frozen = {"AMEN BREAK 1-2", "AMEN BREAK 3-4", "THINK BREAK", "IMPEACH BREAK", "APACHE BREAK", "FUNKY DRUMMER BREAK"}
+    for l in (ROOT / "port/daw4all/sounds/index.txt").read_text().splitlines():
+        if l.startswith("i "):
+            _, name, trim, _ = l.split("|", 3)
+            if name in frozen: smp[name] = int(trim)
+    for part in ONE:
+        if all(n in smp for n in part): smp.update(dict.fromkeys(part, min(smp[n] for n in part)))
     (ROOT / "src/levels.h").write_text("/* Written by tools/levels.py: do not edit. */\nstatic const struct { const char *name; int8_t trim; } WAVE_TRIM[] = {\n" +
         "".join(f'    {{ "{n}", {t} }},\n' for n, t in sorted(wave_.items())) + "};\nstatic const int8_t SA_TRIM[SA_PRESETS] = { " + ", ".join(map(str, sa[: top + 1])) + " };\n")
     (ROOT / "tools/sounds/trim.json").write_text(json.dumps(smp, indent=0, sort_keys=True) + "\n"); f = ROOT / "port/daw4all/sounds/index.txt"; out = []

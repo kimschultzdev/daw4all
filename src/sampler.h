@@ -35,7 +35,7 @@ typedef struct {
 typedef struct { uint32_t at[SMP_NSLICE + 1]; int n; } SmpCuts;
 typedef struct {
     char     name[32], file[64], info[120];
-    uint8_t  cat, ch;                           /* category, channels of the file */
+    uint8_t  cat, ch, home;                     /* category, channels of the file, the key that shows it best */
     int      rate, nz;
     uint32_t frames;
     SmpZone *z;
@@ -69,6 +69,7 @@ SmpInst *sounds_get(int i);
 int  sounds_find(const char *name);                             /* -1 = not there */
 int  sounds_cats(void);
 const char *sounds_cat(int c);
+void sounds_ahead(const int *id, int n);                         /* the sound menu is open: read these too, in the background */
 int  sounds_need(int i, int wait);                              /* starts loading it; 1 = it is in memory */
 void sounds_sync(int wait);                                     /* every channel's instrument; frees what no song uses when memory runs short */
 int  sounds_loading(int i);

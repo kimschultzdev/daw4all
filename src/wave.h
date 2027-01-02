@@ -27,8 +27,14 @@ int  wave_factory_index(int cat, const char *name);
 int  wave_count(void);                    /* instances in use */
 int  wave_has(int t);
 int  wave_loaded(int t);                  /* the sound track t's instance holds, -1 = none */
-int  wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]);   /* 0 = none free */
+int  wave_bank(int t);
+int  wave_attach(int t, int i, int bank, unsigned char knobs_out[WAVE_KNOBS]);   /* 0 = none free */
 void wave_detach(int t);
+void wave_park(int t);                    /* as wave_detach, but its engine stays ready for the next channel */
+void wave_spare_build(void);              /* any thread, one at a time: an engine for the next channel */
+int  wave_spare_ready(void);
+void wave_spare_drop(int used_only);
+void wave_spare_wait(void);               /* gen.c: until the builder is done */
 void wave_move(int from, int to);
 int  wave_knob_default(int t, int k);     /* the loaded sound's own value, 0..127, -1 = none loaded */
 void wave_wakes(int t, int on);           /* a control of a module the sound leaves off switches it on when turned */

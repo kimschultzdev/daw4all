@@ -272,13 +272,20 @@ const char *preset_name(int e, int i) {
 void preset_apply(Track *t, int e, int i) {
     if (!t) return;
     if (e == ENG_SAMPLER) { smp_apply(t, -1); return; }
-    t->trim = 0; t->voice = 1;
+    t->trim = 0; t->voice = 1; t->bank = 0;
     if (e == ENG_SA) {
         t->preset = (unsigned)i < SA_PRESETS ? i : 0;
-        t->trim = SA_TRIM[t->preset];
+        t->trim = SA_TRIM[t->preset]; t->bank = sa_kit(t->preset);
         const SaPreset *p = &sa_presets[t->preset];
         memcpy(t->p + P_M1, p->macro, sizeof p->macro);
         memcpy(t->p + P_ATK, p->adsr, sizeof p->adsr);
+        /* Pitched SAMPLE4ALL voices: the source is unchanged. Like LITE these values live in tp. */
+        switch (t->preset) {
+        case 3: t->p[P_M5] = 111; t->p[P_ATK] = 5; t->p[P_DEC] = 81; t->p[P_REL] = 68; break; /* felt, let the hammer through */
+        case 4: t->p[P_M5] = 113; t->p[P_DEC] = 80; t->p[P_SUS] = 31; t->p[P_REL] = 70; break; /* shorter glass ring */
+        case 5: t->p[P_M5] = 91; t->p[P_ATK] = 1; t->p[P_DEC] = 56; t->p[P_REL] = 41; break; /* round, audible on a speaker */
+        case 6: t->p[P_M5] = 85; t->p[P_ATK] = 62; t->p[P_DEC] = 88; t->p[P_REL] = 84; break; /* tape bloom */
+        }
         return;
     }
     if (e >= 0 && e <= ENG_PLUCK) {          /* everything but the mixer strip */
@@ -307,10 +314,10 @@ int wave_sound(const Track *tr) {
 }
 int wave_apply(Track *tr, int t, int i) {
     unsigned char k[WAVE_KNOBS];
-    if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, k)) return 0;
+    if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, 1, k)) return 0;
     int e = wave_preset_cat(i);
     if (tr->engine != e) { tr->engine = (uint8_t)e; tr->preset = 0; }
-    tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
+    tr->bank = 1; tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
     for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
     tr->trim = (int8_t)sound_trim(tr); tr->voice = 1;
     return 1;
@@ -517,7 +524,7 @@ int smp_choices(int k) {
 }
 int track_pad_note(const Track *tr) {
     if (track_pads(tr)) return pad_note(tr, g_ui.sa_pad);
-    const SmpInst *in = smp_track_inst(tr); int n = (in && !strcmp(sounds_cat(in->cat), "BASS") ? 36 : 60) + g_ui.smp_key; return n < 21 ? 21 : n > 108 ? 108 : n;
+    const SmpInst *in = smp_track_inst(tr); const int n = (in ? in->home : 60) + g_ui.smp_key; return n < 21 ? 21 : n > 108 ? 108 : n;
 }
 const char *smp_label(int k) {
     switch (k) {
@@ -657,10 +664,10 @@ static void ghost_keep(const Voice *v) {
     G[g] = *v;
     G[g].st = ST_REL; G[g].gate = 0; G[g].rel_c = g_steal_c;
 }
-static uint8_t sa_new[MAX_TRACKS], sa_turn[MAX_TRACKS][SA_PADS];      /* recorded kits (Track.voice), hits so far of each pad */
+static uint8_t sa_new[MAX_TRACKS], sa_bank[MAX_TRACKS], sa_turn[MAX_TRACKS][SA_PADS];      /* recorded kits (Track.voice), hits so far of each pad */
 static uint8_t sa_patch[MAX_TRACKS], sa_slots[MAX_TRACKS][SA_PADS], sa_pps[MAX_TRACKS][SA_PADS][SA_PP];
 void synth_sa_snapshot(int t, const Track *tr) {
-    sa_patch[t] = tr->preset; sa_new[t] = tr->voice;
+    sa_patch[t] = tr->preset; sa_new[t] = tr->voice; sa_bank[t] = tr->bank;
     memcpy(sa_slots[t], tr->sa_slot[tr->preset], SA_PADS);
     memcpy(sa_pps[t], tr->sa_pp, sizeof sa_pps[t]);
 }
@@ -834,7 +841,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         if ((unsigned)slot < MAX_SAMPLES && g_samples[slot].data)
             own = (SaSource){g_samples[slot].data, g_samples[slot].frames, 2, g_rate};
         if (kit && sa_new[t]) {
-            v->source = own.pcm ? own : sa_hit(sa_patch[t], pad, vel, sa_turn[t][pad]++);
+            v->source = own.pcm ? own : kits_hit(sa_patch[t], sa_bank[t], pad, vel, sa_turn[t][pad]++);
             if (v->source.frames) { hit_start(v, note, vel, m, (o[8] ? o[8] - 1 : p[P_ATK]) <= 0); return; }
         }
         v->source = own.pcm ? own : sa_factory(sa_patch[t], pad);

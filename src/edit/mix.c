@@ -113,6 +113,6 @@ static void mix_action(int a) {
         else mix_reset(ch, row);
         break;
     case ACT_ALT: if (ch >= 0) automation_add(ch); else if (ch == MIX_FX_A || ch == MIX_FX_B) mix_set_fx(ch, g_song.fx_type[ch == MIX_FX_B] + 1); break;
-    case ACT_MENU: if (ch >= 0) { g_ui.track = ch; audition(ch, track_note(ch), 100); } break;
+    case ACT_MENU: if (ch >= 0) { g_ui.track = ch; audition_sound(ch, 100); } break;
     }
 }

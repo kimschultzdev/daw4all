@@ -56,9 +56,10 @@ void sounds_open(void) {
             char *name = strchr(q, '|'), *trim = name ? strchr(name + 1, '|') : NULL, *info = trim ? strchr(trim + 1, '|') : NULL;
             in = NULL; if (!info || strchr(q, '/') || strstr(q, "..")) continue;
             *name++ = *trim++ = *info++ = 0; if (sounds_find(name) >= 0) continue;
-            in = &g_inst[g_n++]; smp_usual(in->p); in->cat = (uint8_t)(g_ncat - 1); in->trim = (int8_t)atoi(trim);
+            in = &g_inst[g_n++]; smp_usual(in->p); in->cat = (uint8_t)(g_ncat - 1); in->home = strcmp(g_cat[in->cat], "BASS") ? 60 : 36; in->trim = (int8_t)atoi(trim);
             snprintf(in->file, sizeof in->file, "%s", q); snprintf(in->name, sizeof in->name, "%s", name); snprintf(in->info, sizeof in->info, "%s", info);
-        } else if (l[0] == 'p' && in) for (;;) {
+        } else if (l[0] == 'k' && in) { const int k = atoi(q); if (k >= 21 && k <= 108) in->home = (uint8_t)k; }
+        else if (l[0] == 'p' && in) for (;;) {
             char *e; long k = strtol(q, &e, 10); if (e == q) break;
             long v = strtol(e, &q, 10); if (k >= 0 && k < NPARAMS && v >= 0 && v <= 127) in->p[k] = (uint8_t)v;
         } else if (l[0] == 'z' && in && in->nz < 255) {
@@ -94,16 +95,23 @@ static int take(SmpInst *in) {                                              /* r
     for (int was = S_NONE; was <= S_WANTED; was++) { int w = was; if (atomic_compare_exchange_strong(&in->state, &w, S_LOADING)) { atomic_store(&in->state, inst_read(in) ? S_READY : S_MISSING); return 1; } }
     return 0;
 }
+static _Atomic int g_first = -1;                                            /* somebody waits for this one: before the others */
+static int late(void) { return !getenv("D4A_TEST") || getenv("D4A_SOUNDLATE"); }       /* read in the background? A test has it at once, unless it tests this */
 static int reader(void *u) {
     (void)u; SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
-    while (!SDL_SemWait(g_wake) && !atomic_load(&g_quit)) for (int i = 0; i < g_n && !atomic_load(&g_quit); i++) if (atomic_load(&g_inst[i].state) == S_WANTED) take(&g_inst[i]);
+    while (!SDL_SemWait(g_wake) && !atomic_load(&g_quit)) for (;;) {
+        int k = atomic_load(&g_first);
+        if (k < 0 || atomic_load(&g_inst[k].state) != S_WANTED) for (k = 0; k < g_n && atomic_load(&g_inst[k].state) != S_WANTED; ) k++;
+        if (k >= g_n || atomic_load(&g_quit)) break;
+        take(&g_inst[k]);
+    }
     return 0;
 }
 int sounds_need(int i, int wait) {
     SmpInst *in = sounds_get(i); if (!in) return 0;
     in->used = g_frame;
-    if (!wait && !getenv("D4A_TEST")) {
-        int was = S_NONE;
+    if (!wait && late()) {
+        int was = S_NONE; if (atomic_load(&in->state) != S_READY) atomic_store(&g_first, i);
         if (atomic_compare_exchange_strong(&in->state, &was, S_WANTED)) { if (!g_wake) g_wake = SDL_CreateSemaphore(0); if (!g_th) g_th = SDL_CreateThread(reader, "sounds", NULL); if (g_th) SDL_SemPost(g_wake); else take(in); }
         return atomic_load(&in->state) == S_READY;
     }
@@ -111,6 +119,7 @@ int sounds_need(int i, int wait) {
     while (atomic_load(&in->state) == S_LOADING) SDL_Delay(1);
     return atomic_load(&in->state) == S_READY;
 }
+void sounds_ahead(const int *id, int n) { const int first = atomic_load(&g_first); if (late()) for (int i = 0; i < n; i++) if (id[i] >= 0) sounds_need(id[i], 0); atomic_store(&g_first, first); }
 int sounds_loading(int i) { SmpInst *in = sounds_get(i); int s = in ? atomic_load(&in->state) : S_MISSING; return s == S_WANTED || s == S_LOADING; }
 static void drop(SmpInst *in) {
     const int16_t *p = atomic_load(&in->pcm);
@@ -121,7 +130,7 @@ SmpInst *smp_track_inst(const Track *tr) { return smp_track(tr) && tr->wsound &&
 const Sample *smp_track_file(const Track *tr) { const int s = smp_track(tr) && !tr->wsound ? tr->sa_slot[0][0] - 1 : -1; return s >= 0 && s < MAX_SAMPLES ? &g_samples[s] : NULL; }
 void smp_apply(Track *tr, int id) {
     const SmpInst *in = sounds_get(id); int s = id >= SMP_FILES ? id - SMP_FILES : tr->sa_slot[0][0] - 1;
-    tr->engine = ENG_SAMPLER; tr->preset = 0; tr->wave = 0; tr->voice = SMP_VOICE; tr->trim = in ? in->trim : 0;
+    tr->engine = ENG_SAMPLER; tr->preset = 0; tr->wave = 0; tr->voice = SMP_VOICE; tr->bank = 0; tr->trim = in ? in->trim : 0;
     tr->wsound = in ? (uint16_t)(id + 1) : 0; memset(tr->wmiss, 0, sizeof tr->wmiss); memset(tr->sa_pp, 0, sizeof tr->sa_pp);
     if (!in) { if (s < 0 || s >= MAX_SAMPLES || !g_samples[s].path[0]) for (s = 0; s < MAX_SAMPLES && !g_samples[s].data; ) s++; tr->sa_slot[0][0] = (uint8_t)(s < MAX_SAMPLES ? s + 1 : 0); }
     if (in) { for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) tr->p[k] = in->p[k]; } else smp_usual(tr->p);

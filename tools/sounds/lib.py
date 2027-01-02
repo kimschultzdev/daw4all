@@ -110,6 +110,21 @@ def flatten(x, a, b, amount=1.):
     e = env(x, 110); ref = np.median(e[a:b]); g = np.ones(len(x)); s = slice(a, len(x)); g[s] = np.clip((ref / e[s]) ** amount, .4, 2.5); k = int(.06 * SR)
     g = signal.oaconvolve(np.pad(g, (k, k), "edge"), np.hanning(2 * k + 1) / np.hanning(2 * k + 1).sum(), "valid"); return x * g[:len(x), None]
 
+def tone(x, n):
+    """loudness of the note itself, its first eight partials: finger, key and breath noise fall outside"""
+    f = 440 * 2 ** ((n - 69) / 12); y = m1(x); o = np.zeros(len(y)); w = int(.003 * SR)
+    for k in range(1, 9):
+        if f * k > SR * .42: break
+        o += signal.sosfilt(signal.butter(2, (f * k * .94, min(f * k * 1.06, SR * .45)), "band", fs=SR, output="sos"), y)
+    return np.sqrt(signal.oaconvolve(o ** 2, np.ones(w) / w)[:len(o)] + 1e-14)
+def late(x, n, first=.6): t = tone(x[:int(first * SR)], n); return float(np.argmax(t > t.max() * .25)) / SR          # seconds until the note is within 12 dB
+def on_time(x, n, held):
+    """what comes before the note goes: a player hears the key late otherwise. A bow or a breath keeps a little of its start.
+    A stroke starts with its knock, which is no tone yet but tells a mallet from a finger: there the first loud moment counts"""
+    pre, rise = (.02, .012) if held else (.0025, .001); e = env(x[:int(.4 * SR)], 2); a = int(max(0, (late(x, n) if held else float(np.argmax(e > e.max() * .1)) / SR) - pre) * SR)
+    if a < int(.002 * SR): return x
+    x = x[a:].copy(); k = int(rise * SR); x[:k] *= (.5 - .5 * np.cos(np.linspace(0, np.pi, k)))[:, None]; return x
+
 # ---- treatment
 def sos(x, kind, f, n=2): return signal.sosfilt(signal.butter(n, f, kind, fs=SR, output="sos"), x, axis=0)
 def bell(x, f, g, q=1.):
@@ -134,7 +149,7 @@ def limits(n):                                                             # vel
     return {1: [(1, 127)], 2: [(1, 84), (85, 127)], 3: [(1, 56), (57, 99), (100, 127)]}[n]
 class Inst:
     """zones collect here; write() makes the file and its lines of index.txt"""
-    def __init__(s, name, cat, info, p=None, trim=0): s.name, s.cat, s.info, s.p, s.trim, s.z, s.notes = name, cat, info, dict(p or {}), trim, [], []
+    def __init__(s, name, cat, info, p=None, trim=0): s.home = 0; s.name, s.cat, s.info, s.p, s.trim, s.z, s.notes = name, cat, info, dict(p or {}), trim, [], []
     def add(s, x, root, lo=0, hi=127, vlo=1, vhi=127, take=0, cents=0, loop=None): s.z.append(dict(x=x, root=root, lo=lo, hi=hi, vlo=vlo, vhi=vhi, take=take, cents=cents, loop=loop))
     def spread(s, lo=0, hi=127):
         """every root answers for the keys nearest to it"""
@@ -151,6 +166,7 @@ class Inst:
         q = np.clip(np.round(y * 32767 + (rng.random(y.shape) - rng.random(y.shape)) * (np.abs(y) > 0)), -32768, 32767).astype(np.int16)
         sf.write(os.path.join(out, s.file() + ".flac"), q, SR, format="FLAC", subtype="PCM_16"); s.bytes = q.size * 2
         p = "p " + " ".join(f"{k} {v}" for k, v in sorted(s.p.items())) + "\n" if s.p else ""
+        p = (f"k {s.home}\n" if s.home else "") + p
         return f"i {s.file()}|{s.name}|{s.trim}|{s.info}\n{p}" + "\n".join(lines) + "\n"
 # the settings by name, as in src/sampler.h and src/song.h
 P = {}
@@ -171,7 +187,7 @@ NOTE = re.compile(r"(?:^|[_ /])([A-Ga-g][#b]?)(-?\d)(?=[_ .vL]|$)")
 def note_of(name, rx=None):
     m = (rx or NOTE).search(os.path.splitext(name)[0]); return None if not m else NAMES[m.group(1)[0].upper()] + {"#": 1, "b": -1}.get(m.group(1)[1:], 0) + 12 * (int(m.group(2)) + 1)
 LEVEL = -16.5                                                                # LUFS of a note at full velocity
-def recorded(name, cat, info, files, layers=("",), held=None, secs=4., step=4, lo=None, hi=None, ch=1, fx=None, oct=None, p=None, level=LEVEL, fit=.0, spread=(0, 127), rx=None, xf=.12, even=.8, notes=None):
+def recorded(name, cat, info, files, layers=("",), held=None, secs=4., step=4, lo=None, hi=None, ch=1, fx=None, oct=None, p=None, level=LEVEL, fit=.0, spread=(0, 127), rx=None, xf=.12, even=.8, notes=None, voice=None):
     """files {file name: path}; layers: what the names of each velocity layer contain, softest first;
     held (start, end) seconds = sustained: loop it there, None = it dies away by itself: cut at secs(note)"""
     I = Inst(name, cat, info, p); raw = []
@@ -193,6 +209,10 @@ def recorded(name, cat, info, files, layers=("",), held=None, secs=4., step=4, l
             if ok < fit: I.notes.append(f"{f}: pitch unsure {ok:.2f}")
             x = monosafe(stereo(x)) if ch == 2 else monosafe(x).mean(axis=1, keepdims=True)
             if fx: x = fx(x, n, l)
+            x = on_time(x, n, held)
+            if voice:
+                limit = held[1] + 1. if held else (secs(n) if callable(secs) else secs) + .1
+                x = voice(name, x[:int(limit * SR)], n, l, c)
             loop = None
             if held:
                 a, b = steady(x); a = max(a + .12, held[0]); b = min(b - .05, held[1]); q = None
@@ -201,6 +221,15 @@ def recorded(name, cat, info, files, layers=("",), held=None, secs=4., step=4, l
                 la, lb, r = q; x = xfade_loop(x, la, lb, int(xf * SR), r); loop = (la, lb)
                 if r < .75: I.notes.append(f"{f}: loop {r:.2f}")
             else: s = secs(n) if callable(secs) else secs; x = fade(x[:int(s * SR)], min(.5 * s, 1.2) if len(x) > s * SR else .03)
+            if voice:
+                # Measure the played portion, not lead-in, bow windup or room decay.
+                confidence, pitch = f0_near(x, hz(n), 90)
+                if confidence > .7:
+                    c = int(round(1200 * np.log2(pitch / hz(n))))
+                if name in ("HOUSE PIANO", "CONCERT PIANO"):
+                    # Kawai's lowest sample is A0 (partials at 82/110/165), not A#0.
+                    # The next sample's 115/154/192 Hz family beats the stretched high partials.
+                    c = {22: -105, 27: -20}.get(n, c)
             g = 10 ** ((level - loud(x, 0, .8 if held else .5)) / 20); top = np.abs(x).max() * g
             I.add(x * (g if top < .97 else .97 / np.abs(x).max()), n, vlo=vlo, vhi=vhi, cents=c, loop=loop)
             if top > 1.4: I.notes.append(f"{f}: {20 * np.log10(top):.1f} dB too peaky for its level")

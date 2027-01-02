@@ -299,6 +299,7 @@ void song_new(void) {
     gen_reset();
     g_wave_legacy = 0;
     for (int t = 0; t < MAX_TRACKS; t++) wave_detach(t);
+    wave_spare_wait(); wave_spare_drop(1);
     for (int t = 0; t < g_song.track_count; t++) wave_new_channel(t);
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
 }
@@ -884,6 +885,7 @@ int song_save(const char *path) {
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < tr->nmod; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
         fprintf(f, "\narm %d %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice, tr->trim);      /* older versions read the first three */
+        if (tr->voice == 1 && tr->bank && (tr->wave || track_kit(tr))) fputs(" 1", f);
         if (smp_track(tr)) fprintf(f, " %.*s", (int)sizeof tr->wmiss - 1, tr->wmiss[0] ? tr->wmiss : smp_track_inst(tr) ? smp_track_inst(tr)->name : "");       /* the instrument, by name */
         /* The WAVE4ALL sound goes in by NAME, after the fields older versions read. The third number
          * is its place in the bundled list, so those versions still play the same sound. */
@@ -961,7 +963,7 @@ static void old_defaults(Song *s) {
     { 32,60,42,60,60,60,20,32,14,10,18,30,70,90,0,0,0,70,120,60,80,64,0,18,64,64,0,52,0,0,5,40,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 0,0,64,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,127,10,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 32,64,0,0,90,10,30,0,34,0,20,0,60,0,0,0,0,70,110,60,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 } };
-    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].voice = 0; s->tr[t].trim = 0; }
+    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].bank = 0; s->tr[t].voice = 0; s->tr[t].trim = 0; }
     for (int t = 0; t < MAX_TRACKS; t++) { Track *tr = &s->tr[t]; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); memset(tr->sa_slot, 0, sizeof tr->sa_slot); memset(tr->sa_pp, 0, sizeof tr->sa_pp); }      /* nothing out of the song that is open */
 }
 static int project_parse(FILE *f, Project *pr) {
@@ -1054,6 +1056,7 @@ static int project_parse(FILE *f, Project *pr) {
                 int ar = (int)strtol(p, &p, 10), aw = (int)strtol(p, &p, 10), vo = (int)strtol(p, &p, 10);
                 s->tr[t].voice = vo == 1 || vo == SMP_VOICE ? (uint8_t)vo : 0;       /* not there = a song from before 1.3.4 */
                 int tm = (int)strtol(p, &p, 10); s->tr[t].trim = (int8_t)(tm < -48 ? -48 : tm > 24 ? 24 : tm);
+                s->tr[t].bank = vo == 1 && strtol(p, NULL, 10) == 1;
                 if (vo == SMP_VOICE && *p == ' ') snprintf(inst[t], sizeof inst[t], "%s", p + 1);
                 s->tr[t].armed = ar ? 1 : 0;
                 s->tr[t].auto_write = aw ? 1 : 0;

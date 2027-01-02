@@ -199,6 +199,17 @@ static void gen_sticks(double t) {
  * Every frame: a channel set to WAVE4ALL gets an instance, up to WAVE4ALL CHANNELS of them; one
  * whose sound or place changed is reloaded. Loading pauses the audio for a few ms, so this only
  * acts on a change. A channel over the limit keeps its setting, plays LITE and says so. */
+static SDL_Thread *g_spare_th; static _Atomic int g_spare_done;
+static int spare_thread(void *u) { (void)u; SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW); wave_spare_build(); atomic_store(&g_spare_done, 1); return 0; }
+void wave_spare_wait(void) { if (g_spare_th) { SDL_WaitThread(g_spare_th, NULL); g_spare_th = NULL; atomic_store(&g_spare_done, 0); } }
+/* the next WAVE4ALL channel should not wait for its engine: build it while nobody presses anything */
+static void wave_spare_tick(void) {
+    static int on = -1; if (on < 0) on = !getenv("D4A_TEST") || getenv("D4A_WAVESPARE");
+    if (g_spare_th) { if (atomic_load(&g_spare_done)) wave_spare_wait(); return; }
+    if (!on || !wave_preset_count() || wave_spare_ready() || wave_count() >= wave_max()) return;
+    if (g_act_at > 0 && (now_seconds() - g_act_at < 2.5 || g_ui.overlay == OV_PLUGINS)) return;      /* a press now would have to wait for it */
+    atomic_store(&g_spare_done, 0); g_spare_th = SDL_CreateThread(spare_thread, "wave spare", NULL);
+}
 void wave_sync(void) {
     static int was_short;
     if (g_wave_legacy) {                  /* a song from before 1.3: the setting decided, first channels first */
@@ -217,10 +228,11 @@ void wave_sync(void) {
             if (wave_count() >= wave_max()) { over++; continue; }
             /* the preset menu may put its channel back: nobody else takes the place meanwhile */
             if (g_ui.overlay == OV_PLUGINS && t != g_pb_track) continue;
-        } else if (wave_loaded(t) == wave_sound(tr)) continue;
-        if (wave_attach(t, wave_sound(tr), NULL) && tr->wmiss[0]) ui_toast("Sound not found: %s. %s plays INIT.", tr->wmiss, tr->name);
+        } else if (wave_loaded(t) == wave_sound(tr) && wave_bank(t) == tr->bank) continue;
+        if (wave_attach(t, wave_sound(tr), tr->bank, NULL) && tr->wmiss[0]) ui_toast("Sound not found: %s. %s plays INIT.", tr->wmiss, tr->name);
     }
     for (int t = 0; t < g_song.track_count; t++) wave_wakes(t, g_song.tr[t].voice);
     if (over > was_short) ui_toast("WAVE4ALL: %d of %d in use. %d channel%s play%s LITE.", wave_count(), wave_max(), over, over == 1 ? "" : "s", over == 1 ? "s" : "");
     was_short = over;
+    wave_spare_tick();
 }

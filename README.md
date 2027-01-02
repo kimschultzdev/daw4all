@@ -15,13 +15,14 @@ other size the handheld reports (landscape or portrait).
 
 ## 1.3.5
 
-- **SAMPLER is an instrument now.** 98 instruments in 12 categories: pianos, organs, strings, brass, winds, guitars, mallets, basses,
-  chords, voices, 13 loops cut into slices, and effects. Recorded at several pitches and strengths, or made for daw4all.
+- **SAMPLER is an instrument now.** 104 instruments in 12 categories: pianos, organs, strings, brass, winds, guitars, mallets, basses,
+  chords, voices, 19 loops cut into slices, and effects. The classic breaks (AMEN, THINK, FUNKY DRUMMER, APACHE, IMPEACH) are replayed
+  on our own drums: the patterns, not the records. Recorded at several pitches and strengths, or made for daw4all.
 - **A new SAMPLER page:** the recording with its start, end and loop points, the keys with every recording on them, envelopes for
   loudness and filter, a filter and an LFO. KEYBOARD, ONE SHOT or SLICES; your own files work the same way.
 - **66 new drum kits, 84 in all,** in ten categories from TECHNO and HARD to ACOUSTIC and WORLD.
 - **Memory:** kits and instruments are read when you pick them and go again when nothing uses them.
-- Songs you already have sound the same. The download is larger: about 200 MB of recordings.
+- Songs you already have sound the same. The download is larger: about 250 MB of recordings.
 
 Everything new in 1.3.4, which had no download of its own, comes with it:
 
@@ -102,7 +103,7 @@ The first numbered release. Highlights:
   with a history view.
 - **Sound:** a light wavetable synth (LITE, 72 presets) and wave4all (WAVE),
   sample4all with 84 drum kits (stereo, velocity layers, alternating takes) and 4 pitched instruments (per-pad settings),
-  a sampler with 98 instruments and MIDI OUT. seq4all's generators (GEN) play any channel and
+  a sampler with 104 instruments and MIDI OUT. seq4all's generators (GEN) play any channel and
   PRINT what they played into clips.
 - **Mix:** compressor, ducking, 3-band EQ, two sends (delay, reverb), master
   compressor; automation lanes and a modulation matrix.
@@ -131,7 +132,7 @@ WAVE4ALL LITE is the built-in synth, written for the small cores of the R36 (Cor
   (32 on the R36, 96 to 240 on computers);
 - 96 sounds in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. They live in [`src/lite/presets.json`](src/lite/presets.json).
 
-SAMPLER has 98 instruments and plays your own audio files over the keys, as a one shot or in slices. SAMPLE4ALL has 84 drum kits
+SAMPLER has 104 instruments and plays your own audio files over the keys, as a one shot or in slices. SAMPLE4ALL has 84 drum kits
 and 4 sampled instruments. MIDI sends the notes out.
 
 ## GEN, WAVE and WARP

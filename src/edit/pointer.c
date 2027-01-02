@@ -99,7 +99,7 @@ static void smp_wave_drag(int x) {
 static void smp_wave_down(int x, int y) {                 /* the nearest mark, or a listen. START and END have their flags at the top, the loop its name below: there each goes first */
     const SmpGeo *g = &g_smp_geo; int best = -1, far = g_lay.u; g_ui.syn_row = 2; if (g_ui.syn_panel != 1) { g_ui.syn_panel = 1; g_ui.syn_knob_bank = 0; }
     for (int i = 0; i < g->n; i++) { const int d = abs(x - g->at[i]) + (g->n > 2 && (i > 1) != (y > g->y + g->h / 2) ? g_lay.u / 2 : 0); if (d < far || (d == far && x > g->at[i])) { far = d; best = i; } }
-    if (best < 0) { audition(g_ui.track, track_note(g_ui.track), 104); return; }
+    if (best < 0) { audition_sound(g_ui.track, 104); return; }
     D.kind = DR_SMP; D.key = g->k[best]; D.x = x - g->at[best];           /* it does not jump to the finger */
 }
 static void smp_key_down(int x, int y) {
@@ -107,7 +107,7 @@ static void smp_key_down(int x, int y) {
     for (int i = 21; i <= 108; i++) { const int black = 0x54A >> (i % 12) & 1; if (black ? flat && x >= g->key[i] && x < g->key[i] + (g->key[i + 1] - g->key[i]) * 2 : x >= g->key[i]) n = i; }
     if (n < 0) return;
     g_ui.syn_row = 2; if (g_ui.syn_panel) { g_ui.syn_panel = 0; g_ui.syn_knob_bank = 0; }
-    g_ui.smp_key += n - track_note(t); audition(t, track_note(t), 104);
+    g_ui.smp_key += n - track_note(t); audition_sound(t, 104);
 }
 
 /* ---- ARRANGE ---- */
@@ -304,7 +304,7 @@ void pointer_down(int x, int y, int button, int clicks, int mods) {
         else if (button == 0) wave_buttons(g_ui.track, i);
         return;
     }
-    if (id >= UI_CTL_SA_PAD_BASE && id < UI_CTL_SA_PAD_BASE + SA_PADS) { g_ui.syn_row = 2; g_ui.syn_panel = 0; g_ui.sa_pad = id - UI_CTL_SA_PAD_BASE; g_ui.sa_bank = g_ui.sa_pad / 8; audition(g_ui.track, track_note(g_ui.track), 110); return; }
+    if (id >= UI_CTL_SA_PAD_BASE && id < UI_CTL_SA_PAD_BASE + SA_PADS) { g_ui.syn_row = 2; g_ui.syn_panel = 0; g_ui.sa_pad = id - UI_CTL_SA_PAD_BASE; g_ui.sa_bank = g_ui.sa_pad / 8; audition_sound(g_ui.track, 110); return; }
     if (id == UI_CTL_SMP_WAVE) { smp_wave_down(x, y); return; }
     if (id == UI_CTL_SMP_KEYS) { smp_key_down(x, y); return; }
     if (id == UI_CTL_GEN_PREV || id == UI_CTL_GEN_NEXT) { g_ui.gen_in = 0; g_ui.gen_row = GR_ENGINE; gen_do(id == UI_CTL_GEN_NEXT ? ACT_RIGHT : ACT_LEFT); return; }
