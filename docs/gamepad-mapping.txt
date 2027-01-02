@@ -1,0 +1,321 @@
+daw4all 1.4.5 — complete gamepad mapping
+Kim Schultz · @kimschultz.jpg · kimschultz.com.br
+
+Modifiers are held first: SELECT, START, or the FN button (hold left stick
+click on devices without a dedicated FN key). Tap START alone to play/stop.
+Hold SELECT + START for one second to quit. Customise in SETTINGS > PAD.
+
+════════════════════════════════════════════════════════════════════════════
+LAYER 1 — PLAIN  (no modifier held)
+════════════════════════════════════════════════════════════════════════════
+
+  A          Confirm / place / open
+  B          Back / erase / reset
+  X          Extra action (context-dependent)
+  Y          Listen / tab-specific action
+  L1         Previous tab (immediate, always)
+  R1         Next tab (immediate, always)
+  L2         Zoom out (ARRANGE: copy; PERFORM: pads toggle)
+  R2         Zoom in (ARRANGE: paste; PERFORM: pad bank / octave)
+  L3         Previous channel
+  R3         Next channel
+  D-pad      Navigate
+
+  ARRANGE overrides on the plain layer:
+    L2       Copy (tap to copy, move preview with D-pad)
+    R2       Paste (tap to paste; hold for GRID LAYER)
+    Hold L2  Live FX — left stick: sends; right stick: effects
+
+  PERFORM overrides on the plain layer:
+    L2       Pads on/off
+    R2       Pad bank up / octave up
+    L3       Hold left stick effect
+    R3       Hold right stick effect (or pads toggle)
+
+════════════════════════════════════════════════════════════════════════════
+LAYER 2 — SELECT  (hold SELECT)
+════════════════════════════════════════════════════════════════════════════
+
+  Base map (ARRANGE and ROLL use these directly):
+
+  A          Duplicate
+  B          Delete
+  X          Redo
+  Y          Undo
+  L1         Copy (ARRANGE: split at playhead)
+  R1         Paste (ARRANGE: crop to loop)
+  L2         Quantise
+  R2         Select mode (unassigned in ARRANGE)
+  L3         Reset zoom
+  R3         Toggle loop
+  D-pad      Nudge (move selected clip/notes, resize)
+
+  Tab-specific SELECT overrides (replace the base map above):
+
+  SYNTH ─────────────────────────────────────────────────────
+    A        Listen (Y in menu)
+    B        Back
+    X        Extra (favourite toggle in menu)
+    Y        Undo
+    L1       Previous preset
+    R1       Next preset
+    L2       Pad previous / zoom out
+    R2       Pad next / zoom in
+    L3       Reset zoom
+    R3       Live pads
+    D-pad    Navigate
+
+  GEN ───────────────────────────────────────────────────────
+    A        Confirm
+    B        Back
+    X        Extra
+    Y        Listen
+    L2       Zoom out
+    R2       Zoom in
+    D-pad    Nudge up/down (transpose octave), left/right
+
+  MATRIX ────────────────────────────────────────────────────
+    A        Confirm
+    B        Back
+    X        Extra (source list)
+    Y        Listen (destination list)
+    L2       Zoom out
+    R2       Zoom in
+    D-pad    Navigate
+
+  MIX ───────────────────────────────────────────────────────
+    A        Arm channel
+    B        Mute
+    X        Solo
+    Y        Audition
+    L1       Previous channel
+    R1       Next channel
+    L2       Zoom out (screen of channels)
+    R2       Zoom in (screen of channels)
+    D-pad    Navigate
+
+  PERFORM ───────────────────────────────────────────────────
+    A        Confirm
+    B        Back
+    X        Extra
+    Y        Listen
+    L1       Previous channel
+    R1       Next channel
+    L2       Zoom out (pads toggle)
+    R2       Zoom in (pad bank)
+    L3       Arm/disarm live FX recording
+    R3       Clear live FX lane
+    D-pad    Nudge up/down (pad bank/octave), left/right
+
+════════════════════════════════════════════════════════════════════════════
+LAYER 3 — START  (hold START)
+════════════════════════════════════════════════════════════════════════════
+
+  A          Record enable (toggle REC)
+  B          Metronome on/off
+  X          Open settings
+  Y          Save to current slot
+  L1         Previous channel
+  R1         Next channel
+  L2         Jump to start
+  R2         Toggle loop
+  L3         Tap tempo
+  R3         Silence all voices (panic)
+  Up         Tempo up
+  Down       Tempo down
+  Left       Rewind one bar (or to previous marker)
+  Right      Forward one bar (or to next marker)
+
+════════════════════════════════════════════════════════════════════════════
+LAYER 4 — FN  (hold left stick click, or dedicated FN button)
+════════════════════════════════════════════════════════════════════════════
+
+  A          Arm channel (toggle armed for recording)
+  B          Mute channel
+  X          Solo channel
+  Y          Audition (play the channel's sound)
+  L1         Previous channel
+  R1         Next channel
+  L2         Previous preset
+  R2         Next preset
+  L3         Open instrument (SYNTH page)
+  R3         Live pads
+  D-pad      Unassigned (reserved for ArkOS system volume/brightness)
+
+════════════════════════════════════════════════════════════════════════════
+STICKS
+════════════════════════════════════════════════════════════════════════════
+
+  Sticks turn four controls at once wherever arrows appear beside knobs.
+  A small push is precise; a larger push is faster.
+
+  SYNTH     Left X/Y and Right X/Y map to the four marked knobs.
+            A cycles through banks of four when a panel has more.
+  GEN       Left X/Y = knobs 1–2, Right X/Y = knobs 3–4.
+  MIX       At PAN/LEVEL: L = pan + level, R = send B + send A.
+            At EQ: L = comp + EQ LO, R = EQ MID + EQ HI.
+  ROLL      Left X/Y = cursor (step / pitch).
+            Right X/Y = note under cursor (length / velocity).
+  ARRANGE   Hold SELECT: left X/Y = horizontal/vertical zoom,
+            right X = loop start, right Y = loop length.
+            Hold L2: left = send throws, right = live effects.
+  PERFORM   Each direction holds one live effect. Push amount = wet.
+            L3/R3 (or Y) locks the stick position.
+
+════════════════════════════════════════════════════════════════════════════
+LIVE PADS  (PERFORM with pads on, or FN + R3 anywhere)
+════════════════════════════════════════════════════════════════════════════
+
+  Eight buttons play notes or drum pads:
+
+  Bank 1:  Left=Closed hat  Down=Open hat  Right=Clap  Up=Rim
+           Y=Snare  B=Kick  A=Low tom  X=Crash
+  Bank 2:  Left=Ride  Down=Shaker  Right=Tambourine  Up=Bell
+           Y=Mid tom  B=High tom  A=Conga  X=Clave
+
+  On a pitched instrument, the eight buttons play a scale.
+  SELECT + up/down or R2 changes octave or bank.
+
+════════════════════════════════════════════════════════════════════════════
+INSERT EDITOR  (MIX: tap A on EQ LO, MID or HI)
+════════════════════════════════════════════════════════════════════════════
+
+  Up/Down    Select a row
+  Left/Right Change the value
+  A          Reset the control (on Load: apply preset)
+  B          Close the editor (edits are kept)
+  X          Add/remove automation point at playhead
+  Y          Toggle band audition (on User slot: store chain)
+  L1/R1      Close editor and switch DAW tab (immediate)
+  L2/R2      Step playhead by 1/16 (while stopped)
+
+
+════════════════════════════════════════════════════════════════════════════
+AUTOMATION — how to automate anything
+════════════════════════════════════════════════════════════════════════════
+
+daw4all has four ways to automate parameters. They all save with the song.
+
+─── 1. CHANNEL AUTOMATION LANE ─────────────────────────────────────────
+
+  What it does:  A curve of points for one parameter of one channel,
+                 drawn over the whole song timeline. Works without clips.
+
+  Open it:       In ARRANGE, go to the channel header (D-pad left from
+                 bar 1), then hold A + X. Or: go to the channel's MIX
+                 strip and press A on the A button.
+
+  Draw points:
+    Left/Right   Move one beat at a time.
+    A            Place a point at the current position and value.
+                 If a point is already there, A shows its value.
+    Hold A + Up/Down   Change the point's value (steps of 4).
+    Hold A + Left/Right   Nudge the point by 1/16.
+    B            Delete the point under the cursor.
+    X            Cycle to the next parameter (hold A + X: previous).
+    SELECT + B   Clear the entire lane.
+    Y            Close the automation editor.
+    Up/Down      Switch to another channel (up from channel 1 = MASTER).
+
+  MASTER lane has three targets: VOLUME, FX A RETURN, FX B RETURN.
+  A channel lane can target any parameter (filter, pan, level, sends…).
+
+  Playback:  Values interpolate between points. The first and last points
+             hold their values outside the range. The lane plays whether
+             or not there is a clip on the channel.
+
+─── 2. STICK RECORDING INTO CLIPS ─────────────────────────────────────
+
+  What it does:  Record stick movements as automation inside a MIDI clip.
+                 Two lanes per clip (A and B), each driving one parameter.
+
+  Set up:
+    1. Open ARRANGE. Go to a channel header (D-pad left from bar 1).
+    2. Hold A + X.  This adds a stick → parameter route in the MATRIX,
+       arms the channel and turns REC on. A toast confirms:
+       "AUTO 1: STICK L X -> FILTER  · armed + REC  · PLAY over a MIDI
+       clip and move the stick"
+    3. Each call adds the next stick axis (LX, LY, RX, RY) and a
+       sensible destination. Edit the route in the MATRIX page to change
+       the source, destination or amount.
+
+  Record:
+    1. Make sure a MIDI clip exists on the channel (place one in ARRANGE
+       with A, or let GEN print one with Y).
+    2. Press START to play. Move the stick while the clip plays.
+       The values are written into the clip's automation lane.
+    3. Press START to stop. The lane plays back on every loop without
+       the stick held.
+
+  Edit in ROLL:
+    X cycles through VELOCITY, LANE A and LANE B.
+    D-pad moves between steps. Hold A + up/down to change the value.
+    A on a lane step picks which parameter it drives (cycles through all).
+    B clears one step. SELECT + B clears the whole lane.
+
+  The two classic left-stick parameters (the ones in SETTINGS > SONG)
+  also record when no MATRIX slot exists.
+
+─── 3. INSERT AUTOMATION (parametric EQ, drive, wet…) ──────────────────
+
+  What it does:  Up to 128 points per lane, four lanes per channel,
+                 targeting any insert control: Wet, Drive, nine EQ
+                 parameters (three × frequency/gain/Q) and COMP.
+
+  Open:  In MIX, tap A on EQ LO, MID or HI to open the insert editor.
+
+  Place points:
+    1. Stop playback. Select a continuous control (e.g. Band 2 Freq).
+    2. Set the starting value. Press X to add a point at the playhead,
+       snapped to the nearest 1/16. The lower graph shows one bar.
+    3. Press R2 four times to move one beat forward (L2 = back).
+       Set another value and press X again.
+    4. Play across the points. Values interpolate between them.
+       The first and last points hold outside the range.
+    5. X on an existing point removes it. To replace: delete, adjust,
+       then X again. Green marks show controls that have points.
+
+  While playing, X uses the moving playhead instead of a fixed cursor.
+  Order and Auto Gain are not automatable (they are static per channel).
+
+─── 4. LIVE FX RECORDING (stick gestures in PERFORM / ARRANGE) ────────
+
+  What it does:  Record the live stick effects (filter, echo, roll,
+                 beat repeat, send throws…) as a song-wide lane that
+                 plays back and exports in the mix.
+
+  Arm:     In PERFORM, hold SELECT + L3.  "FX ARMED" appears.
+  Record:  Press START to play. Move either stick. "FX REC" means a
+           gesture is being written. All active directions and amounts
+           are captured together.
+  Stop:    Centre both sticks and disarm with SELECT + L3.
+  Play:    Rewind and play from any tab. The gestures replay.
+  Clear:   SELECT + R3 in PERFORM clears the whole lane (undoable).
+  ARRANGE: Leave FX armed, switch to ARRANGE and hold L2.
+           Left stick = send throws (A right, B up).
+           Right stick = the same four effects as PERFORM.
+
+  Re-recording replaces only the interval you touch. Undo/redo works
+  per continuous pass. A loop wrap starts a new pass.
+
+  Exports:  Full mix renders include the gestures. Dry clip freezes
+            do not. A manual stick gesture takes priority over the
+            recorded one while you play it, even with recording off.
+
+════════════════════════════════════════════════════════════════════════════
+CUSTOM MAPPING
+════════════════════════════════════════════════════════════════════════════
+
+  SETTINGS > PAD shows the four layers and every button. Pick a slot
+  and choose from the action list. The file is saved as mapping.conf
+  in the data folder. Format:
+
+    layer.BUTTON = ACTION
+
+  Layers: plain, select, start, fn
+  Buttons: A B X Y L1 R1 L2 R2 L3 R3 UP DOWN LEFT RIGHT
+  SELECT, START and FN cannot be remapped (they are modifiers).
+
+  Example — swap Undo and Redo:
+    select.X = UNDO
+    select.Y = REDO
