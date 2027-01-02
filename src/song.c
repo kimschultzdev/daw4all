@@ -134,6 +134,7 @@ int  song_trylock(void) { return SDL_AtomicTryLock(&g_lock); }
 /* ---- tracks + clips --------------------------------------------------------- */
 static void set_engine(Track *tr, int e, int preset) {
     tr->engine = (uint8_t)e; tr->preset = (uint8_t)preset;
+    memset(&tr->wed, 0, sizeof tr->wed);
     tr->wave = 0; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); tr->kitname[0] = 0; tr->nslice = 0;
     preset_apply(tr, e, preset);
     tr->stick_p[0] = (uint8_t)plugin_stick(e, 0); tr->stick_p[1] = (uint8_t)plugin_stick(e, 1);
@@ -186,8 +187,14 @@ int clip_in_bar_range(int track, int32_t t0, int32_t t1) {
     return -1;
 }
 
+const Insert INS_DEFAULT = {{ 0,127,0,0, 32,64,42, 72,64,42, 107,64,42 }};
+const uint8_t INS_PATH[INS_ORDERS][3] = {
+    { INS_EQ, INS_SAT, INS_DYN }, { INS_EQ, INS_DYN, INS_SAT }, { INS_SAT, INS_EQ, INS_DYN },
+    { INS_SAT, INS_DYN, INS_EQ }, { INS_DYN, INS_EQ, INS_SAT }, { INS_DYN, INS_SAT, INS_EQ }
+};
 static void init_track(Track *tr, const char *name, int engine, int preset) {
     memset(tr, 0, sizeof *tr);
+    tr->insert = INS_DEFAULT;
     snprintf(tr->name, sizeof tr->name, "%s", name);
     set_engine(tr, engine, preset);
     tr->p[P_VOL] = 80;   /* 1.25: -4 dB headroom by default */ tr->p[P_PAN] = 64; tr->p[P_SENDA] = 0; tr->p[P_SENDB] = 18;
@@ -285,7 +292,13 @@ static void song_defaults(Song *s) {
     s->track_count = 4;                 /* a new song starts with four channels */
 }
 
+static void insert_close_for_song(void) {
+    if (g_ui.overlay == OV_INSERT) g_ui.overlay = OV_NONE;
+    ins_listen = -1; insert_monitor(-1, -1);
+}
 void song_new(void) {
+    insert_close_for_song();
+    g_ui.live_arm = g_ui.live_writing = 0;
     arrange_reset_cursor();
     audio_lock();
     song_lock();
@@ -436,6 +449,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         const Track *x = &a->tr[t], *y = &b->tr[t];
         if (x->engine != y->engine || x->preset != y->preset || x->wave != y->wave || x->wsound != y->wsound) { snprintf(o, n, "INSTRUMENT  %s", tname(b, t)); return; }
         for (int k = 0; k < NPARAMS; k++) if (x->p[k] != y->p[k]) { snprintf(o, n, "%s  %s", PARAM_NAME[k], tname(b, t)); return; }
+        if (memcmp(&x->wed, &y->wed, sizeof x->wed)) { snprintf(o, n, "WAVE4ALL  %s", tname(b, t)); return; }
         if (memcmp(&x->env, &y->env, sizeof x->env)) { snprintf(o, n, "AUTOMATION  %s", tname(b, t)); return; }
         if (x->nmod != y->nmod || memcmp(x->mod, y->mod, sizeof x->mod[0] * x->nmod)) { snprintf(o, n, "MATRIX  %s", tname(b, t)); return; }
         if (memcmp(x->sa_pp, y->sa_pp, sizeof x->sa_pp)) { snprintf(o, n, "PAD  %s", tname(b, t)); return; }
@@ -499,6 +513,7 @@ static int swap_in(Song **from_stack, int *top, int *n, Song **to_stack, size_t 
     *top = (*top + UNDO_N - 1) % UNDO_N; (*n)--;
     uint32_t gen = g_song.gen_id;
     song_lock();
+    g_ui.live_arm = g_ui.live_writing = 0;
     song_put(from_stack[*top]);
     song_unlock();
     if (g_song.gen_id != gen) { gen_keep(gen); gen_restore(g_song.gen_id); }
@@ -949,11 +964,22 @@ int song_save(const char *path) {
             s->fx_type[0], s->fx_type[1], s->fx_p3[0], s->fx_p3[1]);        /* older versions read the first nine */
     for (int k = 0; k < 8; k++) fprintf(f, " %d %d", s->live_fx[k], s->live_set[k]);
     fprintf(f, " %d\n", s->launch_q);
+    for (int i = 0; i < s->live_lane.n; i++) {
+        const LiveSpan *v = &s->live_lane.span[i];
+        fprintf(f, "fm livefx %d %d", v->start, v->end);
+        for (int k = 0; k < 4; k++) fprintf(f, " %d %d %d", v->axis[k].type, v->axis[k].set, v->axis[k].amount);
+        fputc('\n', f);
+    }
     if (s->swing > 50) fprintf(f, "swing %d\n", s->swing);
     if (s->duck.pad || s->duck.attack || s->duck.hold || s->duck.release != DUCK_RELEASE)
         fprintf(f, "duck %d %d %d %d %d\n", s->duck_src, s->duck.pad, s->duck.attack, s->duck.hold, s->duck.release);
     else if (s->duck_src) fprintf(f, "duck %d\n", s->duck_src);
     for (int m = 0; m < s->mark_n && m < MAX_MARKS; m++) fprintf(f, "mark %d %d\n", s->mark_t[m], s->mark_name[m]);
+    for (int j = 0; j < INS_USER; j++) if (s->ipreset[j].used) {
+        fprintf(f, "fm ipreset %d %d", j, s->ipreset[j].comp);
+        for (int k = 0; k < INS_COMP; k++) fprintf(f, " %d", s->ipreset[j].chain.v[k]);
+        fputc('\n', f);
+    }
     if (s->menv.n) env_write(f, "menv", -1, &s->menv);
     for (int t = 0; t < s->track_count; t++) {
         const Track *tr = &s->tr[t];
@@ -975,12 +1001,20 @@ int song_save(const char *path) {
         if (!g_wave_legacy) fprintf(f, " %d%s%.*s", tr->wave, *ws ? " " : "", WAVE_NAME - 1, ws);
         fputc('\n', f);
         if (tr->swing) fprintf(f, "chswing %d %d\n", t, tr->swing);
+        if (memcmp(&tr->insert, &INS_DEFAULT, sizeof(Insert))) {
+            fprintf(f, "fm insert %d", t);
+            for (int k = 0; k < INS_COMP; k++) fprintf(f, " %d", tr->insert.v[k]);
+            fputc('\n', f);
+        }
+        for (int j = 0; j < INS_LANES; j++) if (tr->iauto[j].n) env_write(f, "fm iauto", t, &tr->iauto[j]);
         if (tr->env.n) env_write(f, "env", t, &tr->env);
         for (int p = 0; p < SA_PRESETS; p++)
             for (int k = 0; k < SA_PADS; k++)
                 if (tr->sa_slot[p][k])
                     fprintf(f, "sample4all %d %d %d %d\n", t, p, k, tr->sa_slot[p][k] - 1);
         /* 1.4.2. "fm " is a word versions before it skip, so they still open the song: without these cuts and this name */
+        if (tr->wave) for (int k = 0; k < WAVE_SLOTS; k++) if (tr->wed.slot[k])
+            fprintf(f, "fm wave %d %d %d\n", t, k, tr->wed.slot[k] - 1);
         if (smp_track(tr) && tr->nslice) { fprintf(f, "fm slices %d", t); for (int k = 0; k < tr->nslice; k++) fprintf(f, " %u", tr->slice[k]); fputc('\n', f); }
         if (tr->engine == ENG_SA && tr->kitname[0]) fprintf(f, "fm kit %d %s\n", t, tr->kitname);
         for (int k = 0; k < SLICE_MOST; k++)
@@ -1182,9 +1216,56 @@ static int project_parse(FILE *f, Project *pr) {
             if (sscanf(line + 8, "53344144%2x%2x%2x%2x", &b0, &b1, &b2, &b3) != 4 ||
                 (b0 | b1 << 8 | b2 << 16 | b3 << 24) != n / 2) return -1;
             memcpy(pr->gen, line + 8, n + 1);
+        } else if (!strncmp(line, "fm livefx ", 10)) {
+            LiveLane *lane = &s->live_lane;
+            if (lane->n >= LIVE_SPANS || legacy) return -1;
+            LiveSpan *v = &lane->span[lane->n];
+            if (sscanf(line + 10, "%d %d%n", a, a + 1, &used) != 2 || a[0] < 0 || a[1] <= a[0] ||
+                (lane->n && a[0] < v[-1].end)) return -1;
+            v->start = a[0]; v->end = a[1];
+            const char *q = line + 10 + used;
+            int active = 0;
+            for (int k = 0; k < 4; k++) {
+                if (sscanf(q, "%d %d %d%n", a, a + 1, a + 2, &used) != 3 ||
+                    (unsigned)a[1] > 127 || (unsigned)a[2] > 127) return -1;
+                if (!a[0]) { if (a[1] || a[2]) return -1; }
+                else if (!a[2] || !((a[0] > LIVE_CHANNEL && a[0] < NLIVE) ||
+                         (k < 2 && a[0] == LIVE_THROW_A + k && !a[1]))) return -1;
+                v->axis[k] = (LiveAxis){ a[0], a[1], a[2] };
+                active |= a[2]; q += used;
+            }
+            if (!active || q[strspn(q, " \t")]) return -1;
+            lane->n++;
+        } else if (!strncmp(line, "fm wave ", 8)) {
+            int t, k, v;
+            if (sscanf(line + 8, "%d %d %d %c", &t, &k, &v, &extra) != 3 ||
+                (unsigned)t >= MAX_TRACKS || (unsigned)k >= WAVE_SLOTS || (unsigned)v > 127) return -1;
+            s->tr[t].wed.slot[k] = (uint8_t)(v + 1);
         } else if (!strncmp(line, "fm ", 3)) {
             int t = -1, at = 0;                                      /* "fm 0 ..." of the oldest songs: ignored */
-            if (sscanf(line, "fm slices %d%n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS) {
+            int comp = 0;
+            int preset = sscanf(line, "fm ipreset %d %d%n", &t, &comp, &at) == 2 && at;
+            if ((preset && (unsigned)t < INS_USER && (unsigned)comp <= 127) ||
+                (sscanf(line, "fm insert %d%n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS)) {
+                Insert v = INS_DEFAULT;
+                char *p = line + at;
+                for (int k = 0; k < INS_COMP; k++) {
+                    char *end; long val = strtol(p, &end, 10);
+                    if (end == p) break;
+                    int max = k == INS_ORDER ? INS_ORDERS - 1 : k == INS_MATCH ? 1 : 127;
+                    v.v[k] = val < 0 ? 0 : val > max ? max : (int)val;
+                    p = end;
+                }
+                if (preset) s->ipreset[t] = (InsertPreset){ v, (uint8_t)comp, 1 };
+                else s->tr[t].insert = v;
+            } else if (sscanf(line, "fm iauto %d%n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS) {
+                Envelope e = {0}; env_read(line + at, &e, INS_COUNT, tk);
+                if (e.n && e.param != INS_MATCH && e.param != INS_ORDER)
+                    for (int j = 0; j < INS_LANES; j++) {
+                        Envelope *dst = &s->tr[t].iauto[j];
+                        if (!dst->n || dst->param == e.param) { *dst = e; break; }
+                    }
+            } else if (sscanf(line, "fm slices %d%n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS) {
                 Track *tr = &s->tr[t]; tr->nslice = 0;
                 for (char *q = line + at, *e; tr->nslice < SLICE_MOST; q = e) { const unsigned long v = strtoul(q, &e, 10); if (e == q) break; if (v >= SLICE_ONE || (tr->nslice ? v <= tr->slice[tr->nslice - 1] : v != 0)) return -1; tr->slice[tr->nslice++] = (uint32_t)v; }
             } else if (sscanf(line, "fm kit %d %n", &t, &at) == 1 && at && (unsigned)t < MAX_TRACKS) snprintf(s->tr[t].kitname, sizeof s->tr[t].kitname, "%s", line + at);
@@ -1333,7 +1414,9 @@ int song_load(const char *path) {
     Project *pr = calloc(1, sizeof *pr);
     int ok = pr && !project_parse(f, pr);
     if (fclose(f) || !ok) { free(pr); return -1; }
+    insert_close_for_song();
     cmd_send((Cmd){ CMD_STOP });
+    g_ui.live_arm = g_ui.live_writing = 0;
     arrange_reset_cursor();
     audio_lock(); song_lock();
     synth_all_off(1);

@@ -22,6 +22,16 @@ static void panel_to_rc(int panel, int *r, int *c) {
 }
 static void panel_nav(int dir) {
     int r, c;
+    if (is_wave_track(g_ui.track) && (g_ui.syn_panel >= WAVE_FIRST || (g_ui.syn_panel >= 4 && dir == ACT_DOWN))) {
+        int at = g_ui.syn_panel - WAVE_FIRST;
+        int next = at < 0 ? WAVE_FIRST + (g_ui.syn_panel == 6) :
+                   dir == ACT_UP ? (at < 2 ? 4 + 2 * at : g_ui.syn_panel - 2) :
+                   dir == ACT_DOWN ? (at < WAVE_MODULES - 2 ? g_ui.syn_panel + 2 : g_ui.syn_panel) :
+                   WAVE_FIRST + (at / 2) * 2 + (dir == ACT_RIGHT);
+        if (next != g_ui.syn_panel) g_ui.syn_knob_bank = 0;
+        g_ui.syn_panel = next;
+        return;
+    }
     panel_to_rc(g_ui.syn_panel, &r, &c);
     if (dir == ACT_UP) r--;
     if (dir == ACT_DOWN) r++;
@@ -58,6 +68,7 @@ static int plugin_put(Track *n, int t, int plug, int id) {
     /* Nothing of the last instrument stays: not its settings, not those of its pads or slices, not its file or kit. */
     const Track was = *n;
     if (plug != PLG_MIDI || n->engine != ENG_MIDI) { Track m = *n; preset_apply(&m, ENG_SYNTH, 0); memcpy(n->p, m.p, sizeof n->p); }
+    memset(&n->wed, 0, sizeof n->wed);
     memset(n->sa_pp, 0, sizeof n->sa_pp); n->nslice = 0; memset(n->slice, 0, sizeof n->slice);
     if (plug != PLG_SAMPLER && n->engine == ENG_SAMPLER) n->sa_slot[0][0] = 0;
     if (n->kitname[0]) { memset(n->sa_slot, 0, sizeof n->sa_slot); n->kitname[0] = 0; }
@@ -213,6 +224,7 @@ static void step_plugin(int t, int d) {
     if (back) {
         const Track *l = &last[t][to];
         n.engine = l->engine; n.preset = l->preset; n.wave = l->wave; n.wsound = l->wsound;
+        n.wed = l->wed;
         memcpy(n.wmiss, l->wmiss, sizeof n.wmiss);
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) n.p[k] = l->p[k];   /* the mixer strip stays */
         n.voice = l->voice; n.trim = l->trim; n.bank = l->bank;
@@ -253,6 +265,7 @@ static int syn_pad_mode(const Track *tr) { return track_kit(tr) && g_ui.sa_scope
 static int pp_index(int k) { return k == P_PAN ? SAP_PAN : sa_pp_index(k); }
 static int syn_get(int t, int k) {
     const Track *tr = &g_song.tr[t];
+    if (k >= WAVE_PARAM) return wave_setting(t, k - WAVE_PARAM, &tr->wed, tr->p);
     if (k >= SMP_PP) return smp_slice_get(tr, g_ui.sa_pad, k - SMP_PP);
     int q = pp_index(k);
     if (k == P_PAN && syn_pad_mode(tr)) return tr->sa_pp[g_ui.sa_pad][SAP_PAN] ? tr->sa_pp[g_ui.sa_pad][SAP_PAN] - 1 : 64;   /* a pad's PAN adds to the channel's */
@@ -261,6 +274,14 @@ static int syn_get(int t, int k) {
 }
 static void syn_set(int t, int k, int v) {
     Track *tr = &g_song.tr[t];
+    if (k >= WAVE_PARAM) {
+        const int s = k - WAVE_PARAM, alias = wave_alias(t, s);
+        if (!is_wave_track(t) || s >= WAVE_SLOTS) return;
+        if (alias >= 0) set_param(t, alias, v < 0 ? wave_knob_default(t, alias) : v);
+        else { song_lock(); tr->wed.slot[s] = (uint8_t)(clampi(v, -1, 127) + 1); song_unlock(); }
+        g_ui.dirty = 1;
+        return;
+    }
     int q = k >= SMP_PP ? k - SMP_PP : pp_index(k);
     if (k >= SMP_PP || (syn_pad_mode(tr) && q >= 0)) {
         song_lock(); tr->sa_pp[g_ui.sa_pad][q] = (uint8_t)(clampi(v, 0, 127) + 1); song_unlock();
@@ -339,6 +360,16 @@ static int smp_slice_count(const Track *tr) {
 static void smp_pick_slice(int t, int i) { const int n = smp_slice_count(&g_song.tr[t]); g_ui.sa_pad = (i % n + n) % n; g_ui.sa_bank = g_ui.sa_pad / 8; audition_sound(t, 104); }
 /* the next choice of a setting that switches, one step of one that turns */
 static void syn_turn(int t, int k, int d, int step) {
+    if (k >= WAVE_PARAM) {
+        const int choices = wave_steps(t, k - WAVE_PARAM), cur = syn_get(t, k);
+        int v = cur + d * step;
+        if (choices > 1) {
+            int i = (cur * (choices - 1) + 63) / 127 + d;
+            v = (i * 127 + (choices - 1) / 2) / (choices - 1);
+        }
+        syn_set(t, k, clampi(v, 0, 127));
+        return;
+    }
     const int n = smp_track(&g_song.tr[t]) ? smp_choices(k) : 0; smp_loop_own(t, k);
     if (n && k == SMP_CUT && g_song.tr[t].nslice) { syn_set(t, k, syn_get(t, k)); return; }      /* from its own cuts back to those of the setting */
     if (!n) { syn_set(t, k, clampi(syn_get(t, k) + d * step, 0, 127)); return; }
@@ -368,13 +399,13 @@ static int smp_action(int t, int a, int held) {
 }
 static int mix_default(int ch, int row); static int mix_row_of(int k);
 static int wave_buttons(int t, int panel) {               /* WAVE4ALL's three cells */
-    if (panel < 4 || !is_wave_track(t)) return 0;
+    if (panel < 4 || panel >= WAVE_FIRST || !is_wave_track(t)) return 0;
     if (panel == 4) plugins_open(); else if (panel == 5) g_ui.tab = TAB_MATRIX;
     else { g_ui.overlay = OV_SETTINGS; g_ui.set_page = SET_SONG; g_ui.ov_sel = 13; g_ui.ov_scroll = 0; }
     return 1;
 }
 /* another channel can have fewer panels: the cursor never stays on one that is not drawn */
-void synth_focus(void) { const int t = g_ui.track; if (t >= 0 && t < g_song.track_count && g_ui.syn_panel > (smp_track(&g_song.tr[t]) ? 7 : 6)) { g_ui.syn_panel = 6; g_ui.syn_knob_bank = 0; } }
+void synth_focus(void) { const int t = g_ui.track; if (t >= 0 && t < g_song.track_count && g_ui.syn_panel > (is_wave_track(t) ? WAVE_PANELS - 1 : smp_track(&g_song.tr[t]) ? 7 : 6)) { g_ui.syn_panel = 6; g_ui.syn_knob_bank = 0; } }
 static void synth_action(int a) {
     int t = g_ui.track, held = ok_held();
     Track *tr = &g_song.tr[t];
@@ -454,6 +485,11 @@ static void synth_action(int a) {
     }
     if (inst_surf && a == ACT_BACK) {                     /* B: these four back to the preset's values */
         synth_panel(g_ui.syn_panel, g_ui.syn_knob_bank, pp, &first);
+        if (is_wave_track(t) && g_ui.syn_panel >= WAVE_FIRST) {
+            undo_push(0);
+            for (int j = 0; j < 4; ++j) if (pp[first + j] >= WAVE_PARAM) syn_set(t, pp[first + j], -1);
+            return;
+        }
         Track was = *tr; unsigned char kn[WAVE_KNOBS];
         if (e == ENG_SA) {                                /* a pad follows the kit again, the kit its preset */
             if (pp[0] < 0) return;

@@ -318,6 +318,7 @@ int wave_apply(Track *tr, int t, int i) {
     if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, 1, k)) return 0;
     int e = wave_preset_cat(i);
     tr->engine = (uint8_t)e; tr->preset = 0;
+    memset(&tr->wed, 0, sizeof tr->wed);
     tr->bank = 1; tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
     for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
     tr->trim = (int8_t)sound_trim(tr); tr->voice = 1;
@@ -511,13 +512,12 @@ static const int8_t PANEL_SMP[8][2][6] = {
     { { P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, SMP_FADE, P_GLIDE, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
 static const int8_t PANEL_SLICE[2][2][6] = {
     { { SMP_CUT, SMP_TUNE, SMP_FINE, -1, -1, -1 } }, { { SMP_PP + SA_START, SMP_PP + SA_LENGTH, SMP_PP + SA_TUNE, SMP_PP + SA_GAIN, SMP_PP + SAP_PAN, SMP_PP + SA_REVERSE } } };      /* the whole file; the one slice */
-/* WAVE4ALL: the sound's own eight controls, then what the channel does with it. Nothing else reaches the
- * engine, so nothing else is shown. The three cells below are buttons. */
+/* WAVE performance and channel controls. Editor modules follow the three buttons. */
 static const int8_t PANEL_WAVE[7][2][6] = {
     { { P_M1, P_M2, P_M3, P_M4, -1, -1 } }, { { P_M5, P_M6, P_M7, P_M8, -1, -1 } },
     { { P_VOL, P_PAN, P_SENDA, P_SENDB, -1, -1 } }, { { P_EQLO, P_EQMID, P_EQHI, P_COMP, -1, -1 } },
     { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
-/* does setting k of channel t reach the sound? WAVE4ALL takes eight, the rest of its sound is in the preset */
+/* Which track parameters reach the sound? Dedicated module edits are not matrix destinations. */
 int param_reaches(int t, int k) { return !is_wave_track(t) || k <= P_M8 || param_mixer(k); }
 int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA || smp_track(tr); }
 static int ui_smp(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && smp_track(&g_song.tr[t]); }
@@ -575,6 +575,14 @@ static const char *smp_text(const Track *tr, int k, int v, char *b, int n) {
 }
 /* step = how often A was pressed: the page it shows and the first of the four knobs under the sticks */
 int synth_panel(int panel, int step, int out[6], int *first) {
+    if (panel >= WAVE_FIRST && panel < WAVE_PANELS && ui_wave()) {
+        for (int j = 0; j < 6; j++) {
+            int s = (panel - WAVE_FIRST) * 6 + j;
+            out[j] = wave_label(g_ui.track, s) ? WAVE_PARAM + s : -1;
+        }
+        if (first) *first = step % 3;
+        return 3;
+    }
     const int smp = ui_smp(), slices = smp && smp_slices(&g_song.tr[g_ui.track]);
     const int8_t (*p)[6] = smp ? slices && panel >= 0 && panel < 2 ? PANEL_SLICE[panel] : PANEL_SMP[panel < 0 || panel > 7 ? 0 : panel] : (ui_sa() ? PANEL_SA : ui_wave() ? PANEL_WAVE : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
     const int n0 = panel_n(p[0]), two = smp ? panel == 2 : ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;

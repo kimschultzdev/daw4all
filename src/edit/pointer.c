@@ -30,13 +30,19 @@ static int roll_ptr_pitch(int y) {
 }
 
 /* ---- things that turn: n steps, n > 0 = up ---- */
+static int wave_dial(int id) {
+    int slot = id - UI_CTL_SYNTH_KNOB_BASE - WAVE_PARAM;
+    return (unsigned)slot < WAVE_SLOTS && is_wave_track(g_ui.track);
+}
 static int turn_is(int id) {
+    if (wave_dial(id)) return 1;
     return (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + SMP_PP + SA_PP) || (id >= UI_CTL_GEN_KNOB_BASE && id < UI_CTL_GEN_KNOB_BASE + 4) ||
            (id >= UI_CTL_GEN_SET_BASE && id < UI_CTL_GEN_SET_BASE + GEN_SETS) || (id >= UI_CTL_MIX_BASE && id < UI_CTL_MIX_BASE + (MAX_TRACKS + 4) * 16) ||
            (id >= UI_CTL_MATRIX_BASE && id < UI_CTL_MATRIX_BASE + 4 * 200) || (id >= UI_CTL_LIVE_BASE && id < UI_CTL_LIVE_BASE + LIVE_SLOTS) || (id >= UI_CTL_CUT_BASE && id < UI_CTL_CUT_BASE + NCUT);
 }
 static int turn_pixels(int id) {              /* how far the mouse goes for one step */
     int u = g_lay.u;
+    if (wave_dial(id) && wave_steps(g_ui.track, id - UI_CTL_SYNTH_KNOB_BASE - WAVE_PARAM)) return u;
     if (id >= UI_CTL_GEN_KNOB_BASE && id < UI_CTL_GEN_KNOB_BASE + 4) return u / 3 + 1;
     if (id >= UI_CTL_GEN_SET_BASE && id < UI_CTL_GEN_SET_BASE + GEN_SETS) return u * 2 / 3;
     if (id >= UI_CTL_LIVE_BASE && id < UI_CTL_LIVE_BASE + LIVE_SLOTS) return u;
@@ -45,7 +51,24 @@ static int turn_pixels(int id) {              /* how far the mouse goes for one 
     return u / 9 + 1;                         /* 0..127: about 14 units for the whole way */
 }
 static void turn_focus(int id) {              /* the pad's cursor goes where the mouse is */
-    if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + SMP_PP + SA_PP) { g_ui.syn_row = g_ui.syn_row < 2 ? 2 : g_ui.syn_row; return; }
+    if (wave_dial(id)) {
+        int s = id - UI_CTL_SYNTH_KNOB_BASE - WAVE_PARAM;
+        g_ui.syn_row = 2; g_ui.syn_panel = WAVE_FIRST + s / 6;
+        g_ui.syn_knob_bank = clampi(s % 6 - 3, 0, 2);
+        return;
+    }
+    if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + SMP_PP + SA_PP) {
+        g_ui.syn_row = g_ui.syn_row < 2 ? 2 : g_ui.syn_row;
+        if (is_wave_track(g_ui.track)) {
+            for (int panel = 0; panel < 4; panel++) {
+                int pp[6]; synth_panel(panel, 0, pp, NULL);
+                for (int j = 0; j < 4; j++) if (pp[j] == id - UI_CTL_SYNTH_KNOB_BASE) {
+                    g_ui.syn_panel = panel; g_ui.syn_knob_bank = 0; return;
+                }
+            }
+        }
+        return;
+    }
     if (id >= UI_CTL_GEN_KNOB_BASE && id < UI_CTL_GEN_KNOB_BASE + 4) { g_ui.gen_in = 0; g_ui.gen_row = GR_KNOBS; g_ui.gen_col = id - UI_CTL_GEN_KNOB_BASE; return; }
     if (id >= UI_CTL_GEN_SET_BASE && id < UI_CTL_GEN_SET_BASE + GEN_SETS) { int m = gen_mode_of(g_ui.track); if (m >= 0) { if (!gen_inside()) gen_picture_enter(m); g_ui.gen_box = id - UI_CTL_GEN_SET_BASE; } return; }
     if (id >= UI_CTL_LIVE_BASE && id < UI_CTL_LIVE_BASE + LIVE_SLOTS) { g_ui.pads = 0; g_ui.perf_zone = 2; g_ui.perf_fx = id - UI_CTL_LIVE_BASE; return; }
@@ -57,6 +80,7 @@ static void turn_by(int id, int n) {
     if (!n) return;
     const int one = n > 0 ? 1 : -1, t = g_ui.track; Track *tr = &g_song.tr[t];
     undo_push(drag_key);
+    if (wave_dial(id)) { syn_turn(t, id - UI_CTL_SYNTH_KNOB_BASE, one, abs(n)); return; }
     if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + SMP_PP + SA_PP) { int k = id - UI_CTL_SYNTH_KNOB_BASE; smp_loop_own(t, k); syn_set(t, k, clampi(syn_get(t, k) + n, 0, 127)); }
     else if (id >= UI_CTL_GEN_KNOB_BASE && id < UI_CTL_GEN_KNOB_BASE + 4) { int m = gen_mode_of(t); for (int i = 0; m >= 0 && i < abs(n); i++) gen_turn(m, id - UI_CTL_GEN_KNOB_BASE, one); }
     else if (id >= UI_CTL_GEN_SET_BASE && id < UI_CTL_GEN_SET_BASE + GEN_SETS) { int m = gen_mode_of(t); for (int i = 0; m >= 0 && i < abs(n); i++) gen_set_turn(m, id - UI_CTL_GEN_SET_BASE, one); }
@@ -74,6 +98,7 @@ static void turn_by(int id, int n) {
 }
 static void turn_reset(int id) {
     int t = g_ui.track;
+    if (wave_dial(id)) { undo_push(0); syn_set(t, id - UI_CTL_SYNTH_KNOB_BASE, -1); return; }
     if (id >= UI_CTL_SYNTH_KNOB_BASE && id < UI_CTL_SYNTH_KNOB_BASE + SMP_PP + SA_PP) {        /* as the sound has it */
         if (smp_track(&g_song.tr[t])) { undo_push(0); smp_reset(t, id - UI_CTL_SYNTH_KNOB_BASE); return; }
         Track was = g_song.tr[t]; int k = id - UI_CTL_SYNTH_KNOB_BASE, own = is_wave_track(t) ? wave_knob_default(t, k) : -1;
@@ -270,6 +295,13 @@ void pointer_down(int x, int y, int button, int clicks, int mods) {
     const int id = hit->id, page = (int)hit->flags - 1; D.id = id; D.x = x; D.y = y;
     if (g_ui.overlay || g_ui.mat_pick) {
         if (button == 1) { do_action(ACT_BACK); return; }
+        if (g_ui.overlay == OV_INSERT && id != UI_CTL_PLAY) {
+            int k = id - UI_CTL_OVERLAY_ROW_BASE;
+            static const int buttons[] = { ACT_LEFT, ACT_RIGHT, ACT_OK, ACT_ALT, ACT_MENU, ACT_BACK, ACT_ZOOM_OUT, ACT_ZOOM_IN };
+            if (k >= 0 && k <= INS_COUNT) { g_ui.ov_sel = k; insert_action(ACT_NONE); }
+            else if (k >= 60 && k < 68) do_action(buttons[k-60]);
+            return;
+        }
         if (id >= UI_CTL_SETTINGS_TAB_BASE && id < UI_CTL_SETTINGS_TAB_BASE + SET_COUNT) { g_ui.set_page = id - UI_CTL_SETTINGS_TAB_BASE; g_ui.ov_sel = g_ui.ov_scroll = 0; return; }
         if (g_ui.mat_pick) {                                                                   /* source / destination picker */
             if (id >= UI_CTL_PICK_CAT_BASE && id < UI_CTL_PICK_CAT_BASE + 16) { g_ui.mat_pick_cat = id - UI_CTL_PICK_CAT_BASE; g_ui.mat_pick_sel = 0; }
@@ -298,7 +330,7 @@ void pointer_down(int x, int y, int button, int clicks, int mods) {
     if (id == UI_CTL_ROLL_LANE) { if (g_ui.lane == LANE_NOTES) g_ui.lane = LANE_VEL; D.kind = DR_LANE; D.grab = button == 1; lane_draw(x, y, D.grab); return; }
     if (id == UI_CTL_CUT_WAVE) { D.kind = DR_CUT; cut_wave(x); return; }
     if (id == UI_CTL_SYN_PLUGIN || id == UI_CTL_SYN_PRESET) { g_ui.syn_row = id - UI_CTL_SYN_PLUGIN; if (button == 0) do_action(ACT_OK); return; }
-    if (id >= UI_CTL_SYNTH_PANEL_BASE && id < UI_CTL_SYNTH_PANEL_BASE + 8) {
+    if (id >= UI_CTL_SYNTH_PANEL_BASE && id < UI_CTL_SYNTH_PANEL_BASE + WAVE_PANELS) {
         int i = id - UI_CTL_SYNTH_PANEL_BASE; if (g_ui.syn_panel != i) g_ui.syn_knob_bank = 0; g_ui.syn_row = 2; g_ui.syn_panel = i;
         if (g_song.tr[g_ui.track].engine == ENG_SA && i >= 4) sample_action(g_ui.track, button == 1 ? ACT_BACK : ACT_OK, 0);
         else if (smp_track(&g_song.tr[g_ui.track])) { if (i >= 5) smp_action(g_ui.track, button == 1 ? ACT_BACK : ACT_OK, 0); }
@@ -317,11 +349,16 @@ void pointer_down(int x, int y, int button, int clicks, int mods) {
         int k = id - UI_CTL_PERF_PAD_BASE, t = g_ui.track; D.key = track_kit(&g_song.tr[t]) ? sa_notes[k + 8 * g_ui.sa_bank] : perform_note(k); D.track0 = t; D.kind = DR_PAD;
         note_track(t, 1, D.key, 110); return;
     }
+    if (id == UI_CTL_LIVE_BASE + LIVE_SLOTS || id == UI_CTL_LIVE_BASE + LIVE_SLOTS + 1) {
+        if (!button) do_action(id == UI_CTL_LIVE_BASE + LIVE_SLOTS ? ACT_LIVE_ARM : ACT_LIVE_CLEAR);
+        return;
+    }
     if (id >= UI_CTL_STICK_BASE && id < UI_CTL_STICK_BASE + 2) { D.kind = DR_STICK; stick_drag(x, y); return; }
     if (!turn_is(id)) return;
     turn_focus(id);
     if (id >= UI_CTL_MIX_BASE && id < UI_CTL_MATRIX_BASE) {                                     /* strips: buttons, and the "+" */
         int ch = (id - UI_CTL_MIX_BASE) / 16 - 4, row = (id - UI_CTL_MIX_BASE) % 16;
+        if (!button && clicks >= 2 && ch >= 0 && (row == 3 || row == 4 || row == 11)) { mix_action(ACT_OK); return; }
         if (ch == MIX_ADD || (ch >= 0 && row >= 7 && row <= 10) || (row == MIX_FX_TYPE && ch < 0)) { mix_action(button == 1 ? ACT_BACK : ACT_OK); return; }
         if (row == 15) return;
     }

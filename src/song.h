@@ -22,6 +22,8 @@
  * block (~1.5 ms). The audio thread never waits. */
 #pragma once
 #include <stddef.h>
+#include "wave.h"
+#include "live.h"
 #include <stdint.h>
 #include "../third_party/sample4all/sample4all.h"
 
@@ -154,6 +156,16 @@ typedef struct {
 #define ENV_POINTS 128
 typedef struct { int32_t t; uint8_t v; } EnvPoint;
 typedef struct { uint8_t param, n; EnvPoint pt[ENV_POINTS]; } Envelope;
+/* Insert fields are append-only in fm insert; COMP shares the strip knob. */
+enum { INS_ORDER, INS_WET, INS_MATCH, INS_DRIVE, INS_FREQ, INS_GAIN, INS_Q,
+       INS_F2, INS_G2, INS_Q2, INS_F3, INS_G3, INS_Q3, INS_COMP, INS_COUNT };
+enum { INS_EQ, INS_SAT, INS_DYN, INS_LANES = 4, INS_ORDERS = 6 };
+typedef struct { uint8_t v[INS_COMP]; } Insert;
+enum { INS_FACTORY = 5, INS_USER = 2 };
+typedef struct { Insert chain; uint8_t comp, used; } InsertPreset;
+extern const Insert INS_DEFAULT;
+extern const uint8_t INS_PATH[INS_ORDERS][3];
+static inline int insert_band(int k) { return k >= INS_FREQ && k < INS_COMP ? (k - INS_FREQ) / 3 : -1; }
 enum { MENV_VOL, MENV_RET_A, MENV_RET_B, NMENV };   /* master lane targets */
 static inline float env_value(const Envelope *e, double t) {   /* -1 = no points */
     if (!e->n) return -1;
@@ -216,6 +228,7 @@ typedef struct {
     uint8_t gen;                         /* GEN: 0 = off, else 1 + seq4all engine (gen.c) */
     uint8_t gen_part;                    /* GEN: 0 = every part, else 1 + part (LEAD BASS CHORDS ...) */
     uint8_t  wave;                       /* synth channel: 1 = WAVE4ALL, 0 = WAVE4ALL LITE */
+    WaveEdits wed;                       /* WAVE4ALL module controls, separate from automation destinations */
     uint16_t wsound;                     /* WAVE4ALL sound + 1, 0 = the first of its category (runtime number: saved by name) */
     char     wmiss[64];                  /* the song's sound is not in the folder: its name, kept for the next save */
     int8_t gen_octave;                   /* GEN output transpose in octaves, -4..4 */
@@ -225,6 +238,8 @@ typedef struct {
     uint32_t slice[SLICE_MOST];          /* where they start, in 1/SLICE_ONE of the sound; slice[0] = 0 */
     char    kitname[32];                 /* 1.4.2: SAMPLE4ALL: the kit of your own it came from, for the screen */
     uint8_t swing;                       /* 0 = the song's swing, else 50..75 % */
+    Insert insert;
+    Envelope iauto[INS_LANES];
     Envelope env;                        /* channel automation over the song */
 } Track;
 int  mod_add(Track *tr, int src, int dst, int amount);     /* a new route at the end; its number, or -1 */
@@ -268,6 +283,7 @@ typedef struct {
                                           * had until 1.3.4 */
     uint8_t rec_src;
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
+    LiveLane live_lane;                  /* absolute song time, independent of clip launches */
     uint8_t live_fx[8], live_set[8];     /* PERFORM: the effect on each stick direction and its setting (live.h) */
     uint8_t launch_q;                    /* PERFORM: when a launched clip starts (LAUNCH_TICKS) */
     Duck duck;
@@ -275,6 +291,7 @@ typedef struct {
     uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
     int32_t mark_t[MAX_MARKS];
     uint8_t mark_name[MAX_MARKS];        /* index into MARK_NAME */
+    InsertPreset ipreset[INS_USER];
     Envelope menv;                       /* master automation: param is MENV_* */
     Track   tr[MAX_TRACKS];
     uint32_t gen_id;                     /* which GEN state belongs to it (gen_keep): not saved */

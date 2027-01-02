@@ -56,6 +56,7 @@ static void fp_set(uint64_t r) { (void)r; }
 static void cpu_pause(void) {}
 #endif
 
+#include "master_meter.h"
 PlayState g_play;
 int g_rate = 44100;
 
@@ -105,9 +106,11 @@ static int cmd_recv(Cmd *c) {
 typedef struct {
     uint8_t track_count, muted[MAX_TRACKS];
     float   trim[MAX_TRACKS];
+    float   insert[MAX_TRACKS][INS_COMP];
     uint8_t master_vol, comp, ret_a, ret_b;
     FxSet   fx[NRETURNS];
     uint8_t live_fx[LIVE_SLOTS], live_set[LIVE_SLOTS];
+    LiveSpan live_auto;
     uint8_t duck_rel;                                     /* the source is a channel from 1.3.4 or later */
     int8_t  duck_src;                                     /* 1.25: the channel DUCK follows */
     Duck duck;
@@ -124,6 +127,7 @@ static double g_link_beat0, g_link_tick0;
 static int g_link_align = 1;
 static int g_straight;                     /* an export goes from start to end, whatever the loop switch says */
 static int g_offline;                      /* export / bench: no MIDI out, no external clock */
+#include "insert_audio.h"
 static int g_clk_on, g_clk_reloc;          /* MIDI clock SEND: start sent / a locate needs a new position */
 static unsigned g_x_start, g_x_stop, g_x_spp; static int g_x_was, g_x_wait;   /* MIDI clock FOLLOW: events seen */
 /* stems (export_render): each channel's signal after its fader, and the two FX
@@ -464,6 +468,10 @@ static void update_params(int locked, int n) {
         else if (s->menv.param == MENV_RET_A) mix_state.ret_a = v;
         else mix_state.ret_b = v;
     }
+    if (E.playing && !g_only && s->live_lane.n) {
+        const LiveSpan *v = live_at(&s->live_lane, E.tick);
+        if (v) mix_state.live_auto = *v;
+    }
     memcpy(mix_state.live_fx, s->live_fx, sizeof s->live_fx); memcpy(mix_state.live_set, s->live_set, sizeof s->live_set);
     int any_solo = 0;
     for (int t = 0; t < s->track_count; t++) { any_solo |= s->tr[t].solo; mix_state.trim[t] = s->tr[t].trim ? exp2f(s->tr[t].trim * 0.0830482f) : 1; }   /* half dB */
@@ -530,7 +538,16 @@ static void update_params(int locked, int n) {
             g_tp[t][ms->dst] = v < 0 ? 0 : v > 1 ? 1 : v;
         }
         }
+        float *iv = mix_state.insert[t];
+        for (int k = 0; k < INS_COMP; k++) iv[k] = tr->insert.v[k];
+        if (E.playing) for (int j = 0; j < INS_LANES; j++) {
+            const Envelope *lane = &tr->iauto[j];
+            if (!lane->n) continue;
+            if (lane->param == INS_COMP) g_tp[t][P_COMP] = env_value(lane, E.tick) / 127.f;
+            else if (lane->param < INS_COMP && lane->param > INS_ORDER) iv[lane->param] = env_value(lane, E.tick);
+        }
         smooth_params(t, tr, sm_a);
+        if (tr->wave) wave_snapshot(t, &tr->wed);
         /* audio clip snapshot for this block */
         AudioPlay *ap = &E.ap[t];
         /* Reuse the first lookup for audio. Preserve overlapping legacy clips. */
@@ -729,6 +746,7 @@ static void render_seg(float *out, int n) {
             E.eqlo[t][0] = E.eqlo[t][1] = E.eqhi[t][0] = E.eqhi[t][1] = 0;
             memset(E.eqm[t], 0, sizeof E.eqm[t]);
             E.tc_env[t] = 0; E.tc_gain[t] = 1;
+            memset(&ins_state[t], 0, sizeof ins_state[t]);
             continue;
         }
         /* EQ: low shelf (one-pole at ~250 Hz) and high shelf (~4 kHz), +-12 dB */
@@ -794,17 +812,33 @@ static void render_seg(float *out, int n) {
             }
             E.eqm[t][k][0] = s0; E.eqm[t][k][1] = s1;
         }
-        if (camt > 0.004f) for (int i = 0; i < n; i++) {
-            float a0 = fabsf(y[0][i]), a1 = fabsf(y[1][i]), lv = a0 > a1 ? a0 : a1;
-            int now = lv > env;
-            if (now) env = lv; else env *= c_rl;
-            if (now || (i & 3) == 0) {
-                float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
-                cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
+        const float *iv = s->insert[t];
+        InsertState *is = &ins_state[t];
+        int monitor = g_offline ? 0 : atomic_load_explicit(&ins_monitor, memory_order_relaxed);
+        int listen = monitor > 3*t && monitor <= 3*t+3 ? monitor - 3*t : 0;
+        if (is->listen != listen) { memset(is, 0, sizeof *is); is->listen = listen; }
+        int blend = !listen && (iv[INS_MATCH] || iv[INS_WET] < 127);
+        float dry[2][BLK];
+        if (blend) for (int c = 0; c < 2; c++) memcpy(dry[c], y[c], n*sizeof(float));
+        if (listen) ins_process_eq(is, iv, listen, y, n);
+        else for (int slot = 0; slot < 3; slot++) {
+            int unit = INS_PATH[(int)iv[INS_ORDER]][slot];
+            if (unit == INS_EQ) { ins_process_eq(is, iv, 0, y, n); continue; }
+            if (unit == INS_SAT) { if (iv[INS_DRIVE]) ins_drive(iv[INS_DRIVE], y, n); continue; }
+            if (camt > 0.004f) for (int i = 0; i < n; i++) {
+                float a0 = fabsf(y[0][i]), a1 = fabsf(y[1][i]), lv = a0 > a1 ? a0 : a1;
+                int now = lv > env;
+                if (now) env = lv; else env *= c_rl;
+                if (now || (i & 3) == 0) {
+                    float over = env > 1e-5f ? 6.0206f * log2f(env) - thr_db : -1;   /* dB above threshold */
+                    cg_to = exp2f((makeup_db - (over > 0 ? over * slope : 0)) * 0.1661f);   /* 0.1661 = log2(10)/20 */
+                }
+                if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
+                y[0][i] *= cg; y[1][i] *= cg;
             }
-            if (cg_to < cg) cg = cg_to; else cg += (cg_to - cg) * 0.004f;
-            y[0][i] *= cg; y[1][i] *= cg;
         }
+        if (blend) ins_blend(is, iv, dry, y, n);
+        else is->match = is->power_in = is->power_out = 0;
         for (int i = 0; i < n; i++) y[0][i] *= pl;
         for (int i = 0; i < n; i++) y[1][i] *= pr;
         if (s->duck.pad && dk > 0.004f && t != duck_src) {
@@ -856,6 +890,16 @@ static void render_seg(float *out, int n) {
     if (fx) live_collect(&lm, s->live_fx, s->live_set, stk, fx == 1 ? 4 : 0);       /* live.c */
     float thrown[2] = { lm.amt[LIVE_FXA] * lm.set[LIVE_FXA] / 127.f, lm.amt[LIVE_FXB] * lm.set[LIVE_FXB] / 127.f };
     if (fx == 1) for (int k = 0; k < 2; k++) if (stk[k] > 0) thrown[k] += stk[k] * 0.6f;          /* ARRANGE: the left stick is the two sends */
+    /* Take over the whole gesture while the player is touching an FX axis.
+     * Never sum a recorded throw with its live monitor during a punch. */
+    if (s->live_auto.end && E.playing) {
+        int manual = thrown[0] > 0 || thrown[1] > 0;
+        for (int t = LIVE_CHANNEL + 1; t < NLIVE; t++) manual |= lm.amt[t] > 0;
+        if (!manual) {
+            live_replay(&lm, thrown, &s->live_auto);
+            fx = 2;
+        }
+    }
     /* the two returns, FX A then FX B (fx.c). PERFORM and the ARRANGE FX layer throw the whole mix in. */
     float ret_a = s->ret_a / 127.f * 1.25f, ret_b = s->ret_b / 127.f * 1.25f;
     for (int k = 0; k < NRETURNS; k++) {
@@ -883,6 +927,7 @@ static void render_seg(float *out, int n) {
         float want = a * E.lim_gain > 0.944f ? 0.944f / a : 1;
         if (want < E.lim_gain) E.lim_gain = want; else E.lim_gain += (1 - E.lim_gain) * rel;
         l = soft(l * E.lim_gain); r = soft(r * E.lim_gain);
+        if (!g_offline) loud_push(l,r);
         out[2 * i] += l; out[2 * i + 1] += r;
         if (a * E.lim_gain > pkm) pkm = a * E.lim_gain;
     }
@@ -1218,6 +1263,7 @@ void audio_offline_start(double tick) {
     memset(E.eqlo, 0, sizeof E.eqlo);
     memset(E.eqhi, 0, sizeof E.eqhi);
     memset(E.tc_env, 0, sizeof E.tc_env);
+    memset(ins_state, 0, sizeof ins_state);
     memset(E.tc_gain, 0, sizeof E.tc_gain);
     E.pass = 0; E.playing = 1; E.pre = 0; E.tick = E.sched = tick; E.metronome = 0;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ln[t].pend = 0; }
@@ -1243,6 +1289,7 @@ int audio_init(int rate, int block, int open_device) {
         if (!g_dev) { d4a_log("audio: %s", SDL_GetError()); }
         else { g_rate = have.freq; g_out_latency = (double)have.samples / have.freq; g_block_have = have.samples; d4a_log("audio: %d Hz, block %d, %s", have.freq, have.samples, SDL_GetCurrentAudioDriver()); }
     }
+    loud_init(g_rate);
     synth_init(g_rate);
     click_build();
     fx_init(g_rate);

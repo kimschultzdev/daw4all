@@ -15,6 +15,17 @@ static void live_stick(int side, int x, int y, int w, int h) {
     int top = y + p * 2 + th, bh = h - th - 3 * p, ch = th * 2 + p, sw = (w - 2 * p) * 31 / 100, cx = x + w / 2, cy = top + bh / 2;
     SDL_Rect c[4] = { { x + p, cy - ch * 3 / 4, sw, ch * 3 / 2 }, { x + w - p - sw, cy - ch * 3 / 4, sw, ch * 3 / 2 }, { x + p, top, w - 2 * p, ch }, { x + p, top + bh - ch, w - 2 * p, ch } };
     ui_input_add(&g_ui_input, (UiControl){ .rect = { x, y, w, h }, .id = UI_CTL_STICK_BASE + side });
+    if (!side || g_song.live_lane.n) {
+        const char *label = side ? "CLEAR FX" : g_ui.live_writing ? "FX REC" : g_ui.live_arm ? "FX ARMED" : "REC FX";
+        Col ink = !side && g_ui.live_arm ? RECC : g_song.live_lane.n ? ACCENT : TEXT;
+        int left = x + 2*p + text_w(F_BOLD, S_SM, side ? "RIGHT STICK" : "LEFT STICK") + p;
+        int right = x + w - 3*p - text_w(F_SEMI, S_SM, "R3 holds");
+        if (right > left) {
+            if (text_w(F_BOLD, S_SM, label) <= right - left) text_c(F_BOLD, S_SM, (left + right)/2, y + p, ink, label);
+            else text_fit(F_BOLD, S_SM, left, y + p, right - left, ink, label);
+            ui_input_add(&g_ui_input, (UiControl){ .rect = { left, y, right-left, top-y }, .id = UI_CTL_LIVE_BASE + LIVE_SLOTS + side });
+        }
+    }
     int r = (bh - 2 * ch) / 2 - p, rx = (w - 2 * p - 2 * sw) / 2 - p; if (r > rx) r = rx; if (r < 6) r = 6;
     disc(cx, cy, r, BG); hline(cx - r, cy, 2 * r, LINE2); vline(cx, cy - r, 2 * r, LINE2);
     { float dx = v[0], dy = -v[1], l = sqrtf(dx * dx + dy * dy); if (l > 1) { dx /= l; dy /= l; } disc(cx + dx * (r - 3), cy + dy * (r - 3), r / 4 + 2, held ? ACCENT : side ? TEXT : TRACKC[g_ui.track % 16]); }

@@ -98,6 +98,7 @@ static void mix_duck_turn(int i, int step) {
     undo_named(30000 + i, label[i]); song_lock(); *v[i] = (uint16_t)next; song_unlock();
     g_ui.dirty = 1;
 }
+#include "mix_insert.c"
 static void mix_action(int a) {
     if (g_ui.mix_ch >= g_song.track_count || (g_ui.mix_ch == MIX_ADD && g_song.track_count >= MAX_TRACKS)) g_ui.mix_ch = g_song.track_count - 1;
     int ch = g_ui.mix_ch, row = g_ui.mix_row, held = ok_held(), rows[MIX_ROWS], n = mix_rows(ch, rows), at = 0;
@@ -121,6 +122,11 @@ static void mix_action(int a) {
             if (row == MIX_FX_TYPE && ch != MIX_MASTER) mix_set_fx(ch, g_song.fx_type[ch == MIX_FX_B] + 1);
             else ui_toast("Hold A + d-pad changes it  \xC2\xB7  B resets");
         }
+        else if (row == 3 || row == 4 || row == 11) {
+            g_ui.overlay = OV_INSERT; ins_preset = ins_find(&g_song.tr[ch]); ins_listen = -1;
+            g_ui.ov_sel = 1 + INS_GAIN + (row == 3 ? 0 : row == 11 ? 3 : 6);
+        }
+        else if (row == 0) ui_toast("Hold A + d-pad to change COMP   /   A on EQ opens inserts");
         else if (row == 7) arm_toggle(ch);           /* A on R arms (FN + A arms anywhere) */
         else if (row == 12) {                        /* A on DUCK: this channel becomes the source */
             undo_push(0); song_lock(); g_song.duck_src = (uint8_t)(ch + 1); song_unlock();

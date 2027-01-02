@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.4.4"
+#define D4A_VERSION "1.4.5"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -131,7 +131,9 @@ extern const char *LAYER_NAME[NLAYERS];
     X(PANIC,       "Stop all voices",            0) \
     X(HOLD_LEFT,   "Hold left stick",            0) \
     X(HOLD_RIGHT,  "Hold right stick",           0) \
-    X(CLIP_MUTE,   "Mute clip",                  0)
+    X(CLIP_MUTE,   "Mute clip",                  0) \
+    X(LIVE_ARM,    "Record live FX",             0) \
+    X(LIVE_CLEAR,  "Clear live FX",              0)
 /* new actions go at the END: midi.conf stores action numbers */
 #define X_ENUM(id, name, rep) ACT_##id,
 enum { ACTIONS(X_ENUM) NACT };
@@ -234,6 +236,7 @@ int  cmd_send(Cmd c);           /* 0 = queue full (dropped) */
 
 int  audio_init(int rate, int block, int open_device);
 int  audio_cores(void);        /* cores the sound may use (D4A_CORES overrides; 1 on consoles, where it is untested) */
+int master_lufs10(void); /* momentary, -990 below floor */
 void audio_render(float *out, int frames);   /* interleaved stereo, the whole engine */
 void audio_close(void);
 void audio_lock(void);          /* blocks the audio callback (file loads, sample swaps) */
@@ -357,7 +360,10 @@ void gen_keep(uint32_t id);    /* put the state away under a song number, and ge
 void gen_restore(uint32_t id);
 
 /* ---- UI state (main thread only) ------------------------------------------ */
-enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS };
+enum { OV_NONE, OV_BROWSER, OV_SETTINGS, OV_PLUGINS, OV_INSERT };
+extern int ins_preset, ins_listen;
+extern const char *const ins_names[];
+void insert_monitor(int track, int band);
 enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
        UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
@@ -408,9 +414,11 @@ typedef struct {
     int    syn_row, syn_col, mix_ch, mix_row, perf_col, pads, pad_oct;
     int    perf_zone;        /* PERFORM: 0 the clips, 1 the cells beside them, 2 the stick effects */
     int    perf_side, perf_fx, perf_top, perf_left;   /* cell; stick direction (live.h); first channel and column shown */
+    int    live_arm, live_writing; /* transient; never armed by loading a song */
     int    hold[2], hold_v[4];   /* L3 / R3: this stick stays where it was */
     int    quad_on;          /* 1.25: the sticks turn the four knobs of the group under the cursor */
-    int    syn_panel;        /* instrument surface: focused panel 0-6 */
+    int    syn_panel;        /* instrument surface: focused panel */
+    int    wave_top;         /* first visible WAVE4ALL row */
     int    syn_knob_bank;    /* how often A moved the four sticks on inside the panel (synth_panel) */
     int    sa_pad, sa_bank;
     int    smp_key;          /* SAMPLER: the key the page plays, semitones from the usual one */

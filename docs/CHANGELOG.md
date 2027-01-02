@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.4.4 (in development)
+## 1.4.5 (in development)
+
+- WAVE4ALL: the SYNTH page scrolls down to 12 more panels. D-pad focus follows the two-column grid; A cycles the four active stick axes through each six-knob panel. Edits are saved in the project.
+- MIX: channel inserts with reorderable parametric EQ, Drive and COMP, band audition, automatic gain matching, parallel blending, chain presets and four automation lanes per channel.
+- PERFORM and ARRANGE: record and replay live stick FX and send throws, punch in over part of a take, undo or clear. Full mix exports include the gestures.
+
+- MIX: master momentary loudness (LUFS-M) measures the last 400 ms of stereo audio after the limiter, before the metronome. It updates every 100 ms. This is not a whole-song integrated reading and does not adjust the volume.
+
+## 1.4.4
 
 - Going through presets no longer plays them: in PRESETS, with left/right on the SYNTH page, and with SELECT + L2 / R2. Y plays the sound you are on (SELECT + Y outside the SYNTH page). While the song plays, its notes use the sound you are on, as before.
 

@@ -43,6 +43,28 @@ void live_collect(LiveMix *m, const uint8_t type[LIVE_SLOTS], const uint8_t set[
     }
 }
 
+/* Half-open spans: seeks and transport loop wraps need no mutable read cursor. */
+const LiveSpan *live_at(const LiveLane *lane, double tick) {
+    int lo = 0, hi = lane->n;
+    while (lo < hi) {
+        int i = (lo + hi) / 2;
+        if (lane->span[i].end <= tick) lo = i + 1; else hi = i;
+    }
+    return lo < lane->n && lane->span[lo].start <= tick ? &lane->span[lo] : NULL;
+}
+
+void live_replay(LiveMix *m, float thrown[2], const LiveSpan *v) {
+    for (int i = 0; i < 4; i++) {
+        LiveAxis a = v->axis[i];
+        float amount = a.amount / 127.f;
+        if (a.type == LIVE_THROW_A || a.type == LIVE_THROW_B) thrown[a.type - LIVE_THROW_A] = amount * .6f;
+        else if (a.type < NLIVE && amount > m->amt[a.type]) {
+            m->amt[a.type] = amount; m->set[a.type] = a.set;
+        }
+    }
+    for (int k = 0; k < 2; k++) thrown[k] += m->amt[LIVE_FXA + k] * m->set[LIVE_FXA + k] / 127.f;
+}
+
 #define RING 48000
 static float sr = 44100;
 static struct {

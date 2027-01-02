@@ -224,7 +224,8 @@ Changing sounds is silent, here and in the menu: **Y** plays the one you are on.
 - **OUTPUT:** what the channel plays now, with LEVEL, PAN and the two sends · **TONE:** the strip's EQ curve and COMP.
 - Below: **PRESETS**, **MATRIX** and **ENGINE** (how many channels may use WAVE4ALL). A opens them.
 
-The sticks, A, B and hold A work as on the LITE page.
+- Keep pressing **Down** to scroll through two oscillators, two filters, AMP ENV, ENV 2, two LFOs, distortion, chorus, delay and reverb. **Left/Right** changes panel. The bar at the right shows your position.
+- In each six-knob panel, **A** cycles the four stick axes through 1–4, 2–5 and 3–6. **B** resets those four. Hold A and use the D-pad for the first two marked knobs. The graphs show base settings. NOT ROUTED means the patch has no destination for that source. Edits belong to the song, not the original preset.
 
 **The LITE page.** Panels: OSCILLATORS, FILTER, AMP ENVELOPE, FILTER ENVELOPE, LFO 1, LFO 2 and VOICE. The pictures are drawn
 from the settings: what you see is what plays.
@@ -257,6 +258,8 @@ bar beside them moves with the source.
 - In a list: left/right or L1/R1 change category, up/down moves, A chooses, B leaves.
 
 ## MIX
+
+**Channel inserts:** tap A on EQ LO, MID or HI. Up/down selects a setting, left/right changes it, A resets it and B closes. Reorder the three processors, match gain automatically or blend the chain with Wet. On a parametric band, Y isolates it for listening. On Load preset, A applies the selection; Y stores a chain in User A or B. X adds/removes an automation point; while stopped, L2/R2 move by a sixteenth. L1/R1 leave for the next DAW tab. Master LUFS-M measures the last 400 ms.
 All channels side by side, each as wide as the others, with **FX A**, **FX B** and **MASTER** always in place on the right.
 When there are more channels than fit, the row scrolls: left/right walks through it, **L2 / R2** jump a screen.
 The **+** strip after the last channel adds one (A).
@@ -294,6 +297,9 @@ A channel: COMP · DUCK · SEND A · SEND B · EQ LO · EQ MID · EQ HI · PAN �
 An effect nobody sends to costs no time.
 
 ## PERFORM
+
+**Live FX:** SELECT + L3 arms or disarms stick recording. Play and move the sticks here, or hold L2 in ARRANGE to record throws and effects. Centre the sticks, disarm and rewind to hear it. SELECT + R3 clears the recorded lane (undoable). Full mix renders include it.
+
 Clips on top, the live effects below, and four boxes beside the clips. The d-pad moves between all of them: down past the last
 channel reaches the effects, right past the last clip the boxes.
 

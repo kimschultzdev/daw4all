@@ -84,7 +84,8 @@ static void draw_layer_hud(SDL_Rect b) {
 
     int lh = text_h(S_SM), mh = text_h(S_MD), pad = u / 2;
     const char *title = kind == 1 ? "SELECT LAYER" : kind == 3 ? "GRID LAYER" : "L2 FX LAYER";
-    const char *right = kind == 1 ? "HOLD SELECT" : kind == 3 ? "HOLD R2" : "HOLD L2";
+    const char *right = kind == 1 ? "HOLD SELECT" : kind == 3 ? "HOLD R2" :
+                        g_ui.live_writing ? "FX REC" : g_ui.live_arm ? "FX ARMED" : "HOLD L2";
     text(F_BOLD, S_MD, x + pad, y + u / 2, ACCENT, title);
     text_r(F_SEMI, S_SM, x + w - pad, y + u / 2 + (mh - lh) / 2, DIM, right);
     int hy = y + u / 2 + mh + u / 3;

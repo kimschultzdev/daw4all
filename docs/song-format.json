@@ -135,6 +135,13 @@
       "tag": "fm",
       "count": "any",
       "fields": ["slices", "channel", "up to 64 positions"],
+      "phase4_variants": {
+        "wave": ["channel", "slot 0..71", "value 0..127; absent follows preset"],
+        "insert": ["channel", "order 0..5", "wet 0..127", "auto gain 0/1", "drive 0..127", "three frequency/gain/Q triples 0..127, gain neutral 64"],
+        "ipreset": ["song slot 0..1", "compressor 0..127", "insert fields without channel"],
+        "iauto": ["channel", "target 1 or 3..13", "point count 1..128", "tick:value pairs"],
+        "livefx": ["start tick inclusive", "end tick exclusive", "four type/setting/amount triples LX LY RX RY; idle 0 0 0, throws 126/127, no spans by default"]
+      },
       "about": "Since 1.4.2. Own cuts of a SAMPLER channel, rising from 0, in 1/16777216 of the sound. Also: fm kit CHANNEL NAME, the kit in MY KITS a channel came from. Versions before 1.4.2 skip every fm line."
     },
     {

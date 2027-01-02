@@ -311,6 +311,7 @@ static void run_cmd(char *c) {
     else if (IS("sounds")) {    /* the whole preset menu: plugin/category/row, engine, name */
         for (int pl = 0; pl < NPLG; pl++) for (int c = plg_cats(pl) > 1; c < plg_cats(pl); c++) for (int i = 0; i < plg_count(pl, c); i++)
             d4a_log("test: menu %d/%d/%d | %d | %d | %s", pl, c, i, plg_cat_engine(pl, c), plg_id(pl, c, i) % 256, plg_name(pl, plg_id(pl, c, i))); }
+    else if (IS("lufs")) d4a_log("test: LUFS-M x10 %d", master_lufs10());
     else if (IS("peaks")) {     /* the loudest sample of every channel and the master since the last time, in dB */
         char s[240] = ""; for (int t = 0; t < NMETERS; t++) { if (t >= g_song.track_count && t < MAX_TRACKS) continue;
             float pk = atomic_exchange(&g_play.peak[t], 0) / 1000.f; snprintf(s + strlen(s), sizeof s - strlen(s), " %.1f", pk > 0 ? 20 * log10f(pk) : -99.f); }

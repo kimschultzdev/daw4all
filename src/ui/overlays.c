@@ -95,6 +95,7 @@ static void draw_settings(void) {
 }
 
 static void draw_overlay(void) {
+    if (g_ui.overlay == OV_INSERT) { draw_insert(); return; }
     if (g_ui.overlay == OV_BROWSER) {
         int n; const char **names; const char *dir;
         browser_list(&n, &names, &dir);
