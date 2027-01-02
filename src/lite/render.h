@@ -42,6 +42,11 @@ static int voice_block(Voice &v, const Chan &c, int n, int q, Coef &co, float *x
     /* filter: 24 dB ladder, coefficients at the end of this block */
     const float fe = c.curve == 1 ? v.fe : fpow(v.fe, c.curve > .1f ? c.curve : .1f);
     float hz = knob_cut_hz(clamp01(c.cut + c.envamt * fe + c.velf * (v.vel - .75f)) + v.warm) * fexp2(c.key * (v.semi - 60) / 12 + m[D_FILTER] * 3);
+    if (v.accent > 0) {
+        hz *= 1 + 2 * v.accent;
+        v.accent *= 1 - 15 * dt;
+        if (v.accent < .001f) v.accent = 0;
+    }
     if (c.cut > .95f) hz *= 1 + 16 * (c.cut - .95f);                       /* CUTOFF at the end of its travel: out of the way */
     const float top = lt_rate * .72f;
     hz = hz > top ? top : hz < 16 ? 16 : hz;

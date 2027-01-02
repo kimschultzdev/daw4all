@@ -94,6 +94,7 @@ static void group_delete(const ArrGroup *set) {
 }
 
 static void group_transpose(const ArrGroup *set, int delta) {
+    for (int k = 0; k < set->count; k++) if (clip_ice(set->ids[k])) return;
     undo_named(0, "Transpose group");
     song_lock();
     for (int k = 0; k < set->count; k++) {
@@ -130,6 +131,7 @@ static void group_join(const ArrGroup *set) {
             continue;
         }
         if (c->kind != CLIP_MIDI || c->track != out.track) { ui_toast("Join MIDI clips on one channel"); return; }
+        if (c->muted != out.muted) { ui_toast("Match clip mutes before joining"); return; }
         int offset = c->start - set->start - c->region_start;
         for (int j = 0; j < c->nnotes; j++) {
             Note note = c->notes[j];

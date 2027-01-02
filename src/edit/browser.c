@@ -115,6 +115,13 @@ static void br_pick(const char *name) {
     if (si < 0) return;
     g_ui.overlay = OV_NONE;
     if (g_ui.browse_for == 2) { assign_sample(g_ui.track, si); return; }
+    if (g_ui.browse_for == 1 && smp_track(&g_song.tr[g_ui.track])) {      /* since 1.3.5: the channel points at the file */
+        const int t = g_ui.track; Track n = g_song.tr[t]; const uint8_t mode = n.p[SMP_MODE], own = !n.wsound && !n.wmiss[0];
+        smp_apply(&n, SMP_FILES + si); if (own || smp_mode(&g_song.tr[t]) == SMP_SLICE) n.p[SMP_MODE] = mode;
+        undo_push(0); song_lock(); g_song.tr[t] = n; song_unlock(); sounds_sync(0); audition_sound(t, 104);
+        ui_toast("%s on %s", g_samples[si].name, g_song.tr[t].name);
+        return;
+    }
     if (g_ui.browse_for == 1) {                               /* the SAMPLER engine plays pool entries in load order */
         int idx = 0;
         for (int i = 0; i < si; i++) if (g_samples[i].data) idx++;

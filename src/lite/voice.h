@@ -25,6 +25,7 @@ struct Voice {
     uint8_t  st, fst, track, note, dying, fresh;
     int32_t  delay, gate;                 /* samples until the start / until the release (< 0 = held) */
     uint32_t age, rng;
+    float    accent;                      /* decaying acid filter kick */
     float    vel, semi, to;               /* pitch in semitones, and where it glides */
     float    env, fe, kill;               /* amp envelope, filter envelope, fade of a stolen voice */
     float    al, ar;                      /* gains at the end of the last block */

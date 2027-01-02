@@ -1,0 +1,32 @@
+Recordings in daw4all
+=====================
+
+All of them were given to the public domain by their authors: CC0-1.0, full text in recordings-CC0-1.0.txt.
+No credit is asked for. Here it is anyway, with thanks.
+
+kits/ (SAMPLE4ALL)
+  Virtuosity Drums: Versilian Studios, Karoryfer Samples    https://github.com/sfzinstruments/virtuosity_drums
+  Big Rusty Drums: Karoryfer Samples    https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+  Swirly Drums: Karoryfer Samples    https://github.com/sfzinstruments/karoryfer.swirly-drums  (c40dafe001)
+  Unruly Drums: Karoryfer Samples    https://github.com/sfzinstruments/karoryfer.unruly-drums  (9bf75c2a13)
+  Versilian Community Sample Library    https://github.com/sgossner/VCSL
+
+sounds/ (SAMPLER)
+  Versilian Studios: VSCO 2 Community Edition    https://github.com/sgossner/VSCO-2-CE  (52ceb82320)
+  Versilian Community Sample Library    https://github.com/sgossner/VCSL  (7f9e4b50cf)
+  FreePats: Electric Bass YR    https://github.com/freepats/electric-bass-YR  (8dcb7ea911)
+  FreePats: Spanish Classical Guitar    https://github.com/freepats/spanish-classical-guitar  (6f4eb1b092)
+  FreePats: Electric Guitar FSBS    https://github.com/freepats/electric-guitar-FSBS-direct  (4c1d546018)
+  FreePats: Electric Guitar FSBS, distortion    https://github.com/freepats/electric-guitar-FSBS-dist1  (bbae17f0ad)
+  FreePats: Lately Bass    https://github.com/freepats/lately-bass  (e27530dec0)
+  FreePats: Button Accordion HN    https://github.com/freepats/button-accordion-HN  (d70d16456f)
+  FreePats: Hang in D minor    https://github.com/freepats/hang-D-minor  (fdeca2ec98)
+  FreePats: Synth Pad Choir    https://github.com/freepats/synth-pad-choir  (b801f7fc3e)
+  sfzinstruments: legato vocal tutorial    https://github.com/sfzinstruments/legato_vocal_tutorial  (fac6461ee4)
+  Karoryfer Samples: 272 Merry Orks    https://github.com/sfzinstruments/karoryfer.272-merry-orks  (a437e2c020)
+
+Every other kit and instrument was computed for daw4all by Kim Schultz (tools/sounds here, tools/kits in sample4all):
+the drum machines, most basses, chords and effects. The loops are played by the kits.
+The classic breaks are replayed with Virtuosity Drums and Big Rusty Drums: known patterns, no part of the records. Nothing here was taken from a
+commercial record or sample pack.
+Names of instruments and makers only say what a sound resembles or what was recorded.

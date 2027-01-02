@@ -70,7 +70,7 @@ static void side_action(int a, int held) {
         int q = held ? clampi(g_song.launch_q + (d ? d : v), 0, NLAUNCHQ - 1) : (g_song.launch_q + 1) % NLAUNCHQ;
         undo_push(581); song_lock(); g_song.launch_q = (uint8_t)q; song_unlock();
     } else if (!held) { g_ui.pads = !g_ui.pads; if (g_ui.pads) g_ui.perf_zone = 0; ui_toast(g_ui.pads ? "Pads on: L2 turns them off" : "Pads off"); }
-    else if (track_kit(&g_song.tr[g_ui.track])) g_ui.sa_bank ^= 1;
+    else if (track_pads(&g_song.tr[g_ui.track])) g_ui.sa_bank ^= 1;
     else g_ui.pad_oct = clampi(g_ui.pad_oct + (d ? d : v), 1, 7);
 }
 /* the effects: eight directions around two sticks. Columns 0-2 are the left stick, 3-5 the right. */
@@ -128,11 +128,11 @@ static void perform_action(int a) {
         if (g_ui.pads) g_ui.perf_zone = 0;
         ui_toast(g_ui.pads ? "Pads on" : "Pads off"); break;
     case ACT_ZOOM_IN:
-        if (track_kit(&g_song.tr[t])) { g_ui.sa_bank ^= 1; g_ui.pads = 1; g_ui.perf_zone = 0; }
+        if (track_pads(&g_song.tr[t])) { g_ui.sa_bank ^= 1; g_ui.pads = 1; g_ui.perf_zone = 0; }
         else g_ui.pad_oct = g_ui.pad_oct >= 7 ? 1 : g_ui.pad_oct + 1;
         break;
     case ACT_NUDGE_UP: case ACT_NUDGE_DOWN:
-        if (track_kit(&g_song.tr[t])) g_ui.sa_bank = a == ACT_NUDGE_UP;
+        if (track_pads(&g_song.tr[t])) g_ui.sa_bank = a == ACT_NUDGE_UP;
         else g_ui.pad_oct = clampi(g_ui.pad_oct + (a == ACT_NUDGE_UP ? 1 : -1), 1, 7);
         break;
     }
@@ -155,9 +155,9 @@ int perform_pad(int b, int down) {
     for (int k = 0; k < 8; k++) {
         if (PAD_BTN[k] != b) continue;
         int t = g_ui.track;
-        if (track_kit(&g_song.tr[t])) {
+        if (track_pads(&g_song.tr[t])) {
             g_ui.sa_pad = k + g_ui.sa_bank * 8;
-            g_pad_note[b] = sa_notes[g_ui.sa_pad];
+            g_pad_note[b] = pad_note(&g_song.tr[t], g_ui.sa_pad);
         } else g_pad_note[b] = perform_note(k);
         g_pad_track[b] = t;
         note_track(t, 1, g_pad_note[b], 105);

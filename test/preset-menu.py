@@ -183,7 +183,8 @@ assert plays("test: ch 0 |" + two) == {0: "-", 1: "DONK", 2: "HOOVER", 3: "GLASS
 print("MENU: L2/R2 jump 8, WAVE4ALL full changes nothing, places survive a cancel")
 
 # every plugin's every sound can be reached and is what gets loaded
-want = {0: len(list(ALL.glob("*.w4p"))), 1: 6 * ROWS, 2: 22, 3: 8, 4: 16}
+INST = len(re.findall(r"^i ", Path("port/daw4all/sounds/index.txt").read_text(), re.M))
+want = {0: len(list(ALL.glob("*.w4p"))), 1: 6 * ROWS, 2: 88, 3: INST, 4: 16}
 got = {}
 go = {0: "UP", 1: "", 2: "DOWN", 3: "DOWN DOWN", 4: "DOWN DOWN DOWN"}
 for plug, n in want.items():
@@ -193,13 +194,29 @@ for plug, n in want.items():
         s, end = taps(0.2, f"X LEFT LEFT {go[plug]} RIGHT L2 L2 RIGHT " + "L2 " * (n // 8 + 1) + "R2 " * (first // 8), 0.02)
         some = range(first, min(first + 16, n))
         for i in some: s += f",{end:.2f}:save=@/r{plug}-{i},{end + .02:.2f}:tap=DOWN"; end += 0.04
-        run(f"{start},0:engine=0,{s}", end + 0.3, D4A_WAVE=str(ALL))
+        run(f"{start},0:engine=0,{s}", end + 0.3, D4A_WAVE=str(ALL), D4A_SOUNDS=str(Path("port/daw4all/sounds").resolve()))
         for i in some:
             c = Ch(f"r{plug}-{i}", 1)
-            seen.append(c.sound if c.wave else (c.engine, c.preset, c.p[0] if plug == 4 else 0))
+            seen.append(c.sound if c.wave else re.search(r"^arm 1 (.*)$", (ROOT / f"r{plug}-{i}").read_text(), re.M)[1] if plug == 3 else (c.engine, c.preset, c.p[0] if plug == 4 else 0))
     got[plug] = len(set(seen))
 assert got == want, got
 print("MENU: all", sum(want.values()), "sounds reachable:", got)
+
+# a synth that takes a second to build: one press is still one step, and a held button goes on after it
+def plug_after(first, script):
+    run(f"{start},0:engine=0,0:track=1,0:sound={first},0:tab=2,0.1:syn=0.0,0.2:tap=A,0.3:tap=LEFT,0.4:tap=LEFT,{script},3:save=@/slow", 4); c = Ch("slow", 1); return 0 if c.wave else {8: 2, 6: 3, 7: 4}.get(c.engine, 1)
+for first, key, plug in (("1/1/0", "UP", 0), ("1/1/0", "DOWN", 2), ("2/1/0", "DOWN", 3), ("4/0/0", "DOWN", 0)):
+    for slow in (0, 1): assert plug_after(first, f"0.5:slow={slow},0.6:down={key},0.65:up={key},0.7:slow=0") == plug, (first, key, "slow" if slow else "quick", "not plugin", plug)
+assert plug_after("1/1/0", "0.6:down=DOWN,0.99:up=DOWN") == 3                        # held: the second step after 0.35 s
+# The direct SYNTH row is another entry point. A second-long build must not consume a short LEFT tap.
+for env in ({}, {"D4A_WAVESPARE": "1"}):
+    run("0:new,0:engine=0,0:track=0,0:sound=1/1/0,0:tab=2,0.1:syn=0.0,0.5:slow=1,"
+        "0.6:down=LEFT,0.65:up=LEFT,0.7:slow=0,1.2:save=@/direct", 3,
+        D4A_CLOCK0="1798672290", D4A_WAVE=str(ALL), **env)
+    direct = Ch("direct", 0)
+    assert direct.wave and direct.sound, "slow direct switch skipped WAVE4ALL"
+    assert plays(run("0:load=@/direct,0.2:waves", D4A_WAVE=str(ALL)))[0] == direct.sound
+print("SLOW: one press, one plugin; direct and menu selection")
 
 # ---- MIDI --------------------------------------------------------------------------------------
 LOG = ROOT / "midi.txt"

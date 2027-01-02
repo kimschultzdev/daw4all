@@ -43,7 +43,7 @@ pcm = run(kit + '0:down=FN,0:tap=A,0:tap=B,0:tap=X,0:tap=R2,0:tap=UP,0:tap=RIGHT
           '0:save=@/channel,0:tap=B,0:tap=X,0:tap=L2,0:tap=R3,0:up=FN,'
           '0.4:down=START,0.4:tap=A,0.4:up=START,0.5:tap=START,'
           '0.6:tap=B,0.75:tap=LEFT,0.9:tap=Y,1:tap=R2,1.1:tap=A,1.4:save=@/drums')
-assert 'track 0 8 1 1 1 4 5 SUB' in song('channel')
+assert 'track 0 8 8 1 1 4 5 SUB' in song('channel')          # CLUB KIT, then the next HOUSE kit
 assert any(l.startswith('arm 0 1 0') for l in song('channel')) and 'bpm 124.000' in song('channel')
 assert {int(line.split()[3]) for line in song('drums') if line.startswith('n ')} == {36,42,38,63}
 loud(pcm[26500:40000])
@@ -61,7 +61,7 @@ assert any(l.startswith('arm 0 0 0') for l in song('mix'))
 assert next(line for line in song('mix') if line.startswith('tp 0 ')).split()[2 + 26] == '1'   # P_COMP
 assert next(line for line in song('mix') if line.startswith('master ')).split()[6] == "31"
 # FN remap through the menu, persistence, a legacy custom map, and the old stock map.
-run('0:new,0:down=START,0:tap=X,0:up=START,0:tap=R1,0:tap=R1,0:tap=R1,'
+run('0:new,0:down=START,0:tap=X,0:up=START,0:tap=R1,0:tap=R1,0:tap=R1,0:tap=R1,'
     '0:tap=LEFT,0:tap=DOWN,0:tap=RIGHT,0:tap=B')
 mapping = data / 'mapping.conf'
 assert 'fn.A = MUTE' in mapping.read_text()

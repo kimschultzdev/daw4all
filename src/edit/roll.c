@@ -125,6 +125,36 @@ static void roll_crop(int ci) {
     ui_toast("Cropped: %d notes removed%s  \xC2\xB7  undo: hold SELECT + Y", had - keep, linked ? ", clip unlinked" : "");
 }
 
+/* A is deferred until release, so a chord cannot also insert a note. */
+static void roll_expression(Note *n, int a) {
+    static int field = 5;
+    static const char *const name[] = { "MICRO", "CHANCE", "RATCHET", "WHEN", "ACCENT", "SLIDE" };
+    static const char *const when[] = { "ALWAYS", "FIRST", "AFTER FIRST", "ODD", "EVEN", "EVERY 4TH" };
+    if (!n) { ui_toast("Place the cursor on a note"); return; }
+    if (a == ACT_MENU) field = (field + 1) % 6;
+    else {
+        int d = a == ACT_ALT ? 1 : -1;
+        undo_push(0);
+        song_lock();
+        switch (field) {
+        case 0: n->micro = clampi(n->micro + d, -MICRO_LIMIT, MICRO_LIMIT); break;
+        case 1: n->miss = clampi(n->miss - 5*d, 0, 100); break;
+        case 2: n->repeats = clampi(n->repeats + d, 0, NOTE_HITS - 1); break;
+        case 3: n->condition = clampi(n->condition + d, 0, NOTE_CONDITIONS - 1); break;
+        case 4: n->accent = d > 0; break;
+        case 5: n->slide = d > 0; break;
+        }
+        song_unlock();
+    }
+    char value[24];
+    if (field == 0) snprintf(value, sizeof value, "%+d ticks", n->micro);
+    else if (field == 1) snprintf(value, sizeof value, "%d%%", 100 - n->miss);
+    else if (field == 2) snprintf(value, sizeof value, "x%d", 1 + n->repeats);
+    else if (field == 3) snprintf(value, sizeof value, "%s", when[n->condition]);
+    else snprintf(value, sizeof value, "%s", (field == 4 ? n->accent : n->slide) ? "ON" : "OFF");
+    ui_toast("%s %s   A+Y next  B- X+", name[field], value);
+}
+
 static void roll_action(int a) {
     Clip *c = &g_song.clip[g_ui.clip];
     int steps = roll_extent_steps(c);
@@ -138,6 +168,9 @@ static void roll_action(int a) {
     int held = ok_held();
     int ni = note_at(c, g_ui.step, g_ui.pitch);
     Note *n = ni >= 0 ? &c->notes[ni] : NULL;
+    if (held && g_ui.lane == LANE_NOTES && (a == ACT_MENU || a == ACT_BACK || a == ACT_ALT)) {
+        roll_expression(n, a); return;
+    }
     if (g_ui.lane != LANE_NOTES) {                        /* velocity / automation lane under the grid */
         int st = g_ui.step;
         switch (a) {

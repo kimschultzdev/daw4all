@@ -101,7 +101,14 @@ typedef struct {
         uint8_t vel, applied_vel;
         uint16_t mode;                    /* 0 = unprocessed; otherwise 1-based quantise preset */
     } q;                                 /* travels with this note through sorting, copies and undo */
+    int8_t micro;                         /* relative ticks, never changes source window membership */
+    uint8_t miss, repeats;                /* 100 - chance, hits - 1: zero is legacy playback */
+    uint8_t condition:4, accent:1, slide:1;
 } Note;
+
+enum { NOTE_ALWAYS, NOTE_FIRST, NOTE_LATER, NOTE_ODD, NOTE_EVEN, NOTE_FOURTH, NOTE_CONDITIONS };
+#define MICRO_LIMIT (STEP_TICKS / 2)
+#define NOTE_HITS 8
 
 /* ---- modulation matrix ---------------------------------------------------------------
  * A slot adds `amount` (-127..127) of `src` to the normalized value of track
@@ -157,8 +164,10 @@ static inline float env_value(const Envelope *e, double t) {   /* -1 = no points
 }
 
 enum { CLIP_MIDI, CLIP_AUDIO };
+#define MAX_DUB 6                         /* overdub takes on one audio clip */
+typedef struct { int32_t at; int16_t sample; } Dub;      /* at: where the take starts, in ticks from the clip's start (may be < 0) */
 typedef struct {
-    uint8_t  used, track, kind;
+    uint8_t  used, track, kind, muted;    /* per placement, never mirrored to linked copies */
     uint8_t  link;                       /* linked copies share 1..255 (0 = own notes): edit one, all change */
     int32_t  start, len;                 /* ticks, song time */
     int32_t  region_start;               /* MIDI: source tick heard at the clip's start; the PLAY WINDOW is [region_start, region_start + len) */
@@ -169,6 +178,11 @@ typedef struct {
     uint8_t  lane[NLANES][MAX_STEPS];    /* value per 1/16 step, LANE_EMPTY = no point */
     int16_t  sample;                     /* CLIP_AUDIO: index into the sample pool */
     AudioEdit ed;
+    /* 1.4.1. A frozen clip is an audio clip that kept its notes: unfreezing only puts the kind back. */
+    int32_t  frozen;                     /* 0 = no, else the tempo it was rendered at, in 1/100 BPM */
+    int32_t  ring;                       /* > 0: the audio goes on past the clip's end, as long as the clip has this length */
+    uint8_t  ndub;
+    Dub      dub[MAX_DUB];               /* takes recorded over the clip, each a file of its own; the last one can be taken off */
 } Clip;
 /* Notes and automation lanes live in SOURCE time. Clip-local time (0 = the clip's start in the
  * song) is source time - region_start. Everything that goes between the two uses these. */
@@ -187,6 +201,7 @@ typedef struct {
     uint8_t engine, preset;
     uint8_t voice;                       /* 1 = the sound was picked in 1.3.4 or later. LITE plays the new synthesizer (src/lite) then, 0 = the one
                                           * older songs were made with; DUCK follows the channel by its own level then. A drum kit: 1 = recorded, 0 = computed */
+    uint8_t bank;                        /* 1: 1.3.5 WAVE voicing or kit. Absent in older projects. */
     int8_t  trim;                        /* gain before the strip in half dB, set with the sound (sound_trim); 0 in older songs */
     uint8_t p[NPARAMS];
     uint8_t mute, solo;
@@ -217,17 +232,22 @@ void synth_sa_snapshot(int t, const Track *tr);
 /* kits.c: the drum kits' files. UI thread */
 void kits_track(const Track *tr);            /* loads what this channel plays */
 void kits_sync(void);                        /* ... and all of the song's channels: every frame */
-void kits_ahead(int preset);                 /* the sound menu is open: read the others too, in the background */
+void kits_ahead(const int *preset, int n);   /* the sound menu is open: read these too, in the background */
+void synth_sa_forget(const int16_t *pcm, uint32_t frames);      /* ends every hit that reads this memory: before it is freed */
 void kits_close(void);
 SaSource kits_source(const Track *tr, int pad);
+SaSource kits_hit(int p, int bank, int pad, int vel, unsigned turn);
 
+/* Song-wide sidechain key. Pad zero follows the channel audio, 1..16 key on pad note-ons. */
+typedef struct { uint16_t pad, attack, hold, release; } Duck; /* times in ms */
+enum { DUCK_ATTACK_MAX = 500, DUCK_HOLD_MAX = 1000, DUCK_RELEASE_MAX = 2000, DUCK_RELEASE = 150 };
 #define MAX_MARKS 16
 enum { NMARKNAME = 9 };
 extern const char *MARK_NAME[NMARKNAME];
 
 enum { NLAUNCHQ = 5 };
 extern const int LAUNCH_TICKS[NLAUNCHQ]; extern const char *const LAUNCH_NAME[NLAUNCHQ];
-enum { REC_NOTES, REC_MIX, REC_INPUT };
+enum { REC_NOTES, REC_MIX, REC_INPUT, REC_CHANNELS, NREC_SRC };   /* saved by number: add at the end */
 typedef struct {
     char    name[32];
     float   bpm;
@@ -244,6 +264,7 @@ typedef struct {
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
     uint8_t live_fx[8], live_set[8];     /* PERFORM: the effect on each stick direction and its setting (live.h) */
     uint8_t launch_q;                    /* PERFORM: when a launched clip starts (LAUNCH_TICKS) */
+    Duck duck;
     uint8_t duck_src;                    /* 1.25: the channel DUCK follows, + 1 (0 = the first drum kit, else channel 1) */
     uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
     int32_t mark_t[MAX_MARKS];
@@ -302,6 +323,56 @@ static inline double swing_unwarp(double tick, int pct) {
     return b + (x < mid ? x * S / mid : S + (x - mid) * S / (P - mid));
 }
 
+/* A stateless draw per source note and pass: block size, lock catch-up and
+ * MIDI export must never change the result or reroll individual ratchets. */
+static inline int note_fires(const Clip *c, const Note *n, unsigned pass) {
+    switch (n->condition) {
+    case NOTE_FIRST: if (pass) return 0; break;
+    case NOTE_LATER: if (!pass) return 0; break;
+    case NOTE_ODD: if (pass & 1) return 0; break;
+    case NOTE_EVEN: if (!(pass & 1)) return 0; break;
+    case NOTE_FOURTH: if ((pass & 3) != 3) return 0; break;
+    }
+    if (!n->miss) return 1;
+    uint32_t x = (pass + 1) * 2654435761u ^ (uint32_t)c->start * 7919u ^
+                 ((uint32_t)c->track << 24) ^ ((uint32_t)n->pitch << 16) ^ n->t;
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x % 100 >= n->miss;
+}
+
+typedef struct { int at, span, count, vel; } NoteRun;
+static inline NoteRun note_run(const Clip *c, const Note *n) {
+    int at = n->t - c->region_start + n->micro;
+    if (at < 0) at = 0;
+    if (at >= c->len) at = c->len - 1;
+    int span = n->len, vel = n->vel + (n->accent ? 24 : 0);
+    if (span > c->len - at) span = c->len - at;
+    /* A roll occupies at most one grid step, keeping audio look-behind bounded. */
+    if (n->repeats && span > STEP_TICKS) span = STEP_TICKS;
+    int count = n->repeats + 1;
+    NoteRun r = { at, span, count > span ? span : count, vel > 127 ? 127 : vel };
+    return r;
+}
+static inline int note_edge(NoteRun r, int k) { return r.at + r.span * k / r.count; }
+
+/* Slide OUT: let the mono voice glide instead of retriggering. The one-tick
+ * overlap also works on external legato synths. Never tie repeated keys or
+ * bridge a rest longer than a step, a skipped trigger, or the clip end. */
+static inline double note_slide_off(const Clip *c, int i, unsigned pass, double base, int sw,
+                                    double on, double off) {
+    const Note *n = &c->notes[i];
+    for (int j = i + 1; j < c->nnotes; j++) {
+        const Note *next = &c->notes[j];
+        if (next->t == n->t) continue;
+        if (next->t >= clip_win_end(c) || next->t > n->t + n->len + STEP_TICKS ||
+            next->pitch == n->pitch || !note_fires(c, next, pass)) break;
+        double to = swing_warp(base + note_run(c, next).at, sw);
+        if (to > on && to + 1 <= base + c->len) return to + 1;
+        break;
+    }
+    return off;
+}
+
 void song_lock(void);
 void song_unlock(void);
 int  song_trylock(void);                 /* audio thread */
@@ -337,6 +408,11 @@ void audio_clips_refresh(void);
 void audio_clip_normalise(int ci);
 void audio_clip_fit(int ci);             /* stretch so the trimmed audio fills the clip */
 int  export_wav(const char *path, int32_t t0, int32_t t1);
+int  export_region(const char *path, const uint8_t *mask, int32_t t0, int32_t t1, int tail);      /* mask: audio_render_only; tail: frames after t1 */
+/* t0..t1 into memory, with up to `tail` frames until it is silent. dry_track < 0: the whole mix. -1 too long or no memory, -2 silent */
+int  song_render(const uint8_t *mask, int32_t t0, int32_t t1, int dry_track, int tail, float **out, int *frames);
+int  sample_from_render(const char *path, const float *stereo, int frames);      /* as a 32-bit float WAV and in the pool; -1 = not written */
+int  clip_thaw(int ci);                  /* a frozen clip plays its notes again */
 int  export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_t t1, int *nstems);   /* + stems */
 extern void (*g_export_progress)(double frac);   /* set by the app: draws a progress frame now and then */
 int32_t song_end(void);                  /* end of the last clip (ticks), 0 = empty */

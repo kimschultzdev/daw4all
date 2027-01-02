@@ -271,6 +271,7 @@ void pad_press(int b, double t) {
             if (b == B_R2 && g_pad_map[l][b] == ACT_SELECT_MODE) a = ACT_FADE_OUT;
             if (b == B_X && a == ACT_REDO) a = ACT_SNAP;
             if (b == B_Y && a == ACT_UNDO) a = ACT_FOLLOW;
+            if (b == B_L3 && a == ACT_RESET_ZOOM) a = ACT_CLIP_MUTE;
         }
     }
     g_pad.action[b] = a;
@@ -288,7 +289,10 @@ void pad_press(int b, double t) {
     }
     if ((a == ACT_ZOOM_IN || a == ACT_ZOOM_OUT) && g_ui.tab == TAB_PERFORM)
         g_pad.rep_next[b] = 0;
-    if (a) do_action(a);
+    if (!a) return;
+    do_action(a); test_slow();
+    const double slow = now_seconds() - t;               /* a slow action (a synth that has to be built) is no held button: the wait starts after it */
+    if (slow > 0 && g_pad.rep_next[b] > 0) g_pad.rep_next[b] += slow;
 }
 
 void pad_release(int b, double t) {
@@ -327,6 +331,6 @@ void pad_tick(double t) {
         if (a == ACT_ZOOM_IN || a == ACT_ZOOM_OUT) {
             if (g_ui.tab == TAB_PERFORM || g_pad.rep_next[b] == 0) continue;
         }
-        if (t >= g_pad.rep_next[b]) { do_action(a); g_pad.rep_next[b] = t + REP_RATE; }
+        if (t >= g_pad.rep_next[b]) { do_action(a); test_slow(); const double now = now_seconds(); g_pad.rep_next[b] = (now > t ? now : t) + REP_RATE; }
     }
 }

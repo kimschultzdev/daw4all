@@ -3,8 +3,9 @@
 #pragma once
 #include <stdint.h>
 
-enum { SA_PADS = 16, SA_KITS = 3, SA_PRESETS = 22 };
-/* presets 0-2 and 7-21 are drum kits, 3-6 pitched instruments (1.25 added the kits after
+enum { SA_PADS = 16, SA_KITS = 3, SA_PRESETS = 88, SA_CATS = 11 };
+enum { SA_MADE = 22 };                       /* the presets below also exist as computed sounds (sa_factory) */
+/* presets 0-2 and 7 on are drum kits, 3-6 pitched instruments (1.25 added the kits after
  * the instruments so songs keep their preset numbers) */
 static inline int sa_kit(int p) { return p < SA_KITS || p >= 7; }
 enum { SA_TUNE, SA_START, SA_LENGTH, SA_REVERSE, SA_TONE, SA_GAIN, SA_VELOCITY, SA_MODE };
@@ -16,6 +17,8 @@ typedef struct {
 extern const SaPreset sa_presets[SA_PRESETS];
 extern const char *const sa_macros[8], *const sa_pad_names[SA_PADS];
 extern const uint8_t sa_notes[SA_PADS];
+extern const char *const sa_cat_names[SA_CATS];
+int sa_cat(int preset);                      /* 0 .. SA_CATS - 1 */
 int sa_pad(int note);                        /* GM note -> pad, -1 if unmapped */
 int sa_mode(float value);
 float sa_tune(float value);                  /* normalised macro -> semitones */
@@ -55,6 +58,8 @@ typedef struct { uint8_t layer, take, stereo; uint32_t at, frames; } SaHit;
 uint32_t sa_kit_frames(int preset);          /* length of its file, 0 = no file */
 int sa_kit_set(int preset, const int16_t *stereo, uint32_t frames);   /* kept, not copied; 0 = not this kit's file */
 int sa_kit_ready(int preset);
+/* gives the memory back to the host, who frees it once no voice reads it any more (SaVoice keeps the pointer in its source) */
+const int16_t *sa_kit_drop(int preset);
 /* the hit for this velocity; turn counts the hits of a pad, so takes alternate. pcm16 = 0 until the kit is there */
 SaSource sa_hit(int preset, int pad, int velocity, unsigned turn);
 float sa_velocity(float amount, int velocity);        /* gain of a hit: SA_VELOCITY 0..1, velocity 1..127 */

@@ -52,7 +52,7 @@ static void transport_action(int a) {
         arr_follow();
         if (g_ui.tab == TAB_ROLL) {
             g_ui.step = g_ui.roll_scroll = 0;
-            if (track_kit(&g_song.tr[g_ui.track])) g_ui.pitch = sa_notes[g_ui.sa_pad];
+            if (track_pads(&g_song.tr[g_ui.track])) g_ui.pitch = track_pad_note(&g_song.tr[g_ui.track]);
         }
         break;
     case ACT_TAP_TEMPO: tap_tempo(); break;
@@ -82,7 +82,7 @@ static void channel_action(int a) {
         ui_toast("%s  /  %s %s", tr->name, a == ACT_MUTE ? "Mute" : "Solo", *v ? "on" : "off");
         break;
     }
-    case ACT_AUDITION: audition(t, track_note(t), 105); break;
+    case ACT_AUDITION: audition_sound(t, 105); break;
     case ACT_PRESET_PREV: case ACT_PRESET_NEXT: step_preset(t, a == ACT_PRESET_NEXT ? 1 : -1); break;
     case ACT_INSTRUMENT: g_ui.tab = TAB_SYNTH; g_ui.syn_row = g_ui.syn_col = 0; break;
     case ACT_HOLD_LEFT: case ACT_HOLD_RIGHT: live_hold(a == ACT_HOLD_RIGHT); break;
@@ -107,15 +107,15 @@ static void page_open(int tab) {
             for (int i = 0; i < c->nnotes; i++) if (clip_in_window(c, c->notes[i].t)) { first = i; break; }
             g_ui.pitch = c->notes[first].pitch; g_ui.pitch_top = g_ui.pitch + 8;
         }
-        if (track_kit(&g_song.tr[c->track])) {
-            if (!c->nnotes) g_ui.pitch = sa_notes[g_ui.sa_pad];
+        if (track_pads(&g_song.tr[c->track])) {
+            if (!c->nnotes) g_ui.pitch = track_pad_note(&g_song.tr[c->track]);
             g_ui.pitch_top = g_ui.pitch + 14;
         }
         if (!clip_in_window(c, g_ui.step * STEP_TICKS)) g_ui.step = c->region_start / STEP_TICKS;
     }
 }
 void do_action(int a) {
-    g_ui.dirty = 1;
+    g_ui.dirty = 1; g_act_at = now_seconds();
     if (a == ACT_PANIC) { cmd_send((Cmd){ CMD_PANIC }); ui_toast("All voices off"); return; }
     if (g_ui.mat_pick) { matrix_pick_action(a); return; }
     if ((a >= ACT_ARM && a <= ACT_PADS) || a == ACT_HOLD_LEFT || a == ACT_HOLD_RIGHT) { if (!g_ui.overlay) channel_action(a); return; }
@@ -156,7 +156,7 @@ void do_action(int a) {
         if (g_ui.clip < 0 || !g_song.clip[g_ui.clip].used) {
             if (a == ACT_OK) { g_ui.tab = TAB_ARRANGE; g_ui.arr_chan = g_ui.arr_loop = 0; arrange_action(ACT_OK); g_ui.tab = TAB_ROLL;
                 g_ui.step = 0;
-                if (track_kit(&g_song.tr[g_ui.track])) { g_ui.pitch = sa_notes[g_ui.sa_pad]; g_ui.pitch_top = g_ui.pitch + 14; } }
+                if (track_pads(&g_song.tr[g_ui.track])) { g_ui.pitch = track_pad_note(&g_song.tr[g_ui.track]); g_ui.pitch_top = g_ui.pitch + 14; } }
             else ui_toast("No clip: press A to make one at the ARRANGE cursor");
             break;
         }

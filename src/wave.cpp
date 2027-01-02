@@ -12,6 +12,8 @@
  * locked (audio_lock), the same pause wave4all takes. Notes and knob values come in on the
  * audio thread only (from synth.c), so no queue is needed: the audio thread owns the engine. */
 #include "wave.h"
+#include <cstdint>
+#include "wave_bank.h"
 
 #include "sound_engine.h"
 #include "synth_constants.h"
@@ -37,6 +39,7 @@ extern "C" {
 void d4a_log(const char *fmt, ...);
 void audio_lock(void);
 void audio_unlock(void);
+void wave_spare_wait(void);
 }
 
 /* ---- the preset list: every .w4p in the folder, by name ------------------------------------
@@ -96,7 +99,7 @@ struct Inst {
     long silent = 0;
     int voices = 0;
     float bpm = 120;
-    int preset = -1;
+    int preset = -1, bank = 0;
 };
 static Inst *g_inst[WAVE_MAX_TRACKS];               /* owned by the UI thread */
 static std::atomic<Inst *> g_live[WAVE_MAX_TRACKS];  /* what the audio thread plays */
@@ -200,15 +203,28 @@ static Inst *inst_new(void) {
 }
 
 /* load a preset (the wave4all/Vital JSON); audio is locked by the caller */
-static bool inst_load(Inst *I, const std::string &path, std::string *note) {
+/* Match both name and exact contents; a user's file with a factory name is not a factory patch.
+ * FNV-1a here is just an identity check. No new DSP, threads or per-block work. */
+static void voice_factory(json &settings, const std::string &name, const std::string &raw) {
+    for (const auto &v : VOICING) if (name == v.name) {
+        uint64_t id = 14695981039346656037ULL;
+        for (unsigned char c : raw) id = (id ^ c) * 1099511628211ULL;
+        if (id == v.id) settings.update(json::parse(v.values));
+        return;
+    }
+}
+static bool inst_load(Inst *I, const WPreset &pre, std::string *note) {
+    const std::string &path = pre.path;
     std::ifstream in(path, std::ios::binary);
     if (!in) { *note = "can't open the preset"; return false; }
     std::stringstream ss;
     ss << in.rdbuf();
-    json d = json::parse(ss.str(), nullptr, false);
+    const std::string raw = ss.str();
+    json d = json::parse(raw, nullptr, false);
     if (d.is_discarded() || !d.is_object() || !d.count("settings") || !d["settings"].is_object()) { *note = "not a preset"; return false; }
     vital::SoundEngine *E = I->e;
     try {
+        if (I->bank) voice_factory(d["settings"], pre.name, raw);
         const json &s = d["settings"];
         const json *w = d.count("wave4all") && d["wave4all"].is_object() ? &d["wave4all"] : nullptr;
         E->allSoundsOff();
@@ -355,18 +371,31 @@ extern "C" int wave_has(int t) { return t >= 0 && t < WAVE_MAX_TRACKS && g_inst[
 
 extern "C" int wave_loaded(int t) { return wave_has(t) ? g_inst[t]->preset : -1; }
 
+/* Building an engine takes about a second on the R36. One is kept ready: built in the background, or left over from a channel
+ * the preset menu took off WAVE4ALL. The UI thread waits for the builder before it loads anything (wave_spare_wait): the FFT is shared. */
+static std::atomic<Inst *> g_spare{nullptr};
+static bool g_spare_used = false;                     /* it has played: a freshly loaded song gets a new one */
+extern "C" void wave_spare_build(void) { if (!g_spare.load()) { Inst *I = inst_new(); g_spare_used = false; g_spare.store(I); } }
+extern "C" int wave_spare_ready(void) { return g_spare.load() != nullptr; }
+static void inst_free(Inst *I) { if (I) { delete I->e; delete I; } }
+extern "C" void wave_spare_drop(int used_only) { if (!used_only || g_spare_used) { inst_free(g_spare.exchange(nullptr)); g_spare_used = false; } }
+
 /* make (or keep) track t's instance and load sound i; 0 = no instance free */
-extern "C" int wave_attach(int t, int i, unsigned char knobs_out[WAVE_KNOBS]) {
+extern "C" int wave_bank(int t) { return wave_has(t) ? g_inst[t]->bank : 0; }
+extern "C" int wave_attach(int t, int i, int bank, unsigned char knobs_out[WAVE_KNOBS]) {
     if (t < 0 || t >= WAVE_MAX_TRACKS) return 0;
+    wave_spare_wait();
     Inst *I = g_inst[t];
     if (!I) {
         if (wave_count() >= g_max) return 0;
-        I = inst_new();
+        I = g_spare.exchange(nullptr); g_spare_used = false;
+        if (!I) I = inst_new();
         g_inst[t] = I;
     }
     std::string note;
     audio_lock();
-    if (pre_ok(i)) { inst_load(I, g_pre[i].path, &note); I->preset = i; }
+    I->bank = bank;
+    if (pre_ok(i)) { inst_load(I, g_pre[i], &note); I->preset = i; }
     unsigned char unasked[WAVE_KNOBS];
     if (!knobs_out) knobs_out = unasked;
     for (int k = 0; k < WAVE_KNOBS; ++k) {                /* before the audio thread puts the channel's values in */
@@ -386,9 +415,17 @@ extern "C" void wave_detach(int t) {
     audio_lock();
     g_live[t].store(nullptr);
     audio_unlock();
-    delete g_inst[t]->e;
-    delete g_inst[t];
+    inst_free(g_inst[t]);
     g_inst[t] = nullptr;
+}
+extern "C" void wave_park(int t) {              /* off the channel, but kept for the way back through the menu */
+    wave_spare_wait();
+    if (t < 0 || t >= WAVE_MAX_TRACKS || !g_inst[t] || g_spare.load()) { wave_detach(t); return; }
+    Inst *I = g_inst[t];
+    audio_lock();
+    g_live[t].store(nullptr); I->e->allSoundsOff(); I->npend = 0; I->silent = 0; I->voices = 0;
+    audio_unlock();
+    I->preset = -1; I->wakes.store(0); g_inst[t] = nullptr; g_spare_used = true; g_spare.store(I);
 }
 
 extern "C" void wave_move(int from, int to) {   /* a channel moved / was deleted: keep instances with their tracks */

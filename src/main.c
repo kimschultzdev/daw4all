@@ -12,6 +12,7 @@
  * check timing and sound without a device.
  */
 #include "daw.h"
+#include "sampler.h"
 #include "wave.h"
 #include "midiclock.h"
 #include "../third_party/stb_image_write.h"
@@ -42,6 +43,8 @@ void d4a_log(const char *fmt, ...) {
 }
 int envi(const char *k, int def) { const char *v = getenv(k); return v && *v ? atoi(v) : def; }
 double g_event_wall;
+static double g_slow, g_lost;
+void test_slow(void) { if (g_test && g_slow > 0) { g_vt += g_slow; g_lost += g_slow; } }         /* test: "slow=1" = every action takes a second */
 double now_seconds(void) {
     if (g_test) return g_vt;
     return (double)SDL_GetPerformanceCounter() / SDL_GetPerformanceFrequency();
@@ -203,6 +206,7 @@ static void run_cmd(char *c) {
     if (eq) *eq = 0;
     int x = 0, y = 0;
 #define IS(k) (!strcmp(c, k))
+    if (IS("slow"))       { g_slow = atof(v); return; }
     if (IS("tap"))        { int b = name_button(v); pad_press(b, g_vt); pad_release(b, g_vt); }
     else if (IS("down"))  pad_press(name_button(v), g_vt);
     /* mouse: mdown=x.y.button.clicks.mods, mmove=x.y.mods, mup, wheel=x.y.dx.dy.mods; ctl=id says where a control is */
@@ -403,7 +407,7 @@ static int test_main(int lw, int lh) {
     char *next = script;
     for (int frame = 0; !g_ui.quit; frame++) {
         double at = (double)frame / fps;              /* script time; the clock may start elsewhere */
-        g_vt = g_t0 + at;
+        g_vt = g_t0 + at + g_lost;
         if (at > end) break;
         /* run every command whose time has come ("t:cmd,t:cmd") */
         while (next && *next) {
@@ -418,6 +422,7 @@ static int test_main(int lw, int lh) {
         edit_tick(g_vt);
         ext_clock_feed();
         audio_render(buf, per);
+        audio_test_input(per);
         midi_out_drain_log(g_midilog);
         if (g_wav) wav_write(buf, per);
     }
@@ -512,7 +517,7 @@ int main(int argc, char **argv) {
             const char *sp = getenv("D4A_SONG");     /* any song file; D4A_LOOP=1 goes round it, D4A_LOOP=n round its last n bars */
             if (sp && song_load(sp) != 0) { d4a_log("bench: cannot load %s", sp); return 1; }
             for (int t = 0; t < MAX_TRACKS; t++) wave_sync();
-            kits_sync();
+            kits_sync(); sounds_sync(1);
             int lp = envi("D4A_LOOP", 0), end = 0;
             for (int i = 0; i < g_song.clip_top; i++) if (g_song.clip[i].used && g_song.clip[i].start + g_song.clip[i].len > end) end = g_song.clip[i].start + g_song.clip[i].len;
             if (lp && end > 0) { g_song.loop_on = 1; g_song.loop_start = lp > 1 && lp * BAR_TICKS < end ? end - lp * BAR_TICKS : 0; g_song.loop_len = end - g_song.loop_start; } else g_song.loop_on = 0;
@@ -537,12 +542,12 @@ int main(int argc, char **argv) {
                 for (int k = 0; k < NPARTS_T; k++) d4a_log("bench: %-10s %6.3f %%", N[k], 100 * g_parts[k] / SDL_GetPerformanceFrequency() / secs);
             }
             free(buf);
-            audio_close(); kits_close();
+            audio_close(); kits_close(); sounds_close(); wave_spare_wait();
             SDL_Quit();
             return 0;
         }
         int rc = test_main(lw, lh);
-        audio_close(); kits_close();
+        audio_close(); kits_close(); sounds_close(); wave_spare_wait();
         SDL_Quit();
         return rc;
     }
@@ -598,7 +603,7 @@ int main(int argc, char **argv) {
     layout_compute(lw, lh);
     Uint32 wf = SDL_WINDOW_SHOWN | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Window *win = SDL_CreateWindow("daw4all", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, pw, ph, wf);
-    if (!win) { d4a_log("window: %s", SDL_GetError()); audio_close(); kits_close(); return 1; }
+    if (!win) { d4a_log("window: %s", SDL_GetError()); audio_close(); kits_close(); sounds_close(); wave_spare_wait(); return 1; }
 #ifdef __ANDROID__
     /* the window starts smaller than the display, until Android hides its bars */
     SDL_GetWindowSize(win, &pw, &ph);
@@ -609,14 +614,14 @@ int main(int argc, char **argv) {
     if (!r) r = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     g_main_r = r;
     g_export_progress = export_progress;
-    if (!r) { d4a_log("renderer: %s", SDL_GetError()); audio_close(); kits_close(); return 1; }
+    if (!r) { d4a_log("renderer: %s", SDL_GetError()); audio_close(); kits_close(); sounds_close(); wave_spare_wait(); return 1; }
     SDL_RendererInfo ri; SDL_GetRendererInfo(r, &ri);
     d4a_log("video: %s, renderer %s, screen %dx%d, layout %dx%d (unit %d)", SDL_GetCurrentVideoDriver(), ri.name, pw, ph, lw, lh, g_lay.u);
     SDL_RenderSetLogicalSize(r, lw, lh);
     SDL_ShowWindow(win);
     SDL_RaiseWindow(win);
     SDL_ShowCursor(full ? SDL_DISABLE : SDL_ENABLE);
-    if (ui_init(r) != 0) { d4a_log("ui init failed"); audio_close(); kits_close(); return 1; }
+    if (ui_init(r) != 0) { d4a_log("ui init failed"); audio_close(); kits_close(); sounds_close(); wave_spare_wait(); return 1; }
     if (!D4A_CONSOLE) SDL_StartTextInput();   /* there it opens the on-screen keyboard */
 
     if (!native)
@@ -867,7 +872,7 @@ int main(int argc, char **argv) {
     d4a_log("quit");
     fn_close();
     edit_quit();
-    audio_close(); kits_close();
+    audio_close(); kits_close(); sounds_close(); wave_spare_wait();
     if (g_gc) SDL_GameControllerClose(g_gc);
     if (g_joy) SDL_JoystickClose(g_joy);
     SDL_DestroyRenderer(r);

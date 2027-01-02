@@ -127,18 +127,19 @@ static void links_sync(void) {
     for (int i = 0; i < g_song.clip_top; i++) {
         Clip *c = &g_song.clip[i];
         if (!c->used || !c->link || done[c->link]) continue;
-        int g = c->link, mem[MAX_CLIPS], nm = 0, src = -1, same = 1;
+        int g = c->link, mem[MAX_CLIPS], nm = 0, ice = 0, src = -1, same = 1;
         uint32_t h[MAX_CLIPS];
         done[g] = 1;
         for (int j = i; j < g_song.clip_top; j++) {
             const Clip *d = &g_song.clip[j];
             if (!d->used || d->link != g) continue;
+            if (d->frozen) { ice++; continue; }           /* keeps its place in the group; catches up when it is unfrozen */
             if (d->kind != CLIP_MIDI) { song_lock(); g_song.clip[j].link = 0; song_unlock(); continue; }
             h[nm] = clip_content_hash(d);
             if (nm && h[nm] != h[0]) same = 0;
             mem[nm++] = j;
         }
-        if (nm < 2) { if (nm == 1) { song_lock(); g_song.clip[mem[0]].link = 0; song_unlock(); } continue; }   /* the last of its group */
+        if (nm < 2) { if (nm == 1 && !ice) { song_lock(); g_song.clip[mem[0]].link = 0; song_unlock(); } continue; }   /* the last of its group */
         if (same) { for (int k = 0; k < nm; k++) g_link_seen[mem[k]] = h[k]; continue; }
         for (int k = 0; k < nm; k++) if (h[k] != g_link_seen[mem[k]] && (src < 0 || mem[k] == g_ui.clip)) src = k;
         if (src < 0) src = 0;

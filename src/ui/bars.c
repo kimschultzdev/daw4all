@@ -208,10 +208,10 @@ static void draw_shortcuts(void) {
                 else if (b == B_B) name = "stop track";
                 else if (b == B_X) name = "launch scene";
                 else if (b == B_Y) name = "follow arrange";
-                else if (b == B_L2) name = track_kit(tr) ? "toggle pads" : "pads";
-                else if (b == B_R2) name = track_kit(tr) ? "drum bank" : "octave +";
-                else if (b == B_UP) name = track_kit(tr) ? "drum bank 2" : "octave +";
-                else if (b == B_DOWN) name = track_kit(tr) ? "drum bank 1" : "octave -";
+                else if (b == B_L2) name = track_pads(tr) ? "toggle pads" : "pads";
+                else if (b == B_R2) name = track_pads(tr) ? "drum bank" : "octave +";
+                else if (b == B_UP) name = track_pads(tr) ? "drum bank 2" : "octave +";
+                else if (b == B_DOWN) name = track_pads(tr) ? "drum bank 1" : "octave -";
                 else if (b == B_LEFT || b == B_RIGHT) name = "slot";
                 else if (b == B_L1) name = "track -";
                 else if (b == B_R1) name = "track +";
@@ -223,7 +223,7 @@ static void draw_shortcuts(void) {
             }
         }
         if (g_ui.tab == TAB_PERFORM && (a == ACT_NUDGE_UP || a == ACT_NUDGE_DOWN))
-            name = track_kit(tr) ? (a == ACT_NUDGE_UP ? "Drum bank 2" : "Drum bank 1") :
+            name = track_pads(tr) ? (a == ACT_NUDGE_UP ? "Drum bank 2" : "Drum bank 1") :
                                    (a == ACT_NUDGE_UP ? "Octave up" : "Octave down");
         text_fit(F_SEMI,S_SM,xx+3*u+p,vcen(S_SM,yy,rh-p),w/2-5*u,on ? c : TEXT,name);
     }
@@ -258,12 +258,22 @@ static void draw_hints(void) {
         if (pad_grid()) tip = "LX wider / finer   LY up adaptive · down fixed   RX straight / triplet   RY up on · down off";
         else if (g_ui.arr_edge && layer == LAYER_PLAIN)
             tip = "LEFT / RIGHT adjust   A or B finish";
-        else if (held && layer == LAYER_EDIT) tip = "X snap   Y follow   L2 fade in   R2 fade out";
+        else if (held && layer == LAYER_EDIT) tip = "X snap   Y follow   L2 fade in   R2 fade out   L3 mute clip";
         else if (held && layer == LAYER_PLAIN) tip = "L1 join   R1 mark   L2/R2 trim   L3 split   SELECT tools";
         else if (layer == LAYER_PLAIN && g_pad_map[layer][B_L1] == ACT_TAB_PREV && g_pad_map[layer][B_R1] == ACT_TAB_NEXT &&
                  pad_action_for(layer, B_L2) == ACT_COPY && pad_action_for(layer, B_R2) == ACT_PASTE)
             tip = g_ui.arr_preview ? "D-pad destination   R2 paste   B cancel" : "A clip   B delete   X import   Y dup   L2 copy   R2 paste   hold R2 grid";
         if (tip) { text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - 2*x, TEXT, tip); return; }
+    }
+    if (mix_duck_button() >= 0) {
+        const Duck *d = &g_song.duck;
+        char tip[128], key[24];
+        if (!d->pad) snprintf(key, sizeof key, "CHANNEL");
+        else if (smp_slices(&g_song.tr[duck_source(&g_song)])) snprintf(key, sizeof key, "SLICE %d", d->pad);
+        else snprintf(key, sizeof key, "%s %d", sa_pad_names[d->pad - 1], sa_notes[d->pad - 1]);
+        snprintf(tip, sizeof tip, "D-pad depth   LX %s   LY attack %d   RX hold %d   RY release %d ms", key, d->attack, d->hold, d->release);
+        text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - 2*x, TEXT, tip);
+        return;
     }
     if (layer == LAYER_PLAIN) {
         /* what A B X Y mean on this tab; "hold A" = change values with the d-pad */
@@ -282,7 +292,7 @@ static void draw_hints(void) {
         case TAB_ROLL:
             if (audio) { a = "apply"; bb = "reset"; xx = "chop to pads"; yy = "play"; ha = "change"; }
             else if (g_ui.lane != LANE_NOTES) { a = "lane param"; bb = "clear"; xx = "lane"; ha = "draw"; }
-            else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch"; }
+            else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch   A+Y groove"; }
             break;
         case TAB_SYNTH: {
             int surface = g_ui.syn_row >= 2 && synth_surface(&g_song.tr[g_ui.track]), sa = surface && g_song.tr[g_ui.track].engine == ENG_SA, pn = g_ui.syn_panel, kit = track_kit(&g_song.tr[g_ui.track]);
@@ -290,10 +300,13 @@ static void draw_hints(void) {
             a = surface && synth_panel(g_ui.syn_panel, 0, pp, NULL) > 1 ? "next knobs" : g_ui.syn_row <= 1 ? "presets" : track_kit(&g_song.tr[g_ui.track]) && g_ui.syn_row <= 4 ? (g_ui.sa_scope ? "all pads" : "this pad") : "listen";
             if (sa && pn != 1 && pn < 4) a = "listen";
             if (sa && pn >= 4) a = pn == 4 ? kit ? "pad / kit" : "pads" : pn == 5 ? kit ? "reset pad" : "factory" : "load file";
+            const int smp = surface && smp_track(&g_song.tr[g_ui.track]), sl = smp && smp_slices(&g_song.tr[g_ui.track]);
+            if (smp && pn >= 5) a = pn == 7 ? "load file" : "switch"; else if (smp && pn == 2) a = g_ui.syn_knob_bank % 2 ? "loudness" : "filter env";
             const int cells = surface && pn >= 4 && is_wave_track(g_ui.track); if (cells) a = "open";
             bb = cells ? "" : sa && pn >= 4 ? pn == 6 ? "factory" : "" : surface ? "reset 4" : "reset";
             xx = g_song.tr[g_ui.track].engine >= ENG_SAMPLER && g_song.tr[g_ui.track].engine != ENG_MIDI ? "sample" : "presets";
             yy = "listen"; ha = sa && pn == 0 && kit ? "pick pad" : surface && !(sa && pn >= 4) ? "2 knobs" : surface ? NULL : "change";
+            if (smp) { bb = pn == 7 ? "" : pn >= 5 ? "reset" : "reset 4"; ha = pn == 0 ? sl ? "pick slice" : "pick key" : pn < 5 ? "2 knobs" : NULL; }
             break;
         }
         case TAB_MATRIX:
@@ -316,7 +329,7 @@ static void draw_hints(void) {
             int r = g_ui.mix_row, ch = g_ui.mix_ch;
             int knob = r < 7 || r >= 11;
             a = ch == MIX_ADD ? "add channel" : ch < 0 ? (r == MIX_FX_TYPE && ch != MIX_MASTER ? "next effect" : "") : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : "";
-            bb = ch == MIX_ADD ? "" : knob ? "reset" : ""; xx = ch >= 0 ? "automation" : ch == MIX_FX_A || ch == MIX_FX_B ? "next effect" : ""; yy = ch >= 0 ? "listen" : ""; ha = ch == MIX_ADD ? NULL : knob || ch < 0 ? "change" : NULL;
+            bb = ch == MIX_ADD ? "" : knob ? "reset" : ""; xx = ch >= 0 ? "automation" : ch == MIX_FX_A || ch == MIX_FX_B ? "next effect" : ""; yy = ch >= 0 ? "listen" : ""; ha = ch == MIX_ADD ? NULL : ch >= 0 && r == 12 ? "depth / sticks key" : knob || ch < 0 ? "change" : NULL;
             break;
         }
         case TAB_PERFORM:
@@ -326,8 +339,8 @@ static void draw_hints(void) {
             }
             if (!g_ui.pads && g_ui.perf_zone == 1) { a = g_ui.perf_side == 2 ? "next" : "on / off"; ha = g_ui.perf_side == 1 ? NULL : g_ui.perf_side == 0 ? "move / length" : "change"; break; }
             if (!g_ui.pads) { a = "launch"; bb = "stop"; xx = "scene"; yy = "arrange"; }
-            else x = hint_chip(x,cy,ch,"D-PAD + ABXY",track_kit(&g_song.tr[g_ui.track]) ? "drums" : "notes",DIM);
-            x = hint_chip(x,cy,ch,BN[B_R2],track_kit(&g_song.tr[g_ui.track]) ? "bank" : "octave",DIM);
+            else x = hint_chip(x,cy,ch,"D-PAD + ABXY",track_pads(&g_song.tr[g_ui.track]) ? "drums" : "notes",DIM);
+            x = hint_chip(x,cy,ch,BN[B_R2],track_pads(&g_song.tr[g_ui.track]) ? "bank" : "octave",DIM);
             break;
         }
         if (g_ui.tab == TAB_SYNTH && !g_ui.overlay && g_ui.syn_row < 2)

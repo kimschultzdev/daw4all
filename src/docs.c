@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "daw.h"
+#include "sampler.h"
 #include "fx.h"
 #include "live.h"
 #include "lite/lite.h"
@@ -54,6 +55,18 @@ int docs_write(const char *path) {
             close_(']', 0); close_('}', 0);
         }
         close_(']', 1); close_('}', 0);
+    }
+    close_(']', 1);
+    open_("sampler_settings", '[', 1);                                  /* they use the numbers of channel_settings under names of their own */
+    for (int k = 0; k < NPARAMS; k++) {
+        const char *n = smp_label(k); char s[40];
+        if (!n && ((k >= P_ATK && k <= P_REL) || k == P_DRIVE || k == P_LFO_RATE || k == P_GLIDE || k == P_FTYPE)) n = synth_param_label(k);       /* the names it shares */
+        if (!n || !*n) continue;
+        snprintf(s, sizeof s, "%s%s", k == P_FATK || k == P_FDCY || k == P_FSUS || k == P_FREL || k == P_FTYPE ? "FILTER " : k == P_LFO_RATE || k == P_LFO_AMT || k == P_LFO_DEST ? "LFO " : "", n); n = s;
+        const char *const *w = k == SMP_MODE ? smp_mode_name : k == SMP_LOOP ? smp_loop_name : k == SMP_VOICES ? smp_poly_name : k == P_FTYPE ? smp_filter_name : k == P_LFO_DEST ? smp_dest_name : k == SMP_CUT ? smp_cut_name : NULL;
+        open_(NULL, '{', 1); num("number", k, 0); str("name", n, 0);
+        if (w) { open_("choices", '[', 0); for (int i = 0; i < smp_choices(k); i++) str(NULL, w[i], 0); close_(']', 0); }
+        close_('}', 0);
     }
     close_(']', 1);
     open_("lite_wavetables", '[', 1); for (int i = 0; i < synth_table_count(); i++) str(NULL, synth_table_name(i), 0); close_(']', 0);

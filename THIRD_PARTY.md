@@ -11,6 +11,7 @@ Licence texts for everything shipped are in `port/daw4all/licenses/`.
 | signalsmith-stretch, signalsmith-linear | time stretching (WARP) | `third_party/signalsmith-*` | MIT |
 | audio-resampler | sample-rate conversion | `third_party/audio-resampler/` | BSD-3-Clause |
 | [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums), [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums), [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (Versilian Studios, Karoryfer Samples and contributors) | recordings in the SAMPLE4ALL kits | `port/daw4all/kits/`, made by sample4all's `tools/kits` | CC0-1.0 |
+| FreePats, Versilian Studios (VSCO 2 CE, VCSL), Karoryfer Samples, sfzinstruments | recordings in the SAMPLER's instruments | `port/daw4all/sounds/`, made by `tools/sounds`; every source with its commit in `port/daw4all/licenses/RECORDINGS.txt` | CC0-1.0 |
 | pffft | FFT | `third_party/wave4all/pffft/` | BSD-like |
 | dr_wav, dr_mp3, dr_flac (David Reid) | audio file decoding | `third_party/dr_*.h` | public domain or MIT-0 |
 | stb_truetype, stb_image_write (Sean Barrett) | fonts, screenshots | `third_party/` | public domain or MIT |

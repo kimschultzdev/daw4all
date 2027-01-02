@@ -31,6 +31,73 @@ const SaPreset sa_presets[] = {
     { "SOFT",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
     { "GABBER",          {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 24} },
     { "HARD TECHNO",     {64, 0, 127, 0, 127,  85,  88,  0}, {0,  0,127, 26} },
+    /* 1.3: files only, no computed version */
+    { "WAREHOUSE 909",    {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "ACID TECHNO",      {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DUB TECHNO",       {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "MINIMAL",          {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DETROIT",          {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "INDUSTRIAL",       {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "EBM",              {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "SCHRANZ",          {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "HARDSTYLE",        {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "EARLY HARDCORE",   {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "FRENCHCORE",       {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "UPTEMPO",          {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "SPEEDCORE",        {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "RAVE 1992",        {64, 0, 127, 0, 127,  85,  84,  0}, {0,  0,127, 26} },
+    { "CHICAGO HOUSE",    {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "GARAGE 2-STEP",    {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "TRIBAL HOUSE",     {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DISCO",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "TECH HOUSE",       {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "FRENCH HOUSE",     {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "BOOM BAP",         {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "TWELVE BIT",       {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "WEST COAST",       {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "TRIP HOP",         {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "NEO SOUL",         {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "JERSEY CLUB",      {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DRILL",            {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 34} },
+    { "PHONK",            {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 34} },
+    { "MEMPHIS TAPE",     {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 34} },
+    { "RAGE",             {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 34} },
+    { "PLUGG",            {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 34} },
+    { "CRUNK",            {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 34} },
+    { "JUNGLE",           {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "DRUM AND BASS",    {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "NEUROFUNK",        {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "LIQUID",           {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "BREAKBEAT",        {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "BIG BEAT",         {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "DUBSTEP",          {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "GRIME",            {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DRY SEVENTIES",    {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "ROCK ROOM",        {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "JAZZ",             {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "FUNK TIGHT",       {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "METAL",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "INDIE",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "DUB REGGAE",       {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "RHYTHM BOX 78",    {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "606 SILVER",       {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "707 DIGITAL",      {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DIGITAL 1982",     {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "DIGITAL 1983",     {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "HEX PADS",         {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "FM DRUMS",         {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "ITALO DISCO",      {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "NEW WAVE",         {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "GATED 84",         {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "VAPORWAVE",        {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "16 BIT CONSOLE",   {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "SYNTH POP",        {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "SAMBA",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "REGGAETON",        {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "AFROBEATS",        {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "AMAPIANO",         {64, 0, 127, 0, 127,  85,  96,  0}, {0,  0,127, 26} },
+    { "LATIN",            {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
+    { "DESERT",           {64, 0, 127, 0, 127,  85, 112,  0}, {0,  0,127, 30} },
 };
 /* Two banks of eight. D-pad plays hats against face-button kick/snare. */
 const uint8_t sa_notes[] = { 42,46,39,37, 38,36,45,49, 51,70,54,56, 47,50,63,75 };
@@ -38,6 +105,8 @@ const char *const sa_pad_names[] = {
     "C.HAT","O.HAT","CLAP","RIM","SNARE","KICK","TOM L","CRASH",
     "RIDE","SHAKE","TAMB","BELL","TOM M","TOM H","CONGA","CLAVE"
 };
+const char *const sa_cat_names[] = { "TECHNO", "HARD", "HOUSE", "HIP HOP", "TRAP", "BREAKS", "ACOUSTIC", "MACHINES", "EIGHTIES", "WORLD", "KEYS" };
+int sa_cat(int p) { return p >= 0 && p < SA_PRESETS ? KIT_CAT[p] : 0; }
 int sa_pad(int note) {
     if (note == 35) note = 36;
     if (note == 40) note = 38;
@@ -58,7 +127,7 @@ float sa_tune(float v) {
 #define TAU 6.28318530718f
 static const int ms[SA_PADS] = { 110,510,310,115,340,630,500,1100, 880,180,230,320,420,380,370,130 };
 static float pcm[RATE * 140];      /* seconds of audio; sa_init() stops when it is full, so test/ checks the last pad */
-static SaSource sources[SA_PRESETS][SA_PADS];
+static SaSource sources[SA_MADE][SA_PADS];
 
 static float drum(int kit, int note, float t, float noise, float high) {
     float u = t * (kit == 1 ? 0.88f : kit == 2 ? 1.17f : 1.f);
@@ -101,7 +170,7 @@ typedef struct {
     float drive, len;                                                       /* saturation, length scale */
     int   crush;                                                            /* bits, 0 = clean */
 } KitDef;
-static const KitDef KITS[SA_PRESETS - 7] = {
+static const KitDef KITS[SA_MADE - 7] = {
     /* 808 BOOM: long sub kick, soft snare, sizzly metal hats, deep toms, the cowbell */
     { 47, 3.0f, 18, 1.6f, .05f, 1.5f,  205, 28, 16, .40f, .25f,  14, .45f,  1.0f, 50,  9, .16f, .16f, .9f, .78f, 6.5f, 1.0f, 1.5f, 1.0f, 0 },
     /* 909 PUNCH: fast-dropping punchy kick, noisy snare, bright open hats */
@@ -182,7 +251,7 @@ static float instrument(int p, float t) {
 }
 /* The bank is rendered in jobs, one per sound, so several threads can share the work. The noise is
  * one long random sequence: each job starts it where a single thread would have been by then. */
-static struct { int p, k, at; uint32_t seed; } jobs[SA_PRESETS * SA_PADS];
+static struct { int p, k, at; uint32_t seed; } jobs[SA_MADE * SA_PADS];
 static int njobs;
 static atomic_int next_job;
 static uint32_t seed_skip(uint32_t seed, uint32_t n) {      /* n steps of seed * a + c */
@@ -195,7 +264,7 @@ void sa_plan(void) {
     int used = 0;
     njobs = 0;
     atomic_store(&next_job, 0);
-    for (int p = 0; p < SA_PRESETS; p++) {
+    for (int p = 0; p < SA_MADE; p++) {
         const KitDef *kd = p >= 7 ? &KITS[p - 7] : 0;
         for (int k = 0; k < (sa_kit(p) ? SA_PADS : 1); k++) {
             int len_ms = !sa_kit(p) ? 1800 : !kd ? ms[k] : sa_notes[k] == 36 ? (int)(kd->kick_len * 1000) : (int)(ms[k] * kd->len);
@@ -228,14 +297,16 @@ static void render_job(int j) {
 }
 void sa_work(void) { for (int j; (j = atomic_fetch_add(&next_job, 1)) < njobs; ) render_job(j); }
 void sa_make(int p) {
-    static uint8_t made[SA_PRESETS];
-    if (p < 0 || p >= SA_PRESETS || made[p]) return;
+    static uint8_t made[SA_MADE];
+    if (p >= SA_MADE) p = 0;
+    if (p < 0 || made[p]) return;
     for (int j = 0; j < njobs; j++) if (jobs[j].p == p) render_job(j);
     made[p] = 1;
 }
 void sa_init(void) { sa_plan(); sa_work(); }
 SaSource sa_factory(int p, int k) {
     if (p < 0 || p >= SA_PRESETS || k < 0 || k >= SA_PADS) return (SaSource){0};
+    if (p >= SA_MADE) p = 0;                  /* a kit that exists only as a file: until that is there, the first one */
     return sources[p][sa_kit(p) ? k : 0];
 }
 
@@ -298,6 +369,7 @@ int sa_kit_set(int p, const int16_t *pcm, uint32_t frames) {
     atomic_store_explicit(&kit_pcm[p], pcm, memory_order_release);
     return 1;
 }
+const int16_t *sa_kit_drop(int p) { return p >= 0 && p < SA_PRESETS ? atomic_exchange_explicit(&kit_pcm[p], 0, memory_order_acq_rel) : 0; }
 int sa_kit_ready(int p) { return p >= 0 && p < SA_PRESETS && atomic_load_explicit(&kit_pcm[p], memory_order_acquire) != 0; }
 SaSource sa_hit(int p, int pad, int vel, unsigned turn) {
     const int16_t *pcm = p >= 0 && p < SA_PRESETS ? atomic_load_explicit(&kit_pcm[p], memory_order_acquire) : 0;

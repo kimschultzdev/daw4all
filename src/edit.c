@@ -16,6 +16,7 @@
  * Every change to the song goes through undo_push() first and is made
  * between song_lock() / song_unlock() (see song.h). */
 #include "daw.h"
+#include "sampler.h"
 #include "fx.h"
 #include "live.h"
 #include "wave.h"
@@ -46,6 +47,7 @@
 #include "edit/perform.c"
 #include "edit/record.c"
 #include "edit/browser.c"
+#include "edit/render.c"
 #include "edit/settings.c"
 #include "edit/actions.c"
 #include "edit/pointer.c"

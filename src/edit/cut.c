@@ -97,6 +97,7 @@ static void chop_to_pads(int ci) {
 static void cut_action(int a) {
     Clip *c = &g_song.clip[g_ui.clip];
     if (a == ACT_ALT) { chop_to_pads(g_ui.clip); return; }
+    if (c->frozen && (a == ACT_BACK || a == ACT_OK || ok_held()) && clip_ice(g_ui.clip)) return;
     AudioEdit *e = &c->ed;
     int held = ok_held(), f = g_ui.cut_field;
     if (!held && (a == ACT_UP || a == ACT_DOWN || a == ACT_LEFT || a == ACT_RIGHT)) {
@@ -254,6 +255,7 @@ static void cut_sticks(double t) {
     if (fabsf(rv) >= 0.07f) { ra += stick_acc(rv, 5.f, dt); fine = (int)ra; if (fine) ra -= fine; }
     else ra = 0;
     if (!coarse && !fine) return;
+    if (clip_ice(g_ui.clip)) return;
     undo_push(300 + f);
     song_lock();
     cut_nudge(c, &c->ed, f, coarse, 1, len_s);

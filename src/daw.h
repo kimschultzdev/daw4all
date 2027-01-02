@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.3.4"
+#define D4A_VERSION "1.4.1"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -27,6 +27,7 @@
 void d4a_log(const char *fmt, ...);
 int  envi(const char *k, int def);
 double now_seconds(void);
+void   test_slow(void);
 extern double g_event_wall;   /* clock time of the input event being handled (0 = now) */
 double audio_heard_tick(double wall);
 int    audio_block(void);              /* frames per device callback (0 = no device) */   /* the tick the listener hears at clock time `wall` (UI side) */
@@ -129,7 +130,8 @@ extern const char *LAYER_NAME[NLAYERS];
     X(PADS,        "Open performance pads",      0) \
     X(PANIC,       "Stop all voices",            0) \
     X(HOLD_LEFT,   "Hold left stick",            0) \
-    X(HOLD_RIGHT,  "Hold right stick",           0)
+    X(HOLD_RIGHT,  "Hold right stick",           0) \
+    X(CLIP_MUTE,   "Mute clip",                  0)
 /* new actions go at the END: midi.conf stores action numbers */
 #define X_ENUM(id, name, rep) ACT_##id,
 enum { ACTIONS(X_ENUM) NACT };
@@ -239,6 +241,11 @@ void audio_unlock(void);
 int  audio_input_open(void);
 void audio_offline_start(double tick);
 void audio_offline_end(int metronome);
+/* Offline only. mask: one byte per clip, only those with 1 sound, whatever is muted or soloed, and GEN is silent
+ * (NULL = the song as it is). dry: audio_render also adds channel dry_track's sound BEFORE its EQ / compressor / fader here. */
+void audio_render_only(const uint8_t *mask, int dry_track, float *dry);
+void audio_test_input(int frames);            /* D4A_INPUT_TONE: a made-up line input for the tests */
+extern int g_rec_ch[16], g_rec_nch;           /* REC_CHANNELS: who is recorded; g_rec_buf is shared out between them */
 extern int g_rate;
 extern int16_t *g_rec_buf; extern int g_rec_cap; extern _Atomic int g_rec_frames, g_rec_on; extern double g_rec_start_tick;
 
@@ -252,6 +259,7 @@ int  midi_count(void);
 int  synth_active(void);   /* voices sounding now */
 int  synth_panel(int panel, int step, int out[6], int *first);   /* SYNTH page: a panel's settings; returns its number of steps */
 int  synth_surface(const Track *tr);          /* this channel's page is made of panels */
+void synth_focus(void);                       /* the cursor back on a panel that is there */
 const char *synth_param_label(int k);
 const char *synth_param_text(const Track *tr, int k, char *b, int n);
 int  ui_lite(void);         /* the channel on screen plays the 1.3.4 LITE */
@@ -354,7 +362,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_OVERLAY_ROW_BASE = 2000, UI_CTL_SETTINGS_TAB_BASE = 2500,
        UI_CTL_SYNTH_KNOB_BASE = 3000, UI_CTL_DESKTOP_BROWSER = 3100,
        UI_CTL_DESKTOP_SETTINGS = 3101,
-       UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220,
+       UI_CTL_SYNTH_PANEL_BASE = 3200, UI_CTL_SA_PAD_BASE = 3220, UI_CTL_SMP_WAVE = 3240, UI_CTL_SMP_KEYS,
        UI_CTL_LIVE_BASE = 3300, UI_CTL_PERF_SIDE_BASE = 3320, UI_CTL_PERF_PAD_BASE = 3330, UI_CTL_CLIP_BASE = 10000,
        UI_CTL_GEN_SET_BASE = 3400, UI_CTL_MATRIX_BASE = 5000,            /* + (row on screen) * 4 + column */
        UI_CTL_GEN_KNOB_BASE = 3420, UI_CTL_GEN_TRICK_BASE = 3430, UI_CTL_GEN_PREV = 3440, UI_CTL_GEN_NEXT, UI_CTL_GEN_PICTURE,
@@ -363,7 +371,7 @@ enum { UI_CTL_TAB_BASE = 1000, UI_CTL_PLAY = 1100,
        UI_CTL_ARR_HEAD_BASE = 6100,          /* + channel * 4 + (0 name, 1 R, 2 M, 3 S) */
        UI_CTL_CUT_BASE = 6300,
        UI_CTL_MIX_BASE = 4000 };              /* + (strip + 4) * 16 + row */
-enum { SET_SONG, SET_RECORD, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
+enum { SET_SONG, SET_RECORD, SET_RENDER, SET_THEME, SET_PAD, SET_MIDI, SET_COUNT };
 #include "console.h"
 #define SET_SHOWN (SET_COUNT - D4A_CONSOLE)   /* a console has no MIDI ports and no Link: no MIDI page */
 enum { LANE_NOTES, LANE_VEL, LANE_A, LANE_B, NLANEMODES };
@@ -403,6 +411,7 @@ typedef struct {
     int    syn_panel;        /* instrument surface: focused panel 0-6 */
     int    syn_knob_bank;    /* how often A moved the four sticks on inside the panel (synth_panel) */
     int    sa_pad, sa_bank;
+    int    smp_key;          /* SAMPLER: the key the page plays, semitones from the usual one */
     int    sa_scope;         /* 1.25: SYNTH on a kit edits 0 = the channel (all pads), 1 = the selected pad */
     int    mix_bank;        /* first channel of the visible mixer bank */
     int    mat_row, mat_col, mat_top;   /* row nmod = the empty one that adds a route */
@@ -475,5 +484,7 @@ extern const char *CLICK_NAME[NCLICK];
 int marker_jump(int dir, double *to);   /* 1.25 song markers (edit/arrange.c) */
 void roll_tool(int a);                   /* 1.25 ROLL velocity scale / legato (edit/roll.c) */
 int undo_describe(int redo, int k, char *o, int n);   /* 1.25 undo history (song.c) */
+int mix_duck_button(void);
+void duck_note_on(int t, int note, int delay);
 int duck_source(const Song *s);          /* 1.25 (song.c) */
 extern int g_notelog;                     /* 1.26 tests: D4A_NOTELOG=1 logs every GEN / clip note-on */

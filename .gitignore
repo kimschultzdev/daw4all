@@ -3,3 +3,5 @@ dist/
 cross/lib/libSDL2.so
 .DS_Store
 cross/windows/
+
+__pycache__/

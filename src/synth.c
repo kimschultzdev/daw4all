@@ -26,6 +26,7 @@
  * LEAD and PLUCK are the same engine with their own preset bank; SAMPLER and
  * MIDI OUT are the other two track types. Parameter names are the standard ones
  * (WAVE, POS, CUTOFF, RESONANCE, ENV AMT, UNISON, ATTACK, ...). */
+#include "sampler.h"
 #include "daw.h"
 #include "wave.h"
 #include "lite/lite.h"
@@ -44,6 +45,7 @@ double g_engine_bpm = 120;
 /* a synth channel (SYNTH..PLUCK) that has a wave4all instance plays WAVE */
 static inline int wave_on(int t) { return g_teng[t] <= ENG_PLUCK && wave_live(t); }
 /* ... one without plays LITE: the 1.3.4 synthesizer (src/lite), or in songs from before it the voice below */
+static inline int smp_on(int t) { return g_teng[t] == ENG_SAMPLER && g_tvoice[t] == SMP_VOICE; }
 static inline int lite_on(int t) { return g_teng[t] <= ENG_PLUCK && g_tvoice[t] && !wave_live(t); }
 /* the channel on screen plays the 1.3.4 LITE */
 int ui_lite(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine <= ENG_PLUCK && g_song.tr[t].voice && !(g_song.tr[t].wave && wave_has(t)); }
@@ -201,6 +203,7 @@ static inline int wt_level(float fmax) {
 #include "levels.h"
 int sound_trim(const Track *tr) {
     if (tr->engine == ENG_SA) return SA_TRIM[tr->preset < SA_PRESETS ? tr->preset : 0];
+    if (smp_track_inst(tr)) return smp_track_inst(tr)->trim;
     if (tr->engine > ENG_PLUCK || !tr->wave) return 0;
     const char *n = wave_preset_name(wave_sound(tr));
     for (size_t i = 0; n && i < sizeof WAVE_TRIM / sizeof *WAVE_TRIM; i++) if (!strcmp(WAVE_TRIM[i].name, n)) return WAVE_TRIM[i].trim;
@@ -209,20 +212,9 @@ int sound_trim(const Track *tr) {
 /* Values are 0..127 like every other parameter in the song. */
 typedef struct { const char *name; uint8_t m[8], x[8], adsr[4]; } Preset;
 
-/* Sampler presets all play the sample in slot 1 (the bundled PLUCK on a fresh
- * install, or whichever sample the SAMPLE knob selects). They are real
- * presets: START, TUNE, CUTOFF, LOOP, DRIVE and REVERSE are set per row. */
+/* The sampler of songs from before 1.3.5: nothing makes such a channel any more, these are the names of its presets. */
 #define NSAMPLER_PRESETS 8
-static const Preset SAMPLER_PRE[NSAMPLER_PRESETS] = {
-    { "ONE SHOT",   { 0, 0,64,127, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "LOOP",       { 0, 0,64,127, 0,127, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,20 } },
-    { "REVERSE",    { 0, 0,64,127, 0,  0, 0,127 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "PITCH UP",   { 0, 0,88,120, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "PITCH DOWN", { 0, 0,36,100, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "DARK",       { 0, 0,64, 55,30,  0,20, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "BRIGHT",     { 0, 0,64,120, 0,  0,30, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-    { "START LATE", { 0,60,64,127, 0,  0, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0, 0,127,10 } },
-};
+static const char *const SAMPLER_OLD[NSAMPLER_PRESETS] = { "ONE SHOT", "LOOP", "REVERSE", "PITCH UP", "PITCH DOWN", "DARK", "BRIGHT", "START LATE" };
 static const Preset MIDI_PRE    = { "INIT", { 0, 0,64,127,64,64, 0, 0 }, { 0,0,0,0,0,0,0,0 }, { 0,64,127,20 } };
 
 const char *ENGINE_NAME_BANK[NENGINES] = { "WAVETABLE", "WAVETABLE", "WAVETABLE", "WAVETABLE",
@@ -250,14 +242,14 @@ const char *plugin_blurb(int e) {
     case ENG_LEAD:  return "Mono leads with unison, resonance and vibrato.";
     case ENG_PLUCK: return "Fast attacks and short decays for plucks and mallets.";
     case ENG_SA: return "X loads a sample. Y previews. B on the preset row restores the factory sound.";
-    case ENG_SAMPLER: return "Sampler presets play the sample in slot 1: start, tune, filter, loop, reverse. Load your own with X.";
+    case ENG_SAMPLER: return "The sampler of songs from before 1.3.5. Pick a preset to move this channel to the new one.";
     case ENG_MIDI:  return "Sends this track's notes to MIDI OUT. Set the channel and transpose below.";
     }
     return "";
 }
 int plugin_stick(int e, int a) {
     if (e == ENG_SA) return a ? P_M6 : P_M5;
-    if (e == ENG_SAMPLER) return a ? P_M3 : P_M2;
+    if (e == ENG_SAMPLER) return a ? SMP_RES : SMP_CUTOFF;
     if (e == ENG_MIDI) return a ? P_M1 : P_M2;
     return a ? P_M6 : P_M5;    /* left stick: cutoff / resonance */
 }
@@ -273,19 +265,27 @@ const char *preset_name(int e, int i) {
         "CHANNEL 9", "CHANNEL 10", "CHANNEL 11", "CHANNEL 12", "CHANNEL 13", "CHANNEL 14", "CHANNEL 15", "CHANNEL 16" };
     if (e == ENG_SA) return sa_presets[(unsigned)i < SA_PRESETS ? i : 0].name;
     if (e >= 0 && e <= ENG_PLUCK) return (i >= 0 && i < NLITE) ? LITE_PRE[e][i].name : "INIT";
-    if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_PRE[i].name : "ONE SHOT";
+    if (e == ENG_SAMPLER) return (i >= 0 && i < NSAMPLER_PRESETS) ? SAMPLER_OLD[i] : "ONE SHOT";
     if (e == ENG_MIDI) return CH[(unsigned)i < 16 ? i : 0];
     return "INIT";
 }
 void preset_apply(Track *t, int e, int i) {
     if (!t) return;
-    t->trim = 0; t->voice = 1;
+    if (e == ENG_SAMPLER) { smp_apply(t, -1); return; }
+    t->trim = 0; t->voice = 1; t->bank = 0;
     if (e == ENG_SA) {
         t->preset = (unsigned)i < SA_PRESETS ? i : 0;
-        t->trim = SA_TRIM[t->preset];
+        t->trim = SA_TRIM[t->preset]; t->bank = sa_kit(t->preset);
         const SaPreset *p = &sa_presets[t->preset];
         memcpy(t->p + P_M1, p->macro, sizeof p->macro);
         memcpy(t->p + P_ATK, p->adsr, sizeof p->adsr);
+        /* Pitched SAMPLE4ALL voices: the source is unchanged. Like LITE these values live in tp. */
+        switch (t->preset) {
+        case 3: t->p[P_M5] = 111; t->p[P_ATK] = 5; t->p[P_DEC] = 81; t->p[P_REL] = 68; break; /* felt, let the hammer through */
+        case 4: t->p[P_M5] = 113; t->p[P_DEC] = 80; t->p[P_SUS] = 31; t->p[P_REL] = 70; break; /* shorter glass ring */
+        case 5: t->p[P_M5] = 91; t->p[P_ATK] = 1; t->p[P_DEC] = 56; t->p[P_REL] = 41; break; /* round, audible on a speaker */
+        case 6: t->p[P_M5] = 85; t->p[P_ATK] = 62; t->p[P_DEC] = 88; t->p[P_REL] = 84; break; /* tape bloom */
+        }
         return;
     }
     if (e >= 0 && e <= ENG_PLUCK) {          /* everything but the mixer strip */
@@ -293,7 +293,7 @@ void preset_apply(Track *t, int e, int i) {
         for (int k = 0; k < NPARAMS; k++) if (!param_mixer(k)) t->p[k] = p[k];
         return;
     }
-    const Preset *p = e == ENG_SAMPLER ? &SAMPLER_PRE[i >= 0 && i < NSAMPLER_PRESETS ? i : 0] : &MIDI_PRE;
+    const Preset *p = &MIDI_PRE;
     static const uint8_t X[8] = { P_LEVEL1, P_LEVEL2, P_DETUNE, P_DRIVE, P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, P_NOISE };
     for (int k = 0; k < 8; k++) { t->p[P_M1 + k] = p->m[k]; t->p[X[k]] = p->x[k]; }
     for (int k = 0; k < 4; k++) t->p[P_ATK + k] = p->adsr[k];
@@ -314,10 +314,10 @@ int wave_sound(const Track *tr) {
 }
 int wave_apply(Track *tr, int t, int i) {
     unsigned char k[WAVE_KNOBS];
-    if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, k)) return 0;
+    if (i < 0 || i >= wave_preset_count() || !wave_attach(t, i, 1, k)) return 0;
     int e = wave_preset_cat(i);
     if (tr->engine != e) { tr->engine = (uint8_t)e; tr->preset = 0; }
-    tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
+    tr->bank = 1; tr->wave = 1; tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss);
     for (int m = 0; m < WAVE_KNOBS; m++) tr->p[P_M1 + m] = k[m];
     tr->trim = (int8_t)sound_trim(tr); tr->voice = 1;
     return 1;
@@ -351,14 +351,15 @@ int plg_of(const Track *tr) {
     return tr->engine == ENG_SA ? PLG_SA : tr->engine == ENG_SAMPLER ? PLG_SAMPLER : PLG_MIDI;
 }
 int plg_cats(int plg) {
-    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? 3 : 1;
+    return plg == PLG_WAVE ? (int)(sizeof WCAT / sizeof *WCAT) : plg == PLG_LITE ? ENG_PLUCK + 2 : plg == PLG_SA ? SA_CATS + 1 : plg == PLG_SAMPLER ? sounds_cats() + 2 : 1;
 }
 const char *plg_cat_name(int plg, int c) {
     if (c < 0 || c >= plg_cats(plg)) return "";
     if (plg == PLG_WAVE) return WCAT[c].name;
     if (plg == PLG_MIDI) return "CHANNELS";
     if (!c) return "ALL";
-    return plg == PLG_LITE ? CAT_NAME[c - 1] : c == 1 ? "DRUM KITS" : "PITCHED";
+    if (plg == PLG_SAMPLER) return c <= sounds_cats() ? sounds_cat(c - 1) : "YOUR FILES";
+    return plg == PLG_LITE ? CAT_NAME[c - 1] : sa_cat_names[c - 1];
 }
 int plg_cat_engine(int plg, int c) {
     if (plg == PLG_WAVE) return c >= 0 && c < plg_cats(plg) ? WCAT[c].engine : ENG_SYNTH;
@@ -368,13 +369,23 @@ int plg_cat_engine(int plg, int c) {
 /* walks one category: its nth sound (want < 0), or the row of sound `want`; *n gets the count */
 static int plg_walk(int plg, int cat, int nth, int want, int *n) {
     int seen = 0, hit = -1;
+    if (plg == PLG_SAMPLER) {                                /* the library, then the files loaded in this song */
+        for (int i = 0; i < sounds_count() + MAX_SAMPLES; i++) {
+            const int s = i - sounds_count(), id = s < 0 ? i : SMP_FILES + s;
+            if (s < 0 ? cat && sounds_get(i)->cat != cat - 1 : (cat && cat != sounds_cats() + 1) || !g_samples[s].data) continue;
+            if (want >= 0 ? id == want : seen == nth) hit = want >= 0 ? seen : id;
+            seen++;
+        }
+        if (n) *n = seen;
+        return hit;
+    }
     int e0 = plg == PLG_LITE ? (cat > 0 ? cat - 1 : 0) : plg_cat_engine(plg, cat), e1 = plg == PLG_LITE && !cat ? ENG_PLUCK : e0;
     if (plg == PLG_WAVE) e0 = e1 = 0;
     for (int e = e0; e <= e1; e++) {
         int count = plg == PLG_WAVE ? wave_preset_count() : preset_count(e);
         for (int i = 0; i < count; i++) {
             if (plg == PLG_WAVE && WCAT[cat].style && strcmp(WCAT[cat].style, wave_preset_style(i))) continue;
-            if (plg == PLG_SA && cat && (cat == 1) != sa_kit(i)) continue;
+            if (plg == PLG_SA && cat && cat - 1 != sa_cat(i)) continue;
             int id = plg == PLG_WAVE ? i : e * 256 + i;
             if (want >= 0 ? id == want : seen == nth) hit = want >= 0 ? seen : id;
             seen++;
@@ -387,10 +398,11 @@ static int plg_ok(int plg, int cat) { return plg >= 0 && plg < NPLG && cat >= 0 
 int plg_count(int plg, int cat) { int n = 0; if (plg_ok(plg, cat)) plg_walk(plg, cat, -1, -1, &n); return n; }
 int plg_id(int plg, int cat, int n) { return plg_ok(plg, cat) && n >= 0 ? plg_walk(plg, cat, n, -1, NULL) : -1; }
 int plg_row(int plg, int cat, int id) { return plg_ok(plg, cat) && id >= 0 ? plg_walk(plg, cat, -1, id, NULL) : -1; }
-const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_WAVE ? wave_preset_name(id) : preset_name(id / 256, id % 256); }
+const char *plg_name(int plg, int id) { return id < 0 ? "" : plg == PLG_SAMPLER ? id >= SMP_FILES ? g_samples[(id - SMP_FILES) % MAX_SAMPLES].name : id < sounds_count() ? sounds_get(id)->name : "" : plg == PLG_WAVE ? wave_preset_name(id) : preset_name(id / 256, id % 256); }
 int midi_channel(const Track *tr) { return tr->p[P_M1] * 15 / 127; }
 int plg_track_id(const Track *tr) {
     if (plg_of(tr) == PLG_WAVE) return tr->wmiss[0] ? -1 : wave_sound(tr);
+    if (tr->engine == ENG_SAMPLER) return !smp_track(tr) || tr->wmiss[0] ? -1 : tr->wsound ? tr->wsound - 1 : tr->sa_slot[0][0] ? SMP_FILES + tr->sa_slot[0][0] - 1 : -1;
     return tr->engine * 256 + (tr->engine == ENG_MIDI ? midi_channel(tr) : tr->preset);
 }
 int plg_track_cat(const Track *tr) {
@@ -398,7 +410,11 @@ int plg_track_cat(const Track *tr) {
     for (int c = 1; c < plg_cats(plg); c++) if (plg_row(plg, c, id) >= 0) return c;
     return 0;
 }
-const char *plg_track_name(const Track *tr) { return plg_of(tr) == PLG_WAVE && tr->wmiss[0] ? tr->wmiss : plg_name(plg_of(tr), plg_track_id(tr)); }
+const char *plg_track_name(const Track *tr) {
+    if (tr->engine == ENG_SAMPLER && !smp_track(tr)) return preset_name(ENG_SAMPLER, tr->preset);       /* the sampler of older songs */
+    if (smp_track(tr) && !tr->wmiss[0] && !tr->wsound && (!smp_track_file(tr) || !smp_track_file(tr)->path[0])) return "NO SAMPLE";
+    return (plg_of(tr) == PLG_WAVE || smp_track(tr)) && tr->wmiss[0] ? tr->wmiss : plg_name(plg_of(tr), plg_track_id(tr));
+}
 const char *plugin_knob_text(int e, int k, int v, char *b, int n) {
     if (v < 0) v = 0; if (v > 127) v = 127;
     if (e <= ENG_PLUCK && ui_wave()) { wave_knob_text(g_ui.track, k, v, b, n); return b; }
@@ -476,6 +492,13 @@ static const int8_t PANEL_SA[7][2][6] = {
     { { P_M1 + SA_TUNE, P_M1 + SA_LENGTH, P_M1 + SA_TONE, P_M1 + SA_GAIN, -1, -1 } }, { { P_M1 + SA_TUNE, P_M1 + SA_START, P_M1 + SA_LENGTH, P_M1 + SA_REVERSE, P_M1 + SA_MODE, -1 } },
     { { P_ATK, P_DEC, P_SUS, P_REL, -1, -1 } }, { { P_M1 + SA_TONE, P_M1 + SA_GAIN, P_M1 + SA_VELOCITY, P_PAN, -1, -1 } },
     { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+/* SAMPLER: keys, sample, envelope (loudness, then filter), filter, LFO; 5 to 7 are buttons. SLICES: pads and the one slice. */
+static const int8_t PANEL_SMP[8][2][6] = {
+    { { SMP_TUNE, SMP_FINE, SMP_REVERSE, P_PAN, -1, -1 } }, { { SMP_START, SMP_END, SMP_LOOP, SMP_LOOPA, SMP_LOOPB, SMP_XFADE } },
+    { { P_ATK, P_DEC, P_SUS, P_REL, -1, -1 }, { P_FATK, P_FDCY, P_FSUS, P_FREL, -1, -1 } }, { { SMP_CUTOFF, SMP_RES, SMP_FENV, P_DRIVE, P_FTYPE, P_VELF } },
+    { { P_LFO_RATE, P_LFO_AMT, P_LFO_DEST, SMP_FADE, P_GLIDE, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
+static const int8_t PANEL_SLICE[2][2][6] = {
+    { { SMP_CUT, SMP_TUNE, SMP_FINE, -1, -1, -1 } }, { { SMP_PP + SA_START, SMP_PP + SA_LENGTH, SMP_PP + SA_TUNE, SMP_PP + SA_GAIN, SMP_PP + SAP_PAN, SMP_PP + SA_REVERSE } } };      /* the whole file; the one slice */
 /* WAVE4ALL: the sound's own eight controls, then what the channel does with it. Nothing else reaches the
  * engine, so nothing else is shown. The three cells below are buttons. */
 static const int8_t PANEL_WAVE[7][2][6] = {
@@ -484,13 +507,65 @@ static const int8_t PANEL_WAVE[7][2][6] = {
     { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } }, { { -1, -1, -1, -1, -1, -1 } } };
 /* does setting k of channel t reach the sound? WAVE4ALL takes eight, the rest of its sound is in the preset */
 int param_reaches(int t, int k) { return !is_wave_track(t) || k <= P_M8 || param_mixer(k); }
-int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA; }
+int synth_surface(const Track *tr) { return tr->engine <= ENG_PLUCK || tr->engine == ENG_SA || smp_track(tr); }
+static int ui_smp(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && smp_track(&g_song.tr[t]); }
 static int ui_sa(void) { int t = g_ui.track; return t >= 0 && t < g_song.track_count && g_song.tr[t].engine == ENG_SA; }
 static int panel_n(const int8_t *p) { int n = 0; while (n < 6 && p[n] >= 0 && (n < 4 || p[n])) n++; return n; }
+int smp_slice_get(const Track *tr, int slice, int q) {
+    const int v = tr->sa_pp[slice & 15][q]; if (v) return v - 1;
+    return q == SA_LENGTH ? 127 : q == SA_TUNE || q == SAP_PAN ? 64 : q == SA_GAIN ? 85 : q == SA_REVERSE ? tr->p[SMP_REVERSE] : 0;
+}
+int smp_choices(int k) {
+    switch (k) {
+    case SMP_LOOP: return SMP_LOOPS; case SMP_REVERSE: case SMP_PP + SA_REVERSE: return 2; case P_FTYPE: return SMP_FILTERS; case P_LFO_DEST: return SMP_DESTS;
+    case SMP_MODE: return SMP_MODES; case SMP_VOICES: return SMP_POLYS; case SMP_CUT: return SMP_CUTS;
+    }
+    return 0;
+}
+int track_pad_note(const Track *tr) {
+    if (track_pads(tr)) return pad_note(tr, g_ui.sa_pad);
+    const SmpInst *in = smp_track_inst(tr); const int n = (in ? in->home : 60) + g_ui.smp_key; return n < 21 ? 21 : n > 108 ? 108 : n;
+}
+const char *smp_label(int k) {
+    switch (k) {
+    case SMP_START: return "START"; case SMP_END: return "END"; case SMP_LOOP: return "LOOP"; case SMP_LOOPA: return "LOOP START"; case SMP_LOOPB: return "LOOP END"; case SMP_XFADE: return "CROSSFADE";
+    case SMP_TUNE: return "TUNE"; case SMP_FINE: return "FINE"; case SMP_CUTOFF: return "CUTOFF"; case SMP_RES: return "RESO"; case SMP_FENV: return "ENV"; case SMP_REVERSE: return "REVERSE";
+    case SMP_MODE: return "PLAY AS"; case SMP_VOICES: return "VOICES"; case SMP_CUT: return "CUT"; case SMP_FADE: return "FADE IN"; case P_VELF: return "VELO"; case P_LFO_DEST: return "TO"; case P_LFO_AMT: return "AMOUNT";
+    case P_FATK: return "ATTACK"; case P_FDCY: return "DECAY"; case P_FSUS: return "SUSTAIN"; case P_FREL: return "RELEASE";
+    }
+    return NULL;
+}
+static const char *secs_text(float s, char *b, int n) { snprintf(b, (size_t)n, s < 1 ? "%.0f ms" : "%.2f s", s < 1 ? s * 1000 : s); return b; }
+static const char *smp_text(const Track *tr, int k, int v, char *b, int n) {
+    const float x = v / 127.f; const SmpInst *in = smp_track_inst(tr); const Sample *f = smp_track_file(tr); double len = 0;
+    if (in && in->nz) { const int z = smp_zone(in, track_pad_note(tr), 100, 0); len = in->z[z < 0 ? 0 : z].frames / (double)(in->rate ? in->rate : 44100); } else if (f && f->data) len = f->frames / (double)g_rate_f;
+    if (k >= SMP_PP) switch (k - SMP_PP) {
+        case SA_TUNE: snprintf(b, n, "%+.1f st", (v - 64) * .5f); return b; case SA_REVERSE: return v > 63 ? "ON" : "OFF";
+        case SA_GAIN: snprintf(b, n, "%d%%", (v * 150 + 63) / 127); return b; case SAP_PAN: if (v == 64) return "CENTRE"; snprintf(b, n, "%s %d", v < 64 ? "L" : "R", abs(v - 64) * 100 / 63); return b;
+        default: snprintf(b, n, "%d%%", v * 100 / 127); return b;
+    }
+    const int own = in && !tr->p[SMP_LOOPA] && tr->p[SMP_LOOPB] == 127 && in->nz && in->z[0].loopb;
+    switch (k) {
+    case SMP_START: case SMP_END: return secs_text((float)(len * x), b, n);
+    case SMP_LOOP: return smp_loop_name[smp_pick(x, SMP_LOOPS)];
+    case SMP_LOOPA: case SMP_LOOPB: if (smp_pick(tr->p[SMP_LOOP] / 127.f, SMP_LOOPS) == SMP_OFF) return "--"; if (own) return "RECORDED"; { const float a = tr->p[SMP_START] / 127.f, e = tr->p[SMP_END] / 127.f; return secs_text((float)(len * (a + (e - a) * x)), b, n); }
+    case SMP_XFADE: if (smp_pick(tr->p[SMP_LOOP] / 127.f, SMP_LOOPS) != SMP_FORWARD) return "--"; if (own) return "RECORDED"; return secs_text(x * x * .5f, b, n);
+    case SMP_TUNE: snprintf(b, n, "%+.1f st", (v - 64) * .5f); return b; case SMP_FINE: snprintf(b, n, "%+d ct", (v - 64) * 100 / 63); return b;
+    case SMP_CUTOFF: { const float hz = smp_hz(x); snprintf(b, n, hz >= 1000 ? "%.1f kHz" : "%.0f Hz", hz >= 1000 ? hz / 1000 : hz); return b; }
+    case SMP_FENV: snprintf(b, n, "%+.1f oct", (v - 64) / 8.f); return b; case SMP_REVERSE: return v > 63 ? "ON" : "OFF";
+    case P_FTYPE: { static const char *S[SMP_FILTERS] = { "LP 12", "LP 24", "HP", "BP" }; return S[smp_pick(x, SMP_FILTERS)]; }
+    case P_LFO_DEST: return smp_dest_name[smp_pick(x, SMP_DESTS)]; case P_LFO_RATE: snprintf(b, n, "%.1f Hz", smp_lfo_hz(x)); return b;
+    case SMP_MODE: return smp_mode_name[smp_pick(x, SMP_MODES)]; case SMP_VOICES: return smp_poly_name[smp_pick(x, SMP_POLYS)]; case SMP_CUT: return smp_cut_name[smp_pick(x, SMP_CUTS)];
+    case P_ATK: case P_DEC: case P_REL: case P_FATK: case P_FDCY: case P_FREL: case SMP_FADE: return v || k == P_DEC || k == P_FDCY || k == P_REL || k == P_FREL ? secs_text(smp_time(x), b, n) : "0 ms";
+    case P_GLIDE: return v ? secs_text(smp_time(x * .8f), b, n) : "OFF";
+    }
+    return NULL;
+}
 /* step = how often A was pressed: the page it shows and the first of the four knobs under the sticks */
 int synth_panel(int panel, int step, int out[6], int *first) {
-    const int8_t (*p)[6] = (ui_sa() ? PANEL_SA : ui_wave() ? PANEL_WAVE : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
-    const int n0 = panel_n(p[0]), two = ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
+    const int smp = ui_smp(), slices = smp && smp_slices(&g_song.tr[g_ui.track]);
+    const int8_t (*p)[6] = smp ? slices && panel >= 0 && panel < 2 ? PANEL_SLICE[panel] : PANEL_SMP[panel < 0 || panel > 7 ? 0 : panel] : (ui_sa() ? PANEL_SA : ui_wave() ? PANEL_WAVE : ui_lite() ? PANEL_LITE : PANEL_OLD)[panel < 0 || panel > 6 ? 0 : panel];
+    const int n0 = panel_n(p[0]), two = smp ? panel == 2 : ui_lite() && (panel == 0 || panel == 3), n1 = two ? panel_n(p[1]) : 0, w0 = n0 > 4 ? n0 - 3 : 1, w1 = n1 > 4 ? 2 : n1 ? 1 : 0;
     step = ((step % (w0 + w1)) + w0 + w1) % (w0 + w1);
     const int page = step >= w0;
     for (int i = 0; i < 6; i++) out[i] = i < (page ? n1 : n0) ? p[page][i] : -1;
@@ -504,6 +579,9 @@ const char *synth_param_label(int k) {
         [P_FATK] = "F.ATT", [P_FDCY] = "F.DEC", [P_FSUS] = "F.SUS", [P_FREL] = "F.REL", [P_LFO2_RATE] = "RATE", [P_LFO2_AMT] = "AMT", [P_LFO2_DEST] = "DEST", [P_LFO2_SHAPE] = "SHAPE", [P_LFO_SHAPE] = "SHAPE",
         [P_FKEY] = "KEY", [P_ADEPTH] = "DEPTH", [P_FCURVE] = "CURVE", [P_FM] = "FM", [P_FTYPE] = "TYPE", [P_CHORUS] = "CHORUS", [P_GLIDE] = "GLIDE", [P_LSYNC] = "SYNC", [P_PENV] = "PITCH", [P_POSENV] = "POS",
         [P_SENDA] = "SEND A", [P_SENDB] = "SEND B", [P_EQLO] = "LOW", [P_EQMID] = "MID", [P_EQHI] = "HIGH", [P_COMP] = "COMP", [P_DUCK] = "DUCK" };
+    static const char *SL[SA_PP] = { [SA_TUNE] = "TUNE", [SA_START] = "START", [SA_LENGTH] = "LENGTH", [SA_REVERSE] = "REVERSE", [SA_GAIN] = "GAIN", [SAP_PAN] = "PAN" };
+    if (k >= SMP_PP) return k < SMP_PP + SA_PP && SL[k - SMP_PP] ? SL[k - SMP_PP] : "";
+    if (ui_smp()) { const char *n = smp_label(k); if (n) return n; }
     if (k <= P_M8 && k >= P_M1 && ui_wave()) return wave_knob_name(g_ui.track, k);
     if (k == P_PAN) return "PAN";
     if (ui_sa() && k >= P_M1 && k <= P_M8) return sa_macros[k - P_M1];
@@ -511,6 +589,7 @@ const char *synth_param_label(int k) {
 }
 /* a setting in its own unit, short enough for a knob */
 const char *synth_param_text(const Track *tr, int k, char *b, int n) {
+    if (k >= SMP_PP || smp_track(tr)) { const char *q = smp_text(tr, k, k >= SMP_PP ? smp_slice_get(tr, g_ui.sa_pad, k - SMP_PP) : tr->p[k], b, n); if (q) return q; if (k >= SMP_PP) return ""; }
     const int v = tr->p[k], lite = ui_lite(); const float x = v / 127.f;
     static const char *DEST[3] = { "FILT", "PITCH", "WT" }, *SHAPE[4] = { "SIN", "TRI", "SQR", "SAW" }, *DEST6[6] = { "FILT", "PITCH", "WT", "LEVEL", "PAN", "FM" }, *SHAPE5[5] = { "SIN", "TRI", "SQR", "SAW", "RND" };
     if (k == P_PAN) { if (v == 64) return "CENTRE"; snprintf(b, n, "%s %d", v < 64 ? "L" : "R", abs(v - 64) * 100 / 63); return b; }
@@ -547,7 +626,7 @@ typedef struct {
     int32_t  delay;            /* samples until the note starts inside the block */
     int32_t  gate;             /* samples until release; < 0 = held */
     uint32_t age, rng;
-    float    vel, freq, freq_to;
+    float    vel, freq, freq_to, accent;
     float    env, att_inc, dec_c, rel_c, sus;
     float    lfo;
     float    ph[2][4];         /* oscillator 1/2, up to 4 unison phases */
@@ -585,12 +664,18 @@ static void ghost_keep(const Voice *v) {
     G[g] = *v;
     G[g].st = ST_REL; G[g].gate = 0; G[g].rel_c = g_steal_c;
 }
-static uint8_t sa_new[MAX_TRACKS], sa_turn[MAX_TRACKS][SA_PADS];      /* recorded kits (Track.voice), hits so far of each pad */
+static uint8_t sa_new[MAX_TRACKS], sa_bank[MAX_TRACKS], sa_turn[MAX_TRACKS][SA_PADS];      /* recorded kits (Track.voice), hits so far of each pad */
 static uint8_t sa_patch[MAX_TRACKS], sa_slots[MAX_TRACKS][SA_PADS], sa_pps[MAX_TRACKS][SA_PADS][SA_PP];
 void synth_sa_snapshot(int t, const Track *tr) {
-    sa_patch[t] = tr->preset; sa_new[t] = tr->voice;
+    sa_patch[t] = tr->preset; sa_new[t] = tr->voice; sa_bank[t] = tr->bank;
     memcpy(sa_slots[t], tr->sa_slot[tr->preset], SA_PADS);
     memcpy(sa_pps[t], tr->sa_pp, sizeof sa_pps[t]);
+}
+void synth_sa_forget(const int16_t *pcm, uint32_t frames) {
+    #define READS(v) ((v).st != ST_OFF && (v).source.pcm16 && (v).source.pcm16 >= pcm && (v).source.pcm16 < pcm + 2 * (size_t)frames)
+    for (int i = 0; pcm && i < MAXV; i++) if (READS(V[i])) V[i].st = ST_OFF;
+    for (int i = 0; pcm && i < NGHOST; i++) if (READS(G[i])) G[i].st = ST_OFF;
+    #undef READS
 }
 /* a kit pad's eight macros: its own value where it has one, else the channel's (live) */
 static inline void sa_macros_for(const Voice *v, const float *p, float *m) {
@@ -662,15 +747,17 @@ static void hit_start(Voice *v, int note, int vel, const float *m, int instant) 
     if (ringing > 2) sa_choke(&oldest->sa, v->delay > oldest->delay ? v->delay - oldest->delay : 0);
 }
 
-void synth_note_on(int t, int note, int vel, int delay, int gate) {
+void synth_clip_note(int t, int note, int vel, int delay, int gate, int accent) {
     int e = g_teng[t];
     if (note < 0 || note > 127) return;
+    if (vel > 0) duck_note_on(t, note, delay);    /* clip, GEN or live pad, after scheduling */
     if (wave_on(t)) {
         wave_note(t, note, vel, delay, 1);
         if (gate >= 0) wave_note(t, note, 0, delay + gate, 0);
         return;
     }
-    if (lite_on(t)) { lite_note_on(t, note, vel, delay, gate, is_mono(e), g_tp[t]); return; }
+    if (smp_on(t)) { smp_note_on(t, note, vel, delay, gate, g_tp[t]); return; }
+    if (lite_on(t)) { lite_note_expr(t, note, vel, delay, gate, is_mono(e), g_tp[t], accent); return; }
     const float *p = g_tp[t];
     if (e == ENG_MIDI) {
         int ch = 1 + (int)(p[P_M1] * 15);
@@ -696,7 +783,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
             Voice *v = &V[i];
             if (v->st != ST_OFF && v->track == t && v->eng == e && v->st != ST_REL && v->delay == 0) {
                 v->freq_to = note_hz[note];
-                v->note = (uint8_t)note; v->gate = gate; v->vel = vel / 127.f;
+                v->note = (uint8_t)note; v->gate = gate; v->vel = vel / 127.f; v->accent = accent;
                 return;
             }
         }
@@ -715,6 +802,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
     v->st = ST_ATT; v->track = (uint8_t)t; v->note = (uint8_t)note; v->eng = (uint8_t)e;
     v->delay = delay; v->gate = gate; v->age = ++g_age;
     v->vel = vel / 127.f;
+    v->accent = accent;
     v->freq = v->freq_to = note_hz[note];
     v->sus = p[P_SUS];
     v->fenv = 1; v->subph = 0; v->ic3 = v->ic4 = 0;
@@ -755,7 +843,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         if ((unsigned)slot < MAX_SAMPLES && g_samples[slot].data)
             own = (SaSource){g_samples[slot].data, g_samples[slot].frames, 2, g_rate};
         if (kit && sa_new[t]) {
-            v->source = own.pcm ? own : sa_hit(sa_patch[t], pad, vel, sa_turn[t][pad]++);
+            v->source = own.pcm ? own : kits_hit(sa_patch[t], sa_bank[t], pad, vel, sa_turn[t][pad]++);
             if (v->source.frames) { hit_start(v, note, vel, m, (o[8] ? o[8] - 1 : p[P_ATK]) <= 0); return; }
         }
         v->source = own.pcm ? own : sa_factory(sa_patch[t], pad);
@@ -785,9 +873,13 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
     }
 }
 
+void synth_note_on(int t, int note, int vel, int delay, int gate) {
+    synth_clip_note(t, note, vel, delay, gate, 0);
+}
+
 void synth_note_off(int t, int note) {
     if (wave_live(t)) { if (note < 0) wave_all_off(t, 0); else wave_note(t, note, 0, 0, 0); }
-    lite_note_off(t, note);
+    lite_note_off(t, note); smp_note_off(t, note);
     for (int i = 0; i < MAXV; i++) {
         Voice *v = &V[i];
         if (v->st == ST_OFF || v->st == ST_REL || v->track != t) continue;
@@ -806,7 +898,7 @@ void synth_note_off(int t, int note) {
 void synth_all_off(int hard) {
     memset(sa_turn, 0, sizeof sa_turn);      /* the takes start over with the song */
     wave_all_off(-1, hard);
-    lite_all_off(-1, hard);
+    lite_all_off(-1, hard); smp_all_off(-1, hard);
     for (int i = 0; i < MAXV; i++) {
         if (hard) V[i].st = ST_OFF;
         else if (V[i].st) { if (V[i].gate != 0) V[i].gate = 0; }
@@ -822,15 +914,15 @@ void synth_all_off(int hard) {
 }
 void synth_track_off(int t) {
     wave_all_off(t, 1);
-    lite_all_off(t, 1);
+    lite_all_off(t, 1); smp_all_off(t, 1);
     for (int i = 0; i < MAXV; i++) if (V[i].track == t) V[i].st = ST_OFF;
     for (int i = 0; i < NGHOST; i++) if (G[i].track == t) G[i].st = ST_OFF;
     midi_live_off(t, -1);
     if (g_teng[t] == ENG_MIDI) { midi_held_off(t, -1, 0, 0); midi_out_cc(1 + (int)(g_tp[t][P_M1] * 15), 123, 0); }
 }
 /* test: LITE voices still held (gate < 0, not releasing) */
-int synth_held(void) { int n = lite_held(); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF && V[i].st != ST_REL && V[i].gate < 0; return n; }
-int synth_active(void) { int n = wave_voices() + lite_voices(-1); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF; return n; }
+int synth_held(void) { int n = lite_held() + smp_held(); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF && V[i].st != ST_REL && V[i].gate < 0; return n; }
+int synth_active(void) { int n = wave_voices() + lite_voices(-1) + smp_voices(-1); for (int i = 0; i < MAXV; i++) n += V[i].st != ST_OFF; return n; }
 
 /* ---- rendering ---------------------------------------------------------------------
  * Coefficients every 16 samples; the oscillator and envelope every sample. */
@@ -976,6 +1068,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
         float lfo_val = lfo_shape(v->lfo, lfo_shape1) * lfo_amt;
         if ((s & 15) == 0) {
             float cut = p[P_M5] + envamt * fe * 0.25f + velf;
+            if (v->accent) cut += .16f * fe;
             if (cut < 0) cut = 0; if (cut > 1) cut = 1;
             float hz = knob_hz(cut) * keytrack;
             if (lfo_dest == 0) hz *= exp2f(lfo_val * 3.f);
@@ -1070,6 +1163,7 @@ int synth_render_track(int t, float *l, float *r, int n) {
     memset(mono, 0, sizeof(float) * n);
     memset(side, 0, sizeof(float) * n);
     g_side_out = side;
+    any = smp_render(t, l, r, n, g_tp[t]);
     int lite = synth_render_lite(t, mono, n);
     g_side_out = NULL;
     if (lite) {

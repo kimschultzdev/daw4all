@@ -17,14 +17,14 @@
 # (Signalsmith Stretch + audio-resampler for clips). seq4all's engines (third_party/seq4all)
 # are C11 and drive the GEN channels through src/gen_core.c.
 
-VERSION = 1.3.4
+VERSION = 1.4.1
 BIN     = daw4all
 # engine versions (written by `make sync`) -> SETTINGS > SONG > ENGINES
 ENGINES := $(shell awk '{printf "%s%s %s", (NR>1 ? " \302\267 " : ""), $$1, $$2}' third_party/ENGINES 2>/dev/null)
 ENGINE_DEF = -DD4A_ENGINES='"$(ENGINES)"'
 S4A_DIR  = third_party/seq4all
-SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/kits.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c src/docs.c
-HDR = src/console.h src/project.h third_party/sample4all/sample4all.h third_party/sample4all/sample4all_kits.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/ui/themes.h src/fx.h src/live.h
+SRC = src/main.c src/fn.c src/device.c third_party/sample4all/sample4all.c src/ui.c src/ui_input.c src/ui_config.c src/sample_index.c src/input.c src/audio.c src/fx.c src/live.c src/synth.c src/kits.c src/sampler.c src/sounds.c src/song.c src/edit.c src/midi.c src/fonts.c src/third.c src/gen.c src/midiclock.c src/midifile.c src/docs.c
+HDR = src/kits_134.h src/console.h src/project.h third_party/sample4all/sample4all.h third_party/sample4all/sample4all_kits.h src/midiclock.h src/daw.h src/song.h src/wave.h src/gen_core.h src/gen_view.h $(S4A_DIR)/core/s4a_view.h src/device.h src/ui_input.h src/ui_config.h src/sample_index.h $(wildcard src/edit/*.c src/ui/*.c) src/lite/lite.h src/lite/presets.h src/levels.h src/ui/themes.h src/fx.h src/live.h src/sampler.h
 
 # seq4all's engines (C11). Its UI theme_set would clash with ours: renamed.
 S4A_SRC  = src/gen_core.c $(wildcard $(S4A_DIR)/core/*.c) $(wildcard $(S4A_DIR)/ui/*.c)
@@ -113,14 +113,16 @@ build/host/pffft.o: $(W4_DIR)/pffft_unit.c
 build/host/wavetables.o: $(W4_DIR)/wavetables.cpp $(W4_DIR)/wavetables.h
 	@mkdir -p build/host
 	$(CXX) $(W4_CXX) $(VITAL_DEF) $(VITAL_INC) -c $< -o $@
-build/host/wave.o: src/wave.cpp src/wave.h
+build/host/wave.o: src/wave.cpp src/wave.h src/wave_bank.h
 	@mkdir -p build/host
 	$(CXX) $(W4_CXX) $(VITAL_DEF) $(VITAL_INC) -c $< -o $@
 build/host/lite.o: $(LITE_SRC)
 	@mkdir -p build/host
 	$(CXX) $(LITE_CXX) -c src/lite/lite.cpp -o $@
-# the sounds: edit presets.json
-src/lite/presets.h: src/lite/presets.json tools/lite-presets.py
+# Build the selection defaults without rewriting the reference patches.
+src/wave_bank.h: tools/wave-voicing.py
+	python3 tools/wave-voicing.py
+src/lite/presets.h: src/lite/presets.json tools/lite-presets.py tools/lite_voicing.py
 	python3 tools/lite-presets.py
 build/host/dsp.o: src/dsp.cpp
 	@mkdir -p build/host
@@ -167,9 +169,17 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/arrange-select-move.py ./build/$(BIN).host
 	python3 test/arrange-grid.py ./build/$(BIN).host
 	python3 test/arrange-grid-layer.py ./build/$(BIN).host
+	python3 test/clip-mute.py ./build/$(BIN).host
+	python3 test/groove.py ./build/$(BIN).host
+	python3 test/duck140.py ./build/$(BIN).host
+	python3 test/euclid140.py ./build/$(BIN).host
+	python3 test/render141.py ./build/$(BIN).host
 	python3 test/sounds.py
+	python3 tools/wave-voicing.py --check
+	python3 test/voicing.py ./build/$(BIN).host
 	python3 test/preset-menu.py ./build/$(BIN).host
 	python3 test/lite.py
+	python3 test/lite-bank.py ./build/$(BIN).host
 	python3 test/levels.py
 	python3 test/perform.py ./build/$(BIN).host
 	python3 test/matrix.py ./build/$(BIN).host
@@ -180,6 +190,10 @@ test: build/$(BIN).host build/$(BIN).console
 	python3 test/wave-page.py ./build/$(BIN).host
 	python3 tools/themes.py --check
 	python3 test/sample-page.py ./build/$(BIN).host
+	$(CC) -O2 -Isrc -Ithird_party -o build/smplab test/sampler.c src/sampler.c -lm && ./build/smplab
+	python3 test/sampler-page.py ./build/$(BIN).host
+	python3 test/sampler-preview.py ./build/$(BIN).host
+	python3 test/instruments.py ./build/$(BIN).host
 	python3 test/kits.py ./build/$(BIN).host
 	python3 test/optimised.py
 	python3 test/mixer.py ./build/$(BIN).host
@@ -290,7 +304,7 @@ shots: build/$(BIN).host
 	mkdir -p shots
 	@for r in $(SHOT_RES); do \
 	  D4A_TEST=1 D4A_DATA=build/shots-data D4A_RES=$$r D4A_SECONDS=6 \
-	  D4A_SCRIPT="0:locate=8,0:play,1.5:track=1,1.5:bar=5,1.5:clip=5,1.5:shot=shots/$$r-1-arrange.png,1.6:tab=1,1.6:cell=4.45,1.6:shot=shots/$$r-2-roll.png,1.7:lane=2,1.7:shot=shots/$$r-3-roll-lane.png,1.8:lane=0,1.8:tab=2,1.8:syn=2.0,1.8:shot=shots/$$r-4-synth.png,1.82:tab=3,1.82:gen=1/3/0,1.82:genrow=1.1,1.84:shot=shots/$$r-4a-gen.png,1.85:gen=1/0/0,1.85:tab=4,1.86:shot=shots/$$r-4b-matrix.png,1.9:tab=5,1.9:mix=1.0,1.9:shot=shots/$$r-5-mix.png,2:tab=6,2:stick=2.600,2:stick=3.-400,2:pads=1,2:shot=shots/$$r-6-perform.png,2.1:stick=2.0,2.1:stick=3.0,2.1:pads=0,2.1:tab=0,2.1:down=SELECT,2.1:shot=shots/$$r-7-hold-select.png,2.1:up=SELECT,2.1:down=START,2.1:shot=shots/$$r-8-hold-start.png,2.1:up=START,2.2:overlay=settings,2.2:shot=shots/$$r-9-settings.png,2.3:setpage=3,2.3:shot=shots/$$r-10-pad-map.png,2.35:setpage=4,2.4:shot=shots/$$r-11-midi.png,2.45:overlay=none,2.5:overlay=plugins,2.6:shot=shots/$$r-12-presets.png,2.7:tap=B,2.8:plug=8/0,4.8:shot=shots/$$r-13-sample4all.png,4.9:down=FN,4.9:shot=shots/$$r-14-fn.png,5:tap=R3,5:up=FN,5.1:down=B,5.1:shot=shots/$$r-15-drums.png,5.2:up=B" \
+	  D4A_SCRIPT="0:locate=8,0:play,1.5:track=1,1.5:bar=5,1.5:clip=5,1.5:shot=shots/$$r-1-arrange.png,1.6:tab=1,1.6:cell=4.45,1.6:shot=shots/$$r-2-roll.png,1.7:lane=2,1.7:shot=shots/$$r-3-roll-lane.png,1.8:lane=0,1.8:tab=2,1.8:syn=2.0,1.8:shot=shots/$$r-4-synth.png,1.82:tab=3,1.82:gen=1/3/0,1.82:genrow=1.1,1.84:shot=shots/$$r-4a-gen.png,1.85:gen=1/0/0,1.85:tab=4,1.86:shot=shots/$$r-4b-matrix.png,1.9:tab=5,1.9:mix=1.0,1.9:shot=shots/$$r-5-mix.png,2:tab=6,2:stick=2.600,2:stick=3.-400,2:pads=1,2:shot=shots/$$r-6-perform.png,2.1:stick=2.0,2.1:stick=3.0,2.1:pads=0,2.1:tab=0,2.1:down=SELECT,2.1:shot=shots/$$r-7-hold-select.png,2.1:up=SELECT,2.1:down=START,2.1:shot=shots/$$r-8-hold-start.png,2.1:up=START,2.2:overlay=settings,2.2:shot=shots/$$r-9-settings.png,2.3:setpage=3,2.3:shot=shots/$$r-10-pad-map.png,2.35:setpage=4,2.4:shot=shots/$$r-11-midi.png,2.45:overlay=none,2.5:overlay=plugins,2.6:shot=shots/$$r-12-presets.png,2.7:tap=B,2.8:plug=8/0,4.8:shot=shots/$$r-13-sample4all.png,4.9:down=FN,4.9:shot=shots/$$r-14-fn.png,5:tap=R3,5:up=FN,5.1:down=B,5.1:shot=shots/$$r-15-drums.png,5.2:up=B,5.3:tab=2,5.3:track=3,5.3:sound=3/1/0,5.35:tap=DOWN,5.4:tap=DOWN,5.45:noteon=60/100,5.6:shot=shots/$$r-16-sampler.png,5.65:sound=3/11/0,5.7:noteon=40/100,5.8:shot=shots/$$r-17-sampler-slices.png" \
 	  ./build/$(BIN).host || exit 1; done
 
 # Large-screen gate: desktop layout is opt-in and uses the same input registry.
@@ -349,7 +363,7 @@ $(ARM_BUILD)/pffft.o: $(W4_DIR)/pffft_unit.c
 $(ARM_BUILD)/wavetables.o: $(W4_DIR)/wavetables.cpp $(W4_DIR)/wavetables.h
 	@mkdir -p $(ARM_BUILD)
 	$(ZIG_CXX) $(W4_CXX) $(VITAL_DEF) $(VITAL_INC) -c $< -o $@
-$(ARM_BUILD)/wave.o: src/wave.cpp src/wave.h
+$(ARM_BUILD)/wave.o: src/wave.cpp src/wave.h src/wave_bank.h
 	@mkdir -p $(ARM_BUILD)
 	$(ZIG_CXX) $(W4_CXX) $(VITAL_DEF) $(VITAL_INC) -c $< -o $@
 $(ARM_BUILD)/lite.o: $(LITE_SRC)

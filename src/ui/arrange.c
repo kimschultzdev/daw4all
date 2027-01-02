@@ -362,16 +362,19 @@ static void draw_arrange(void) {
         if (x >= b.x + b.w || x + w <= lx) continue;
         int clipl = x < lx ? lx - x : 0;
         int y = ty0 + (c->track - first) * rh + 2, h = rh - 5;
-        Col tc = TRACKC[c->track];
+        Col tc = c->muted ? DIM : TRACKC[c->track];
         int vx = x + clipl, vw = w - clipl; if (vx + vw > b.x + b.w) vw = b.x + b.w - vx;
         if (vw < 2) continue;
         rbox(vx + 1, y, vw - 2, h, u / 5, mixc(BG, tc, 0.25f));
         int top = h > u * 2 ? u * 3 / 5 : 3;
         fill(vx + 1, y, vw - 2, top, mixc(BG, tc, 0.6f));
         if (top > 6 && w > u * 2) {
-            char cn[48];
+            char cn[64], fz[48];
             const char *nm = c->kind == CLIP_AUDIO && c->sample >= 0 ? g_samples[c->sample].name : g_song.tr[c->track].name;
-            if (c->link) snprintf(cn, sizeof cn, "L%d  %s", c->link, nm); else snprintf(cn, sizeof cn, "%s", nm);
+            if (c->frozen) { snprintf(fz, sizeof fz, "FROZEN %s", g_song.tr[c->track].name); nm = fz; }
+            else if (c->ndub) { snprintf(fz, sizeof fz, "+%d %.36s", c->ndub, nm); nm = fz; }
+            if (c->link) snprintf(cn, sizeof cn, "%sL%d  %s", c->muted ? "M " : "", c->link, nm);
+            else snprintf(cn, sizeof cn, "%s%s", c->muted ? "MUTE  " : "", nm);
             text_fit(F_BOLD, S_SM, x + 4 > lx ? x + 4 : lx + 2, y - 1, vw - 8, BG, cn);
         }
         if (c->link) fill(vx + 1, y + h - 3, vw - 2, 3, mixc(BG, tc, 0.9f));   /* linked: a solid foot */

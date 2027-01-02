@@ -73,7 +73,7 @@ static int typing_key(int k, int sc, int repeat) {
     int n = typing_note(k);
     if (n >= 0) {
         const Track *tr = &g_song.tr[g_ui.track];
-        int note = track_kit(tr) ? n < SA_PADS ? sa_notes[n] : -1 : clampi(12 * (g_ui.type_oct + 1) + n, 0, 127);
+        int note = track_pads(tr) ? n < SA_PADS ? pad_note(tr, n) : -1 : clampi(12 * (g_ui.type_oct + 1) + n, 0, 127);
         if (repeat || note < 0 || g_key_note[sc]) return 1;
         g_key_note[sc] = (uint8_t)(note + 1); g_key_track[sc] = (uint8_t)g_ui.track; note_track(g_ui.track, 1, note, g_ui.type_vel);
         return 1;

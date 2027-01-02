@@ -54,10 +54,14 @@ void lite_plan(int rate) { lt_rate = (float)rate; table_layout(); memset(V, 0, s
 void lite_work(void) { for (int t; (t = g_next_table.fetch_add(1)) < LITE_TABLES; ) table_build(t); }
 
 void lite_note_on(int t, int note, int vel, int delay, int gate, int mono, const float *p) {
+    lite_note_expr(t, note, vel, delay, gate, mono, p, 0);
+}
+void lite_note_expr(int t, int note, int vel, int delay, int gate, int mono, const float *p, int accent) {
     if (note < 0 || note > 127) return;
     if (mono) {
         for (int i = 0; i < g_top; i++) if (Voice &v = V[i];      /* the note before is still held: slide to the new one */
                 v.st && v.st != ST_REL && !v.dying && v.track == t && v.delay == 0 && !(v.gate >= 0 && v.gate <= delay)) {
+                v.accent = accent;
                 v.to = (float)note; v.note = (uint8_t)note; v.gate = gate < 0 ? gate : gate + delay; v.vel = vel / 127.f; g_last[t] = (float)note;
                 return;
             }
@@ -79,6 +83,7 @@ void lite_note_on(int t, int note, int vel, int delay, int gate, int mono, const
     memset(&v, 0, sizeof v);
     v.rng = seed; v.st = v.fst = ST_ATT; v.track = (uint8_t)t; v.note = (uint8_t)note; v.fresh = 1;
     v.delay = delay; v.gate = gate; v.age = g_age; v.vel = vel / 127.f; v.kill = 1;
+    v.accent = accent;
     v.semi = v.to = (float)note;
     for (int i = 0; i < 3; i++) rnd(&v.rng);
     v.tune = rnd(&v.rng) * .012f; v.warm = rnd(&v.rng) * .006f;

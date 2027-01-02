@@ -4,6 +4,7 @@
 """src/lite/presets.json (the sounds in Hz, ms and %) -> src/lite/presets.h (knob positions 0..127).
 Songs store a sound's place in its bank: add sounds at the end of a bank, never in between."""
 import json, math, re, sys
+from lite_voicing import selection
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BANKS = ["SYNTH", "BASS", "KEYS", "PAD", "LEAD", "PLUCK"]
@@ -38,13 +39,13 @@ def knobs(s):
 def main():
     d = json.loads((ROOT / "src/lite/presets.json").read_text()); n = {len(d[b]) for b in BANKS}
     assert len(n) == 1, n
-    o = ["/* Written by tools/lite-presets.py from presets.json: edit that file, not this one. */", f"#define NLITE {n.pop()}",
+    o = ["/* Written by tools/lite-presets.py from presets.json and lite_voicing.py. */", f"#define NLITE {n.pop()}",
          "static const struct { const char *name; uint8_t p[NPARAMS]; } LITE_PRE[6][NLITE] = {"]
     for b in BANKS:
         o.append(f"[ENG_{b}] = {{")
         for s in d[b]:
             assert len(s["name"]) < 24 and not (("lfo1" in s and "lfo2" in s) and ("step" in s["lfo1"]) != ("step" in s["lfo2"])), s["name"]
-            o.append(f'    {{ "{s["name"]}", {{ ' + ", ".join(f"[{a}]={v}" for a, v in knobs(s).items() if v) + " } },")
+            o.append(f'    {{ "{s["name"]}", {{ ' + ", ".join(f"[{a}]={v}" for a, v in knobs(selection(b,s)).items() if v) + " } },")
         o.append("},")
     (ROOT / "src/lite/presets.h").write_text("\n".join(o + ["};", ""]))
     print("lite-presets:", len(BANKS) * len(d["SYNTH"]), "sounds")

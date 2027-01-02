@@ -204,9 +204,10 @@ static void stick_knobs(double t) {
             if (k < 0) continue;
             int st = quad_step(&q, i, tr * 1000 + k, ax[i], dt, 210.f);
             if (!st) continue;
+            undo_push(800 + k + (k >= SMP_PP || syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+            smp_loop_own(tr, k);
             int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
             if (nv == cur) continue;
-            undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
             syn_set(tr, k, nv);
             g_ui.dirty = 1;
         }
@@ -217,7 +218,7 @@ static void stick_knobs(double t) {
             if (!st) continue;
             int cur = syn_get(tr, k), nv = clampi(cur + st, 0, 127);
             if (nv == cur) continue;
-            undo_push(800 + k + (syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
+            undo_push(800 + k + (k >= SMP_PP || syn_pad_mode(&g_song.tr[tr]) ? 100 * (g_ui.sa_pad + 1) : 0));
             syn_set(tr, k, nv);
             g_ui.dirty = 1;
         }
@@ -239,17 +240,44 @@ void mix_quad_rows(int ch, int row, int out[4]) {
 static void mix_stick_knobs(double t) {
     static double last; static Quad q;
     double dt = quad_dt(&last, t);
-    if (g_ui.tab != TAB_MIX || g_ui.overlay) { memset(&q, 0, sizeof q); if (g_ui.tab == TAB_MIX) g_ui.quad_on = 0; return; }
+    static int latched, wait_center;
+    if (g_ui.tab != TAB_MIX || g_ui.overlay) {
+        memset(&q, 0, sizeof q); latched = wait_center = 0;
+        if (g_ui.tab == TAB_MIX) g_ui.quad_on = 0;
+        return;
+    }
     int ch = g_ui.mix_ch, rows[4];
+    int button = mix_duck_button();
+    float axes[4]; quad_axes(axes);
+    if (fabsf(axes[0]) < .3f) latched = 0;
+    if (fabsf(axes[0]) < .1f && fabsf(axes[1]) < .1f && fabsf(axes[2]) < .1f && fabsf(axes[3]) < .1f) wait_center = 0;
+    if (button >= 0 || wait_center) {
+        atomic_store(&g_play.stick_edit, 1);
+        g_ui.quad_on = 0;
+        if (button < 0) return; /* releasing A first must not spill into COMP/EQ */
+        for (int i = 0; i < 4; i++) if (fabsf(axes[i]) > .3f) {
+            g_pad.pending_ok[button] = 0; /* even a short flick isn't a source tap */
+            wait_center = 1;
+        }
+        for (int i = 0; i < 4; i++) {
+            int step = i ? quad_step(&q, i, -1, axes[i], dt, i == 1 ? 240.f : 700.f) :
+                       latched ? 0 : axes[0] > .55f ? 1 : axes[0] < -.55f ? -1 : 0;
+            if (!step) continue;
+            if (!i) latched = 1;
+            wait_center = 1;
+            g_pad.pending_ok[button] = 0;
+            mix_duck_turn(i, step);
+        }
+        return;
+    }
     mix_quad_rows(ch, g_ui.mix_row, rows);
     if (rows[0] < 0 && rows[1] < 0) { memset(&q, 0, sizeof q); g_ui.quad_on = 0; return; }
     atomic_store(&g_play.stick_edit, 1);
     g_ui.quad_on = 1;
-    float ax[4]; quad_axes(ax);
     for (int i = 0; i < 4; i++) {
         int row = rows[i];
         if (row < 0) continue;
-        int st = quad_step(&q, i, (ch + 4) * 100 + row, ax[i], dt, 210.f);
+        int st = quad_step(&q, i, (ch + 4) * 100 + row, axes[i], dt, 210.f);
         if (!st) continue;
         uint8_t *ref = mix_ref(ch, row);
         if (ref && clampi(*ref + st, 0, 127) != *ref) mix_turn(ch, row, st);
@@ -373,7 +401,7 @@ void edit_tick(double t) {
     gen_sticks(t);
     gen_frame();
     wave_sync();
-    kits_sync();
+    kits_sync(); sounds_sync(0); audition_late();
     rec_sticks();
     int pl = playing();
     if (g_rec_was_playing && !pl && atomic_load(&g_rec_on) && atomic_load(&g_rec_frames) > 0) {
@@ -384,6 +412,7 @@ void edit_tick(double t) {
     countin_tick();
     rec_replace_tick();
     links_sync();
+    freeze_tick();
     tour_tick(t);
     autosave_tick(t);
 }
@@ -467,6 +496,7 @@ void edit_init(const char *data_dir) {
             if (cand[i] && *cand[i] && stat(cand[i], &st) == 0 && wave_init(g_rate, 3, cand[i]) > 0) break;
         }
     }
+    sounds_open();                        /* the SAMPLER's library, before a song asks for its instruments */
     snprintf(g_proj_dir, sizeof g_proj_dir, "%s/projects", data_dir); mkdirs(g_proj_dir);
     snprintf(g_rec_dir, sizeof g_rec_dir, "%s/recordings", data_dir); mkdirs(g_rec_dir);
     const char *sd = getenv("D4A_SAMPLES"), *md = getenv("D4A_MUSIC");
@@ -482,7 +512,7 @@ void edit_init(const char *data_dir) {
     mkdirs(g_midi_dir);
     g_ui.clip = -1; g_ui.arr_sel_clip = -1; g_ui.pitch = 57; g_ui.pitch_top = 66; g_ui.note_len = STEP_TICKS; g_ui.note_vel = 100; g_ui.zoom = 2; g_ui.roll_zoom = 2; g_ui.roll_pitch_zoom = 2; g_ui.pad_oct = 4;
     g_ui.track_zoom = -1;
-    g_ui.sa_pad = sa_pad(36);
+    g_ui.sa_pad = g_rn_pad = sa_pad(36);
     undo_init();
     char p[1200]; snprintf(p, sizeof p, "%s/autosave.d4a", g_proj_dir);
     if (song_load(p) != 0) {
@@ -568,7 +598,7 @@ void layer_status(int layer, char *b, int n) {
         if (g_song.loop_on && g_song.loop_len > 0) ADD("%sLOOP %d-%d", SEP, g_song.loop_start / BAR_TICKS + 1, (g_song.loop_start + g_song.loop_len) / BAR_TICKS);
         else ADD("%sLOOP OFF", SEP);
         ADD("%sCLICK %s", SEP, atomic_load(&g_play.metronome) ? "ON" : "OFF");
-        ADD("%sREC %s %s", SEP, g_song.rec_src == REC_NOTES ? "NOTES" : g_song.rec_src == REC_MIX ? "MIX" : "INPUT", g_rec_replace ? "REPLACE" : "OVERDUB");
+        ADD("%sREC %s %s", SEP, g_song.rec_src == REC_NOTES ? "NOTES" : g_song.rec_src == REC_MIX ? "MIX" : g_song.rec_src == REC_CHANNELS ? "CHANNELS" : "INPUT", g_rec_replace ? "REPLACE" : "OVERDUB");
         if (g_countin) ADD("  COUNT-IN %d", g_countin);
         int mc = atomic_load(&g_midi_clock);
         if (mc) ADD("%sMIDI CLOCK %s", SEP, mc == MCLK_SEND ? "SEND" : "FOLLOW");

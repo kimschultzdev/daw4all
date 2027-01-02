@@ -63,39 +63,106 @@ static void note_track(int t, int on, int note, int vel) {
 
 /* ---- recording: arm / stop ------------------------------------------------------------ */
 static int g_rec_was_playing;
-static void rec_finish_audio(void) {
-    int frames = atomic_load(&g_rec_frames);
-    atomic_store(&g_rec_on, 0);
-    if (frames < g_rate / 10) { atomic_store(&g_rec_frames, 0); return; }
-    float *st = malloc(sizeof(float) * 2 * frames);
-    if (!st) { ui_toast("Out of memory for the recording"); atomic_store(&g_rec_frames, 0); return; }
-    for (int i = 0; i < 2 * frames; i++) st[i] = g_rec_buf[i] * (1.f / 32767);
-    char name[64], path[1200];
-    time_t now = time(NULL); struct tm *tm = localtime(&now);
-    strftime(name, sizeof name, "rec-%Y%m%d-%H%M%S", tm);
-    snprintf(path, sizeof path, "%s/%s.wav", g_rec_dir, name);
-    int si = sample_from_buffer(name, st, frames, path);
-    free(st);
-    atomic_store(&g_rec_frames, 0);
-    if (si < 0) return;
-    double spt = 60.0 * g_rate / (g_song.bpm * TPB);
-    int32_t start = (int32_t)(g_rec_start_tick / STEP_TICKS + 0.5) * STEP_TICKS;
-    int32_t len = (int32_t)ceil(frames / spt / STEP_TICKS) * STEP_TICKS;
+/* an audio take on the song. Over an audio clip that covers it: an overdub, a layer of its own. Anywhere else
+ * without room: a new channel. What was there is never changed. */
+static int take_channel(const char *name) {
+    int t = song_add_track();
+    if (t < 0) return -1;
+    song_lock();
+    Track *tr = &g_song.tr[t];
+    track_set_engine(t, ENG_SAMPLER, 0);
+    snprintf(tr->name, sizeof tr->name, "%.11s", name);
+    tr->p[P_VOL] = 100; tr->p[P_PAN] = 64; tr->p[P_SENDA] = tr->p[P_SENDB] = 0; tr->trim = 0;      /* unity: as loud as it was recorded */
+    song_unlock();
+    return t;
+}
+static void take_place(int si, int32_t start, int32_t len, double secs) {
+    int t = g_ui.track, over = clip_at(t, start);
     if (len > MAX_CLIP_BARS * BAR_TICKS) len = MAX_CLIP_BARS * BAR_TICKS;
-    int t = g_ui.track;
-    while (len > STEP_TICKS && !clip_fits(t, start, len, -1)) len -= STEP_TICKS;
-    if (!clip_fits(t, start, len, -1)) { ui_toast("Recorded %s (no room on the track; in the pool)", name); return; }
-    undo_push(0);
+    undo_named(0, "Record audio");
+    if (over >= 0) {
+        Clip *c = &g_song.clip[over];
+        if (c->kind == CLIP_AUDIO && !c->frozen && c->start + c->len >= start + len && c->ndub < MAX_DUB) {
+            song_lock(); c->dub[c->ndub++] = (Dub){ start - c->start, (int16_t)si }; song_unlock();
+            audio_clip_render(over);
+            g_ui.clip = over;
+            ui_toast("Overdub %d on %s  ·  undo, or RENDER > REMOVE LAST", c->ndub, g_song.tr[t].name);
+            return;
+        }
+    }
+    if (!clip_fits(t, start, len, -1) && (t = take_channel("TAKE")) < 0) { ui_toast("No room and no free channel: %s is in the pool", g_samples[si].name); return; }
     song_lock();
     int ci = clip_alloc(t, start, len, CLIP_AUDIO);
     if (ci >= 0) g_song.clip[ci].sample = (int16_t)si;
     song_unlock();
-    if (ci >= 0) { audio_clip_render(ci); g_ui.clip = ci; g_ui.bar = start / BAR_TICKS; }
-    ui_toast("Recorded %.1f s -> %s", (double)frames / g_rate, g_song.tr[t].name);
+    if (ci >= 0) { audio_clip_render(ci); g_ui.clip = ci; g_ui.track = t; g_ui.bar = start / BAR_TICKS; }
+    ui_toast("Recorded %.1f s -> %s", secs, g_song.tr[t].name);
+}
+/* ARMED CHANNELS: one file, one channel and one clip each. They arrive muted, or everything would play twice. */
+static void rec_finish_channels(int frames, int32_t start, int32_t len) {
+    int made = 0, lost = 0; const int cap = g_rec_cap / g_rec_nch;
+    if (len > MAX_CLIP_BARS * BAR_TICKS) len = MAX_CLIP_BARS * BAR_TICKS;
+    float *st = malloc(sizeof(float) * 2 * frames);
+    if (!st) { ui_toast("Out of memory for the recording"); return; }
+    undo_named(0, "Record channels");
+    for (int k = 0; k < g_rec_nch; k++) {
+        const int16_t *in = g_rec_buf + 2 * (size_t)cap * k; int top = 0;
+        for (int i = 0; i < 2 * frames; i++) { st[i] = in[i] * (2.f / 32767); if (abs(in[i]) > top) top = abs(in[i]); }
+        if (top < 3) continue;                                  /* silent */
+        char p[1300], nm[16]; rn_path(p, sizeof p, g_rec_dir, "channel");
+        snprintf(nm, sizeof nm, "%.7s REC", g_song.tr[g_rec_ch[k]].name);
+        int si = sample_from_render(p, st, frames), t = si < 0 ? -1 : take_channel(nm);
+        if (t < 0) { lost++; continue; }
+        song_lock();
+        int ci = clip_alloc(t, start, len, CLIP_AUDIO);
+        if (ci >= 0) g_song.clip[ci].sample = (int16_t)si;
+        g_song.tr[t].mute = 1;
+        song_unlock();
+        if (ci >= 0) { audio_clip_render(ci); made++; }
+    }
+    free(st);
+    if (lost) ui_toast("%d of %d channels recorded: no free channel, pool or card space", made, made + lost);
+    else if (!made) ui_toast("The armed channels were silent");
+    else ui_toast("%d channel%s recorded, muted so nothing plays twice", made, made > 1 ? "s" : "");
+}
+static void rec_finish_audio(void) {
+    int frames = atomic_load(&g_rec_frames);
+    atomic_store(&g_rec_on, 0);
+    atomic_store(&g_rec_frames, 0);
+    if (frames < g_rate / 10) return;
+    double spt = 60.0 * g_rate / (g_song.bpm * TPB), secs = (double)frames / g_rate;
+    int32_t start = (int32_t)(g_rec_start_tick / STEP_TICKS + 0.5) * STEP_TICKS;
+    int32_t len = (int32_t)ceil(frames / spt / STEP_TICKS - 0.01) * STEP_TICKS;
+    if (g_song.rec_src == REC_CHANNELS) { rec_finish_channels(frames, start, len); return; }
+    float *st = malloc(sizeof(float) * 2 * frames);
+    if (!st) { ui_toast("Out of memory for the recording"); return; }
+    for (int i = 0; i < 2 * frames; i++) st[i] = g_rec_buf[i] * (1.f / 32767);
+    /* a live input around the loop: the passes lie on top of each other (OVERDUB), or the newest wins (REPLACE) */
+    const double ls = g_song.loop_start, lend = ls + g_song.loop_len;
+    if (g_song.rec_src == REC_INPUT && g_song.loop_on && g_song.loop_len > 0 && g_rec_start_tick < lend && g_rec_start_tick + frames / spt > lend + STEP_TICKS) {
+        int32_t base = start < g_song.loop_start ? start : g_song.loop_start;
+        int m = (int)((lend - base) * spt);
+        float *o = calloc((size_t)m * 2, sizeof(float));
+        if (o) {
+            const double first = (g_rec_start_tick - base) * spt, turn = (ls - base) * spt, pass = g_song.loop_len * spt;
+            for (int i = 0; i < frames; i++) {
+                double at = first + i;
+                if (at >= turn + pass) at = turn + fmod(at - turn, pass);
+                int k = (int)at; if (k >= m) continue;
+                for (int c = 0; c < 2; c++) o[2 * k + c] = g_rec_replace ? st[2 * i + c] : o[2 * k + c] + st[2 * i + c];
+            }
+            free(st); st = o; frames = m; start = base; len = (int32_t)lend - base;
+        }
+    }
+    char path[1300]; rn_path(path, sizeof path, g_rec_dir, "rec");
+    int si = sample_from_render(path, st, frames);
+    free(st);
+    if (si >= 0) take_place(si, start, len, secs);
 }
 static void rec_toggle(void) {
     g_ui.rec = !g_ui.rec;
     if (g_ui.rec) {
+        cmd_send((Cmd){ CMD_REC_SRC, g_song.rec_src, 0, 0, 0 });      /* a loaded song or an undo may have changed it */
         int any = 0;
         for (int i = 0; i < g_song.track_count; i++) if (g_song.tr[i].armed) any = 1;
         if (!any && g_ui.track >= 0 && g_ui.track < g_song.track_count) { song_lock(); g_song.tr[g_ui.track].armed = 1; song_unlock(); }
@@ -107,6 +174,11 @@ static void rec_toggle(void) {
             if (!g_rec_buf) { g_rec_cap = 0; ui_toast("Not enough memory to record audio"); g_ui.rec = 0; return; }
         }
         if (g_song.rec_src == REC_INPUT && audio_input_open() != 0) { ui_toast("No audio input on this device"); g_ui.rec = 0; return; }
+        if (g_song.rec_src == REC_CHANNELS) {                 /* the 3 minutes are shared: 4 channels get 45 s each */
+            audio_lock(); g_rec_nch = 0;
+            for (int i = 0; i < g_song.track_count; i++) if (g_song.tr[i].armed) g_rec_ch[g_rec_nch++] = i;
+            audio_unlock();
+        }
         atomic_store(&g_rec_frames, 0);
         atomic_store(&g_rec_on, 1);
     }

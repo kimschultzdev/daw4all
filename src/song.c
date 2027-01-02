@@ -8,6 +8,7 @@
  * audio thread may be reading is done under audio_lock() (the SDL device
  * lock), which is held only for the pointer swap itself. */
 #include "daw.h"
+#include "sampler.h"
 #include "fx.h"
 #include "live.h"
 #include "project.h"
@@ -267,6 +268,7 @@ static void song_defaults(Song *s) {
     for (int i = 0; i < s->clip_top; i++) s->clip[i].used = 0;
     memset(s, 0, offsetof(Song, clip));
     snprintf(s->name, sizeof s->name, "SONG");
+    s->duck.release = DUCK_RELEASE;
     s->bpm = 124; s->key = 9; s->scale = 0;
     s->loop_start = 0; s->loop_len = 4 * BAR_TICKS;
     s->master_vol = 100; s->dly_time = 40; s->dly_fb = 50; s->rev_size = 80; s->rev_damp = 60; s->comp = 30;
@@ -298,6 +300,7 @@ void song_new(void) {
     gen_reset();
     g_wave_legacy = 0;
     for (int t = 0; t < MAX_TRACKS; t++) wave_detach(t);
+    wave_spare_wait(); wave_spare_drop(1);
     for (int t = 0; t < g_song.track_count; t++) wave_new_channel(t);
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
 }
@@ -415,6 +418,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         if (x->used != y->used) k = y->used ? 1 : 2;
         else if (!x->used) continue;
         else if (x->start != y->start || x->len != y->len || x->track != y->track || x->region_start != y->region_start) k = 3;
+        else if (x->muted != y->muted) k = y->muted ? 7 : 8;
         else if (x->nnotes != y->nnotes || memcmp(x->notes, y->notes, sizeof(Note) * x->nnotes)) k = 4;
         else if (memcmp(x->lane, y->lane, sizeof x->lane) || memcmp(x->lane_param, y->lane_param, sizeof x->lane_param)) k = 5;
         else if (memcmp(&x->ed, &y->ed, sizeof x->ed) || x->link != y->link || x->sample != y->sample) k = 6;
@@ -422,7 +426,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         if (!nc++) { first = i; kind = k; }
     }
     if (nc) {
-        static const char *K[] = { "", "CLIP ADDED", "CLIP DELETED", "CLIP MOVED", "NOTES", "LANE", "CLIP EDIT" };
+        static const char *K[] = { "", "CLIP ADDED", "CLIP DELETED", "CLIP MOVED", "NOTES", "LANE", "CLIP EDIT", "MUTE CLIP", "UNMUTE CLIP" };
         const Clip *c = first < b->clip_top && b->clip[first].used ? &b->clip[first] : &a->clip[first];
         if (nc > 1) snprintf(o, n, "%s +%d CLIPS", K[kind], nc - 1);
         else snprintf(o, n, "%s  %s", K[kind], tname(b, c->track));
@@ -538,9 +542,36 @@ static const char *base_name(const char *p) {
     return s ? s + 1 : p;
 }
 
+/* Freezing again and again must not fill the pool: a freeze file nothing plays any more gives its place back. */
+static int sample_used(const Song *s, int i) {
+    for (int k = 0; k < s->clip_top; k++) {
+        const Clip *c = &s->clip[k];
+        if (!c->used) continue;
+        if (c->sample == i && c->kind == CLIP_AUDIO) return 1;
+        for (int d = 0; d < c->ndub; d++) if (c->dub[d].sample == i) return 1;
+    }
+    for (int t = 0; t < s->track_count; t++) {
+        const Track *tr = &s->tr[t];
+        if (tr->engine == ENG_SAMPLER && !smp_track(tr)) return 1;      /* the old sampler counts the files in the pool */
+        for (int p = 0; p < SA_PRESETS; p++) for (int k = 0; k < SA_PADS; k++) if (tr->sa_slot[p][k] == i + 1) return 1;
+    }
+    return 0;
+}
+static int freeze_idle(int i) { return !strncmp(base_name(g_samples[i].path), "freeze-", 7) && !sample_used(&g_song, i); }
+static int in_history(int i) {
+    for (int k = 0; g_undo && k < u_n; k++) if (sample_used(g_undo[(u_top + UNDO_N - 1 - k) % UNDO_N], i)) return 1;
+    for (int k = 0; g_redo && k < r_n; k++) if (sample_used(g_redo[(r_top + UNDO_N - 1 - k) % UNDO_N], i)) return 1;
+    return 0;
+}
+static void sample_drop(int i) {
+    audio_lock();
+    free(g_samples[i].data); free(g_samples[i].peaks); memset(&g_samples[i], 0, sizeof g_samples[i]);
+    audio_unlock();
+}
 static int pool_slot(const char *path) {
     for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].path[0] && !strcmp(g_samples[i].path, path)) return i;
     for (int i = 0; i < MAX_SAMPLES; i++) if (!g_samples[i].path[0]) return i;
+    for (int i = 0; i < MAX_SAMPLES; i++) if (freeze_idle(i) && !in_history(i)) { sample_drop(i); return i; }
     return -1;
 }
 static int pool_put(int i, const char *path, float *data, int frames, unsigned rate) {
@@ -662,6 +693,7 @@ static int wav_write16(const char *path, const float *st, int frames) {
     return fclose(f) == 0 ? 0 : -1;
 }
 
+static void wav_header_float(FILE *f, long frames);
 /* a recording becomes a sample: saved as a WAV (so the project can reload it) */
 int sample_from_buffer(const char *name, const float *st, int frames, const char *save_path) {
     if (save_path && wav_write16(save_path, st, frames) != 0) d4a_log("rec: cannot write %s", save_path);
@@ -671,6 +703,19 @@ int sample_from_buffer(const char *name, const float *st, int frames, const char
     if (!copy) return -1;
     memcpy(copy, st, sizeof(float) * 2 * frames);
     return pool_put(i, save_path ? save_path : name, copy, frames, (unsigned)g_rate);
+}
+
+int sample_from_render(const char *path, const float *st, int frames) {
+    int i = strlen(path) < sizeof g_samples[0].path ? pool_slot(path) : -1;
+    if (i < 0) { ui_toast(strlen(path) < sizeof g_samples[0].path ? "Sample pool full (%d)" : "Sample path too long", MAX_SAMPLES); return -1; }
+    FILE *f = fopen(path, "wb");
+    float *copy = malloc(sizeof(float) * 2 * frames);
+    int ok = f && copy;
+    if (ok) { wav_header_float(f, frames); ok = fwrite(st, sizeof(float) * 2, frames, f) == (size_t)frames; }
+    if (f && fclose(f)) ok = 0;
+    if (!ok) { free(copy); remove(path); ui_toast("Cannot write the audio file (card full?)"); return -1; }
+    memcpy(copy, st, sizeof(float) * 2 * frames);
+    return pool_put(i, path, copy, frames, (unsigned)g_rate);
 }
 
 /* ---- audio clip rendering --------------------------------------------------------
@@ -731,6 +776,8 @@ static uint32_t edit_key(const Clip *c) {
     h = (h ^ (uint32_t)c->sample) * 16777619u;
     if (c->ed.fade_out > 0) h = (h ^ (uint32_t)audio_fade_end(c)) * 16777619u;
     if (c->sample >= 0 && c->sample < MAX_SAMPLES) h = (h ^ (uint32_t)(uintptr_t)g_samples[c->sample].data) * 16777619u;
+    for (int k = 0; k < c->ndub; k++) h = ((h ^ (uint32_t)(uintptr_t)g_samples[c->dub[k].sample].data) * 16777619u ^ (uint32_t)c->dub[k].at) * 16777619u;
+    if (c->ndub) h = (h ^ (uint32_t)audio_fade_end(c)) * 16777619u;
     return h | 1;
 }
 
@@ -790,6 +837,15 @@ void audio_clip_render(int ci) {
         else if (end - 1 - i < fo) k *= (float)(end - 1 - i) / fo;
         buf[2 * i] *= k; buf[2 * i + 1] *= k;
     }
+    if (c->ndub) {                            /* overdubs: added at their own place, past the end of the clip's own audio too */
+        int full = audio_fade_end(c);
+        if (full > n) { float *q = realloc(buf, sizeof(float) * 2 * full); if (!q) { free(buf); return; } buf = q; memset(buf + 2 * (size_t)n, 0, sizeof(float) * 2 * (full - n)); n = full; }
+        for (int k = 0; k < c->ndub; k++) {
+            const Sample *d = &g_samples[c->dub[k].sample];
+            long at = lround(c->dub[k].at * (60.0 * g_rate / (g_song.bpm * TPB)));
+            for (long i = at < 0 ? -at : 0; d->data && i < d->frames && at + i < n; i++) { buf[2 * (at + i)] += d->data[2 * i]; buf[2 * (at + i) + 1] += d->data[2 * i + 1]; }
+        }
+    }
     int np; uint8_t *pk = make_peaks(buf, n, &np);
     audio_lock();
     float *old = cc->data; uint8_t *oldp = cc->peaks;
@@ -807,6 +863,17 @@ void audio_clip_normalise(int ci) {          /* sets GAIN so the trimmed peak is
     float pk = 0;
     for (int i = 2 * a; i < 2 * b; i++) { float v = fabsf(s->data[i]); if (v > pk) pk = v; }
     if (pk > 1e-5f) c->ed.gain_db = roundf(20 * log10f(0.944f / pk) * 10) / 10;
+}
+/* back to the notes. The lanes, the PLAY WINDOW and the link were never touched. */
+int clip_thaw(int ci) {
+    Clip *c = &g_song.clip[ci];
+    if (!c->used || !c->frozen) return 0;
+    song_lock();
+    c->kind = CLIP_MIDI; c->frozen = c->ring = 0; c->sample = -1; c->ndub = 0;
+    c->ed = (AudioEdit){ .end = 1, .stretch = 1 };
+    song_unlock();
+    audio_clip_render(ci);                    /* frees the rendered audio */
+    return 1;
 }
 void audio_clip_fit(int ci) {                /* stretch so the trimmed audio fills the clip exactly */
     Clip *c = &g_song.clip[ci];
@@ -870,7 +937,9 @@ int song_save(const char *path) {
     for (int k = 0; k < 8; k++) fprintf(f, " %d %d", s->live_fx[k], s->live_set[k]);
     fprintf(f, " %d\n", s->launch_q);
     if (s->swing > 50) fprintf(f, "swing %d\n", s->swing);
-    if (s->duck_src) fprintf(f, "duck %d\n", s->duck_src);
+    if (s->duck.pad || s->duck.attack || s->duck.hold || s->duck.release != DUCK_RELEASE)
+        fprintf(f, "duck %d %d %d %d %d\n", s->duck_src, s->duck.pad, s->duck.attack, s->duck.hold, s->duck.release);
+    else if (s->duck_src) fprintf(f, "duck %d\n", s->duck_src);
     for (int m = 0; m < s->mark_n && m < MAX_MARKS; m++) fprintf(f, "mark %d %d\n", s->mark_t[m], s->mark_name[m]);
     if (s->menv.n) env_write(f, "menv", -1, &s->menv);
     for (int t = 0; t < s->track_count; t++) {
@@ -883,9 +952,11 @@ int song_save(const char *path) {
         fprintf(f, "\nmods %d", t);
         for (int m = 0; m < tr->nmod; m++) fprintf(f, " %d %d %d", tr->mod[m].src, tr->mod[m].dst, tr->mod[m].amount);
         fprintf(f, "\narm %d %d %d %d %d", t, tr->armed, tr->auto_write, tr->voice, tr->trim);      /* older versions read the first three */
+        if (tr->voice == 1 && tr->bank && (tr->wave || track_kit(tr))) fputs(" 1", f);
+        if (smp_track(tr)) fprintf(f, " %.*s", (int)sizeof tr->wmiss - 1, tr->wmiss[0] ? tr->wmiss : smp_track_inst(tr) ? smp_track_inst(tr)->name : "");       /* the instrument, by name */
         /* The WAVE4ALL sound goes in by NAME, after the fields older versions read. The third number
          * is its place in the bundled list, so those versions still play the same sound. */
-        const char *ws = tr->wmiss[0] ? tr->wmiss : tr->wsound || tr->wave ? wave_preset_name(wave_sound(tr)) : "";
+        const char *ws = tr->engine > ENG_PLUCK ? "" : tr->wmiss[0] ? tr->wmiss : tr->wsound || tr->wave ? wave_preset_name(wave_sound(tr)) : "";
         int place = wave_factory_index(tr->engine <= ENG_PLUCK ? tr->engine : 0, ws);
         fprintf(f, "\ngen %d %d %d %d %d", t, tr->gen, tr->gen_part, place < 0 ? 0 : place, tr->gen_octave);
         if (!g_wave_legacy) fprintf(f, " %d%s%.*s", tr->wave, *ws ? " " : "", WAVE_NAME - 1, ws);
@@ -900,11 +971,16 @@ int song_save(const char *path) {
             for (int q = 0; q < SA_PP; q++)
                 if (tr->sa_pp[k][q]) fprintf(f, "sapad %d %d %d %d\n", t, k, q, tr->sa_pp[k][q] - 1);
     }
-    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].path[0]) fprintf(f, "sample %d %s\n", i, g_samples[i].path);
+    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].path[0] && !freeze_idle(i)) fprintf(f, "sample %d %s\n", i, g_samples[i].path);
     for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &s->clip[i];
         if (!c->used) continue;
-        fprintf(f, "clip %d %d %d %d %d %d\n", i, c->track, c->kind, c->start, c->len, c->sample);
+        fprintf(f, "clip %d %d %d %d %d %d", i, c->track, c->kind, c->start, c->len, c->sample);
+        if (c->frozen || c->ring || c->ndub) {                     /* 1.4.1, after what older versions read: they play a frozen clip as audio */
+            fprintf(f, " %d %d %d", c->muted, c->frozen, c->ring);
+            for (int k = 0; k < c->ndub; k++) fprintf(f, " %d:%d", c->dub[k].sample, c->dub[k].at);
+        } else if (c->muted) fputs(" 1", f);
+        fputc('\n', f);
         if (c->source_len > c->len)
             fprintf(f, "source %d %d\n", i, c->source_len);
         if (c->region_start > 0)
@@ -924,7 +1000,10 @@ int song_save(const char *path) {
         }
         for (int k = 0; k < c->nnotes; k++) {
             const Note *n = &c->notes[k];
-            fprintf(f, "n %d %d %d %d\n", n->t, n->len, n->pitch, n->vel);
+            fprintf(f, "n %d %d %d %d", n->t, n->len, n->pitch, n->vel);
+            if (n->micro || n->miss || n->repeats || n->condition || n->accent || n->slide)
+                fprintf(f, " %d %d %d %d %d %d", n->micro, 100 - n->miss, 1 + n->repeats, n->condition, n->accent, n->slide);
+            fputc('\n', f);
             /* Optional companion record: old readers still play the effective note. */
             if (n->q.mode) fprintf(f, "nq %d %d %d %d %d\n", k, n->q.mode,
                 n->t == n->q.applied_t ? n->q.t : n->t,
@@ -959,7 +1038,8 @@ static void old_defaults(Song *s) {
     { 32,60,42,60,60,60,20,32,14,10,18,30,70,90,0,0,0,70,120,60,80,64,0,18,64,64,0,52,0,0,5,40,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 0,0,64,127,0,0,0,0,0,0,0,0,0,0,0,0,0,0,127,10,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 },
     { 32,64,0,0,90,10,30,0,34,0,20,0,60,0,0,0,0,70,110,60,80,64,0,18,64,64,0,0,0,0,0,0,64,0,0,0,0,0,0,0,0,0,0,64,127,64 } };
-    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].voice = 0; s->tr[t].trim = 0; }
+    for (int t = 0; t < MAX_TRACKS; t++) { memset(s->tr[t].p, 0, NPARAMS); memcpy(s->tr[t].p, P[t < 8 ? t : 8], sizeof P[0]); s->tr[t].bank = 0; s->tr[t].voice = 0; s->tr[t].trim = 0; }
+    for (int t = 0; t < MAX_TRACKS; t++) { Track *tr = &s->tr[t]; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); memset(tr->sa_slot, 0, sizeof tr->sa_slot); memset(tr->sa_pp, 0, sizeof tr->sa_pp); }      /* nothing out of the song that is open */
 }
 static int project_parse(FILE *f, Project *pr) {
     static char line[40000];
@@ -975,6 +1055,7 @@ static int project_parse(FILE *f, Project *pr) {
     Clip *c = NULL;
     int end = 0, tempo = 0, tracks = 0, rows = 0, declared = 0;
     int place[MAX_TRACKS] = {0};         /* before 1.3: the WAVE sound's place in the bundled list */
+    char inst[MAX_TRACKS][64] = {{0}};   /* the SAMPLER's instrument */
     pr->wave_legacy = 1;
     while (fgets(line, sizeof line, f)) {
         if (++rows > 100000 || (!strchr(line, '\n') && !feof(f))) return -1;
@@ -1004,7 +1085,13 @@ static int project_parse(FILE *f, Project *pr) {
             declared = a[0]; s->track_count = (uint8_t)declared;
         }
         else if (sscanf(line, "swing %d", &a[0]) == 1) { s->swing = (uint8_t)clampi(a[0], 50, 75); }
-        else if (sscanf(line, "duck %d", &a[0]) == 1) { s->duck_src = (uint8_t)clampi(a[0], 0, MAX_TRACKS); }
+        else if (!strncmp(line, "duck ", 5)) {
+            int n = sscanf(line, "duck %d %d %d %d %d %c", &a[0], &a[1], &a[2], &a[3], &a[4], &extra);
+            if (n != 1 && n != 5) return -1;
+            s->duck_src = (uint8_t)clampi(a[0], 0, MAX_TRACKS);
+            s->duck = (Duck){ clampi(a[1], 0, SA_PADS), clampi(a[2], 0, DUCK_ATTACK_MAX),
+                              clampi(a[3], 0, DUCK_HOLD_MAX), n == 1 ? DUCK_RELEASE : clampi(a[4], 1, DUCK_RELEASE_MAX) };
+        }
         else if (sscanf(line, "mark %d %d", &a[0], &a[1]) == 2) {
             if (s->mark_n < MAX_MARKS && (unsigned)a[0] <= 100000000) { s->mark_t[s->mark_n] = a[0] * tk; s->mark_name[s->mark_n] = (uint8_t)clampi(a[1], 0, NMARKNAME - 1); s->mark_n++; }
         }
@@ -1025,7 +1112,7 @@ static int project_parse(FILE *f, Project *pr) {
             int v[40], n = 0; char *p = line + 7, *e;
             while (n < 40) { long x = strtol(p, &e, 10); if (e == p) break; v[n++] = clampi((int)x, 0, 127); p = e; }
             if (n < 6) continue;
-            s->master_vol = v[0]; s->dly_time = v[1]; s->dly_fb = v[2]; s->rev_size = v[3]; s->rev_damp = v[4]; s->comp = v[5]; if (n > 6) s->rec_src = v[6] < 3 ? v[6] : 0;
+            s->master_vol = v[0]; s->dly_time = v[1]; s->dly_fb = v[2]; s->rev_size = v[3]; s->rev_damp = v[4]; s->comp = v[5]; if (n > 6) s->rec_src = v[6] < NREC_SRC ? v[6] : 0;
             if (n >= 9) { s->ret_a = v[7]; s->ret_b = v[8]; }
             if (n >= 13) for (int k = 0; k < 2; k++) { s->fx_type[k] = v[9 + k] < NFX ? v[9 + k] : k; s->fx_p3[k] = v[11 + k]; }      /* 1.3.4 */
             if (n >= 30) { for (int k = 0; k < 8; k++) { s->live_fx[k] = v[13 + 2 * k] < NLIVE ? v[13 + 2 * k] : LIVE_OFF; s->live_set[k] = v[14 + 2 * k]; } s->launch_q = v[29] < NLAUNCHQ ? v[29] : 2; }
@@ -1048,8 +1135,10 @@ static int project_parse(FILE *f, Project *pr) {
             char *p = line + 4; int t = (int)strtol(p, &p, 10);
             if (t >= 0 && t < MAX_TRACKS) {
                 int ar = (int)strtol(p, &p, 10), aw = (int)strtol(p, &p, 10), vo = (int)strtol(p, &p, 10);
-                s->tr[t].voice = vo == 1;                 /* not there = a song from before 1.3.4 */
+                s->tr[t].voice = vo == 1 || vo == SMP_VOICE ? (uint8_t)vo : 0;       /* not there = a song from before 1.3.4 */
                 int tm = (int)strtol(p, &p, 10); s->tr[t].trim = (int8_t)(tm < -48 ? -48 : tm > 24 ? 24 : tm);
+                s->tr[t].bank = vo == 1 && strtol(p, NULL, 10) == 1;
+                if (vo == SMP_VOICE && *p == ' ') snprintf(inst[t], sizeof inst[t], "%s", p + 1);
                 s->tr[t].armed = ar ? 1 : 0;
                 s->tr[t].auto_write = aw ? 1 : 0;
             }
@@ -1091,14 +1180,26 @@ static int project_parse(FILE *f, Project *pr) {
             strcpy(pr->path[a[0]], str);
         } else if (sscanf(line, "clip %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6 && a[0] >= 0 && a[0] < MAX_CLIPS) {
             c = &s->clip[a[0]];
+            int mute = 0;
+            if (sscanf(line, "clip %*d %*d %*d %*d %*d %*d %d", &mute) == 1 && (unsigned)mute > 1) return -1;
             if (c->used || (unsigned)a[1] >= s->track_count || (unsigned)a[2] > CLIP_AUDIO ||
                 (unsigned)a[3] > 100000000 || a[4] <= 0 || a[4] > MAX_CLIP_BARS * BAR_TICKS / tk ||
                 a[5] < -1 || a[5] >= MAX_SAMPLES) return -1;
             memset(c, 0, sizeof *c);
             if (a[0] >= s->clip_top) s->clip_top = (uint16_t)(a[0] + 1);
-            c->used = 1; c->track = a[1]; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->source_len = c->len; c->sample = (int16_t)a[5];
+            c->used = 1; c->muted = (uint8_t)mute; c->track = a[1]; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->source_len = c->len; c->sample = (int16_t)a[5];
             memset(c->lane, LANE_EMPTY, sizeof c->lane);
             c->ed.end = 1; c->ed.stretch = 1;
+            int fz = 0, rg = 0, at = 0;
+            if (c->kind == CLIP_AUDIO && sscanf(line, "clip %*d %*d %*d %*d %*d %*d %*d %d %d%n", &fz, &rg, &at) == 2) {
+                if (fz < 0 || fz > 30000 || rg < 0 || rg > MAX_CLIP_BARS * BAR_TICKS) return -1;
+                c->frozen = fz; c->ring = rg;
+                for (int got = 0; line[at]; at += got) {
+                    int si, pos;
+                    if (c->ndub >= MAX_DUB || sscanf(line + at, " %d:%d%n", &si, &pos, &got) != 2 || (unsigned)si >= MAX_SAMPLES || abs(pos) > MAX_CLIP_BARS * BAR_TICKS) return -1;
+                    c->dub[c->ndub++] = (Dub){ pos, (int16_t)si };
+                }
+            }
         } else if (sscanf(line, "source %d %d", &a[0], &a[1]) == 2 &&
                    a[0] >= 0 && a[0] < MAX_CLIPS && s->clip[a[0]].used) {
             if ((unsigned)a[1] > 65535 / tk) return -1;
@@ -1128,15 +1229,26 @@ static int project_parse(FILE *f, Project *pr) {
             n->q.mode = (uint8_t)a[1];
             n->q.t = (uint16_t)a[2]; n->q.len = (uint16_t)a[3]; n->q.vel = (uint8_t)a[4];
             n->q.applied_t = n->t; n->q.applied_len = n->len; n->q.applied_vel = n->vel;
-        } else if (c && sscanf(line, "n %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4 && c->nnotes < MAX_NOTES) {
+        } else if (c && sscanf(line, "n %d %d %d %d %n", &a[0], &a[1], &a[2], &a[3], &used) == 4 && c->nnotes < MAX_NOTES) {
             if ((unsigned)a[0] > 65535 / tk || (unsigned)a[1] > 65535 / tk) return -1;
             c->notes[c->nnotes++] = (Note){ (uint16_t)clampi(a[0] * tk, 0, 65535), (uint16_t)clampi(a[1] * tk, 1, 65535), (uint8_t)clampi(a[2], 0, 127), (uint8_t)clampi(a[3], 0, 127) };
+            if (line[used]) {
+                if (sscanf(line + used, "%d %d %d %d %d %d %c", &a[4], &a[5], &a[6], &a[7], &a[8], &a[9], &extra) != 6 ||
+                    a[4] < -MICRO_LIMIT || a[4] > MICRO_LIMIT || (unsigned)a[5] > 100 || a[6] < 1 || a[6] > NOTE_HITS ||
+                    (unsigned)a[7] >= NOTE_CONDITIONS || (unsigned)a[8] > 1 || (unsigned)a[9] > 1) return -1;
+                Note *n = &c->notes[c->nnotes - 1];
+                n->micro = a[4]; n->miss = 100 - a[5]; n->repeats = a[6] - 1;
+                n->condition = a[7]; n->accent = a[8]; n->slide = a[9];
+            }
         } else return -1;
     }
     if (ferror(f) || !end || !tempo || !tracks || (declared && tracks != (1 << declared) - 1)) return -1;
     for (int t = 0; t < s->track_count; t++) {              /* a sound's name -> its number today */
         Track *tr = &s->tr[t];
-        if (tr->engine > ENG_PLUCK) tr->wave = 0;
+        if (tr->engine > ENG_PLUCK) { tr->wave = 0; tr->wsound = 0; memset(tr->wmiss, 0, sizeof tr->wmiss); }
+        if (tr->voice == SMP_VOICE && tr->engine != ENG_SAMPLER) tr->voice = 1;
+        if (smp_track(tr) && inst[t][0]) { int i = sounds_find(inst[t]); if (i >= 0) tr->wsound = (uint16_t)(i + 1); else snprintf(tr->wmiss, sizeof tr->wmiss, "%s", inst[t]); }
+        if (tr->engine > ENG_PLUCK) continue;
         if (place[t] >= 0) snprintf(tr->wmiss, sizeof tr->wmiss, "%s", wave_factory_name(tr->engine <= ENG_PLUCK ? tr->engine : 0, place[t]));
         int i = wave_preset_find(tr->wmiss);
         if (i >= 0) { tr->wsound = (uint16_t)(i + 1); memset(tr->wmiss, 0, sizeof tr->wmiss); }
@@ -1151,6 +1263,7 @@ static int project_parse(FILE *f, Project *pr) {
         Clip *cl = &s->clip[i];
         if (!cl->used) continue;
         if (cl->track >= s->track_count || (cl->sample >= 0 && !pr->path[cl->sample][0])) return -1;
+        for (int k = 0; k < cl->ndub; k++) if (!pr->path[cl->dub[k].sample][0]) return -1;
         song_sort_notes(cl);
     }
     return 0;
@@ -1215,7 +1328,11 @@ int song_load(const char *path) {
     }
     song_unlock(); audio_unlock();
     for (int i = 0; i < MAX_SAMPLES; i++) if (pr->path[i][0]) sample_decode(i, pr->path[i]);
-    kits_sync();                              /* its drum kits: it may play or be exported at once */
+    int lost = 0;                             /* a freeze file is gone: the notes are still here, so play them */
+    for (int i = 0; i < g_song.clip_top; i++) { Clip *c = &g_song.clip[i]; if (c->used && c->frozen && (c->sample < 0 || !g_samples[c->sample].data)) lost += clip_thaw(i); }
+    for (int i = 0; i < MAX_SAMPLES; i++) if (g_samples[i].path[0] && freeze_idle(i)) sample_drop(i);
+    if (lost) ui_toast("%d frozen clip%s without audio: playing the notes", lost, lost > 1 ? "s" : "");
+    kits_sync(); sounds_sync(1);              /* its drum kits and instruments: it may play or be exported at once */
     free(pr);
     audio_clips_refresh();
     cmd_send((Cmd){ CMD_TEMPO, 0, 0, 0, g_song.bpm });
@@ -1258,7 +1375,7 @@ static void file_name_safe(char *dst, int n, const char *src) {
 }
 
 #define EXP_BLOCK 1024
-int export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_t t1, int *nstems) {
+static int export_run(const char *mix_path, const char *stem_dir, const uint8_t *mask, int32_t t0, int32_t t1, int tail, int *nstems) {
     enum { NST = MAX_TRACKS + 2 };
     FILE *mf = NULL, *sf[NST] = { 0 };
     float *sb[NST] = { 0 }, peak[NST] = { 0 };
@@ -1285,9 +1402,10 @@ int export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_
         audio_lock();
         int met = atomic_load(&g_play.metronome);
         audio_offline_start(t0);
+        audio_render_only(mask, -1, NULL);                     /* also: once from t0 to t1, even with the loop on */
         if (stem_dir) audio_stem_taps(sb);
         double spt = 60.0 * g_rate / (g_song.bpm * TPB);
-        long total = (long)((t1 - t0) * spt) + g_rate * 2;     /* + 2 s for tails */
+        long total = (long)((t1 - t0) * spt) + tail;
         float buf[2 * EXP_BLOCK]; int16_t pcm[2 * EXP_BLOCK];
         int chunks = 0;
         while (done < total) {
@@ -1320,5 +1438,35 @@ int export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_
         free(sb[i]);
     }
     return fail ? -1 : 0;
+}
+int export_render(const char *mix_path, const char *stem_dir, int32_t t0, int32_t t1, int *nstems) { return export_run(mix_path, stem_dir, NULL, t0, t1, g_rate * 2, nstems); }   /* + 2 s for tails */
+int export_region(const char *path, const uint8_t *mask, int32_t t0, int32_t t1, int tail) { return export_run(path, NULL, mask, t0, t1, tail, NULL); }
+int song_render(const uint8_t *mask, int32_t t0, int32_t t1, int dry_track, int tail, float **out, int *frames) {
+    double len = (t1 - t0) * (60.0 * g_rate / (g_song.bpm * TPB));
+    *out = NULL; *frames = 0;
+    if (len < 1 || len > (double)g_rate * SAMPLE_MAX_SEC) return -1;
+    int body = (int)ceil(len), total = body + tail, done = 0, last = 0;
+    float *o = calloc((size_t)total * 2, sizeof(float)), mix[2 * EXP_BLOCK], peak = 0;
+    if (!o) return -1;
+    audio_lock();
+    int met = atomic_load(&g_play.metronome);
+    audio_offline_start(t0);
+    for (int chunks = 0; done < total; ) {
+        int n = total - done < EXP_BLOCK ? total - done : EXP_BLOCK;
+        audio_render_only(mask, dry_track, dry_track < 0 ? NULL : o + 2 * (size_t)done);
+        audio_render(mix, n);
+        if (dry_track < 0) memcpy(o + 2 * (size_t)done, mix, sizeof(float) * 2 * n);
+        for (int i = 0; i < 2 * n; i++) { float a = fabsf(o[2 * (size_t)done + i]); if (a > peak) peak = a; if (a > 1e-4f) last = done + i / 2 + 1; }
+        done += n;
+        if (done >= body && done - last > g_rate) break;       /* a second of silence after the end: nothing more comes */
+        if (g_export_progress && (++chunks & 63) == 0) g_export_progress((double)done / total);
+    }
+    audio_offline_end(met);
+    audio_unlock();
+    if (peak < 1e-4f) { free(o); return -2; }
+    *frames = last > body ? last : body;
+    if (tail && *frames == total) for (int i = 0, f = g_rate / 50; i < f && i < tail; i++) { float g = (float)i / f; o[2 * (size_t)(total - 1 - i)] *= g; o[2 * (size_t)(total - 1 - i) + 1] *= g; }
+    *out = o;
+    return 0;
 }
 int export_wav(const char *path, int32_t t0, int32_t t1) { return export_render(path, NULL, t0, t1, NULL); }

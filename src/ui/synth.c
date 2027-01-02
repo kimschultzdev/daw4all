@@ -488,10 +488,11 @@ static void sa_knobs(int i, int x, int y, int w, int h, const Track *tr, Col c) 
     if (focus == i) { rbox(x + p + bank * cell, cy - kr - p, 4 * cell, 2 * kr + 2 * th + 2 * p, u / 5, alpha(ACCENT, 30)); frame(x + p + bank * cell, cy - kr - p, 4 * cell, 2 * kr + 2 * th + 2 * p, 1, ACCENT); }
     const Track *ch = &g_song.tr[g_ui.track]; const int own = track_kit(ch) && g_ui.sa_scope;
     for (int k = 0; k < n; k++) {
-        int cx = x + p + cell * k + cell / 2, q = par[k] == P_PAN ? SAP_PAN : sa_pp_index(par[k]), set = own && q >= 0 && ch->sa_pp[g_ui.sa_pad][q], ax = -1;
+        int cx = x + p + cell * k + cell / 2, q = par[k] == P_PAN ? SAP_PAN : sa_pp_index(par[k]), set = par[k] >= SMP_PP ? ch->sa_pp[g_ui.sa_pad][par[k] - SMP_PP] : own && q >= 0 && ch->sa_pp[g_ui.sa_pad][q], ax = -1;
         for (int j = 0; j < 4; j++) if (hb + j < 6 && hot[hb + j] == par[k]) ax = j;
+        const int val = par[k] >= SMP_PP ? smp_slice_get(tr, g_ui.sa_pad, par[k] - SMP_PP) : tr->p[par[k]];
         char vb[24], nm[24]; snprintf(nm, sizeof nm, "%s%s", synth_param_label(par[k]), set ? " *" : "");
-        knob(cx, cy, kr, tr->p[par[k]] / 127.f, set ? ACCENT : c, nm, synth_param_text(tr, par[k], vb, sizeof vb), ax >= 0, 0);
+        knob(cx, cy, kr, val / 127.f, set ? ACCENT : c, nm, synth_param_text(tr, par[k], vb, sizeof vb), ax >= 0, 0);
         if (ax >= 0) axis_tag(cx + kr + th / 2 + 2, cy - kr, ax, ACCENT);
         ui_input_add(&g_ui_input, (UiControl){ .rect = { cx - cell / 2, cy - kr, cell, kr * 2 + 2 * th + p }, .id = UI_CTL_SYNTH_KNOB_BASE + par[k] });
     }
@@ -722,10 +723,12 @@ static void draw_adsr(int x, int y, int w, int h, const Track *tr, int stage, in
  * Faceplate, wavetable/filter display, eight macro knobs, the envelope and the
  * stick assignment. No effects: the mixer's two sends handle that.
  * Rows (g_ui.syn_row): 0 instrument, 1 preset, 2-3 knobs, 4 envelope, 5 sticks. */
+#include "sampler.c"
 static void draw_synth(void) {
     SDL_Rect b = g_lay.body;
     int u = g_lay.u, p = g_lay.pad, t = g_ui.track;
     const Track *tr = &g_song.tr[t];
+    synth_focus();
     /* 1.25: THIS PAD mode on a kit: draw the pad's values (its own, else the channel's) */
     static Track view;
     int padm = track_kit(tr) && g_ui.sa_scope, pd = g_ui.sa_pad;
@@ -747,7 +750,7 @@ static void draw_synth(void) {
     ui_input_add(&g_ui_input, (UiControl){ .rect = { fx, fy, fw / 2, fh }, .id = UI_CTL_SYN_PLUGIN });
     ui_input_add(&g_ui_input, (UiControl){ .rect = { fx + fw / 2, fy, fw - fw / 2, fh }, .id = UI_CTL_SYN_PRESET });
     int plug = plg_of(tr), pcat = plg_track_cat(tr);
-    snprintf(s, sizeof s, "%s", e == ENG_SA ? (track_kit(tr) ? "DRUMS" : "KEYS") : plug == PLG_WAVE && pcat ? plg_cat_name(plug, pcat) : CAT_NAME[cat]);
+    snprintf(s, sizeof s, "%s", e == ENG_SA ? (track_kit(tr) ? "DRUMS" : "KEYS") : (plug == PLG_WAVE || smp_track(tr)) && pcat ? plg_cat_name(plug, pcat) : CAT_NAME[cat]);
     int cw = (int)text_w(F_BOLD, S_SM, s) + u / 2;
     rbox(fx + u / 2, fy + p + 2, cw, text_h(S_SM) + 2, 3, cc);
     text(F_BOLD, S_SM, fx + u / 2 + u / 4, fy + p + 2, BG, s);
@@ -769,7 +772,7 @@ static void draw_synth(void) {
     if (wv && tr->wmiss[0]) snprintf(full, sizeof full, "Sound not found: %s. Playing INIT until its file is back in the wave folder or you pick another.", tr->wmiss);
     text_wrap2(F_SEMI, S_SM, fx + u / 2, fy + p * 2 + text_h(S_LG), fw - u, mixc(TEXT, DIM, 0.4f),
                wv && tr->wmiss[0] ? full : wv ? "The full wave4all engine. Every sound brings its own eight controls; the rest of it is inside the preset."
-                  : plug == PLG_WAVE ? full : plugin_blurb(e));
+                  : plug == PLG_WAVE ? full : smp_track(tr) ? smp_about(tr) : plugin_blurb(e));
     if (g_ui.syn_row == 0) frame(fx, fy, fw, fh, 2, ACCENT);
     if (g_ui.syn_row == 1) hline(fx + fw - u / 2 - (int)text_w(F_BOLD, S_MD, s), fy + p + text_h(S_MD) + 1, (int)text_w(F_BOLD, S_MD, s), ACCENT);
     /* wavetable + filter display */
@@ -777,6 +780,7 @@ static void draw_synth(void) {
     if (vis_h < u * 3) vis_h = u * 3;
     if (vis_h > u * 5) vis_h = u * 5;
     int vy = fy + fh + p;
+    if (smp_track(tr)) { draw_sampler_surface(b.x + p, vy, b.w - 2 * p, b.y + b.h - vy - p, tr, cc); return; }
     if (e == ENG_SA) { draw_sample_surface(b.x + p, vy, b.w - 2 * p, b.y + b.h - vy - p, tr, cc); return; }
     if (e <= ENG_PLUCK) {
         int wave_h = b.y + b.h - vy - p;
@@ -903,8 +907,8 @@ static void draw_plugins(void) {
         text_wrap2(F_SEMI, S_SM, tx, ty, fw - u, DIM, "Change one of these to another plugin, or raise WAVE4ALL CHANNELS in SETTINGS > SONG.");
     }
     static const char *ABOUT[NPLG] = { "wave4all wavetable engine. Heavier on the CPU.", "Light wavetable engine. Works on every channel.",
-        "Drum kits and pitched samples.", "Plays one audio file.", "Sends this channel's notes to MIDI OUT." };
+        "Drum kits and pitched samples.", "Recorded and made instruments, loops, and your own files.", "Sends this channel's notes to MIDI OUT." };
     if (plug == PLG_WAVE && tr->wave && tr->wmiss[0]) snprintf(s, sizeof s, "Sound not found: %s. Playing INIT until you pick another.", tr->wmiss);
-    else snprintf(s, sizeof s, "%s", ABOUT[plug]);
+    else snprintf(s, sizeof s, "%s", plug == PLG_SAMPLER && smp_track(tr) ? smp_about(tr) : ABOUT[plug]);
     text_fit(F_SEMI, S_SM, x + u / 2, y + h - blurb_h + p, w - u, mixc(TEXT, DIM, 0.3f), s);
 }

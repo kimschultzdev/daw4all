@@ -1,6 +1,50 @@
 # Changelog
 
+## 1.4.1 (in development)
+
+- New settings page RENDER: EXPORT AS WAV, TO SAMPLER, TO DRUM PAD, BOUNCE IN PLACE, FREEZE / UNFREEZE and REMOVE LAST OVERDUB. They work on the marked clips or the one under the cursor; the first three also on the loop range.
+- FREEZE keeps the notes, the lanes, the link and the channel strip. The release of a sound rings on past the end of the clip, and a frozen kick still triggers DUCK. A tempo change or a missing file brings the notes back.
+- RECORD SOURCE: ARMED CHANNELS records up to 16 channels at once, each into its own muted audio channel. The 3 minutes of recording time are shared between them.
+- Audio takes over an audio clip become overdubs (up to 6 on a clip), in files of their own. Going round the loop, passes are added (OVERDUB) or replaced (REPLACE). Takes without room go to a new channel.
+- Recordings are saved as 32-bit float WAV.
+- Fixed: exporting with the loop on repeated the loop instead of writing the song.
+- Fixed: REC could use the record source of the song that was open before.
+- Fixed: a note on the edge of an audio block could play twice, 6 dB too loud. This happened in songs with swing (1.3.4 and 1.3.5 too) and in every song in 1.4.0. Older swung songs lose those accidental double hits; nothing else in them changes.
+
+## 1.4.0 (in development)
+
+- ROLL: per-note timing, chance, ratchets, conditions, accent and slide. MIDI export renders the first pass.
+- MIX: trigger DUCK from a single pad such as the kick, or the entire source channel. Adjust attack, hold and release.
+- GEN: set Euclidean hits and rotation for each STEP SEQUENCER lane using its existing independent length.
+
+- Includes the 1.3.5 work below, including the sound library, compatibility settings and WAVE4ALL selection fix.
+- ARRANGE: mute individual audio and MIDI clips without deleting notes or muting linked copies. Undo, redo, playback and MIDI export respect clip mute.
+
+## 1.3.5
+
+- New selections use individual factory settings for 87 WAVE4ALL sounds, 96 LITE sounds and the four pitched SAMPLE4ALL instruments. Tighter bass retriggers, shorter stabs and more velocity contrast. The original WAVE4ALL files, names and order are unchanged. An edited patch with the same name keeps its own settings.
+- Songs from 1.3.4 and earlier keep the original WAVE4ALL voicing and the original 18 recorded kits. LITE and pitched SAMPLE4ALL store their settings directly. Step away and back on the preset name to use the new version. Old and new tracks can coexist.
+- SAMPLE4ALL: 2,718 revised takes across all 84 kits. MINIMAL leaves space for a rolling bass; GABBER holds its distorted tail longer than HARD TECHNO. DEEP HOUSE keeps a softer high end. The crash and ride tails are preserved.
+- SAMPLER: 98 instruments revoiced. Centered bass fundamentals, individual attacks and releases, shorter stabs and subtle balance changes in the 13 original loops. The six existing break presets are unchanged.
+
+- SAMPLER: a new engine (`src/sampler.c`). Zones by key and velocity, alternating takes, loops with crossfade or ping-pong, up to 16 slices, two envelopes, four filter types with drive, an LFO with four targets, legato and glide.
+- SAMPLER: 104 instruments in 12 categories (`port/daw4all/sounds/`, 891 zones, 115 MB as FLAC). 49 recorded instruments, 36 designed or layered sounds, 13 original drum loops and six existing breaks (`tools/sounds/`). `index.txt` lists keys, strengths and settings; every instrument has a measured level.
+- SAMPLER: six classic breaks in LOOPS, two bars in sixteen slices each: AMEN BREAK 1-2 and 3-4, THINK, FUNKY DRUMMER, APACHE and IMPEACH. They are replayed with CC0 drum recordings at up to 36 strengths, on the patterns GEN BREAKBEAT has (`tools/sounds/breaks.py`). Nothing is taken from the records. A new slice stops the one before.
+- The preset menu no longer jumps over a plugin. Building a WAVE4ALL engine takes about a second on the R36, and that second counted as holding the button. A held button now repeats from the end of its action, and one engine is built ahead in the background, so WAVE4ALL opens without the wait.
+- SAMPLER: stepping through the presets plays each one long enough to know it (up to 2.5 seconds, effects up to 8, it was a third of a second) and at a key inside its real range. The last sound stops when the next name is shown, and the next presets are read ahead.
+- SAMPLER: the recorded instruments start with the key; noise and silence before the note are gone.
+- SAMPLER: a page of its own, with the recording, start, end and loop marks, the keys and their recordings, or sixteen slice pads. Gamepad, mouse and touch.
+- SAMPLER: songs keep the instrument by name, so the library can grow. Older songs keep the old sampler, bit for bit.
+- SAMPLE4ALL (sample4all 1.3): 66 new kits, 84 in all, 124 MB as FLAC plus 18 MB for the legacy bank, and categories in the menu: TECHNO, HARD, HOUSE, HIP HOP, TRAP, BREAKS, ACOUSTIC, MACHINES, EIGHTIES, WORLD, KEYS. Every kit keeps its number.
+- SAMPLE4ALL: new crash and ride in every kit. They ring out for up to 4 seconds, get darker while they do, and no longer stop in the middle; the acoustic ones have two strengths.
+- Memory: kits and instruments that no channel uses leave the memory when a limit is passed. On 1 GB of RAM the limits are 72 MB for kits and 160 MB for instruments.
+- While the preset menu is open, only the kits next to the selected one are read ahead, not all of them.
+- Fixed: a song opened after another one could inherit that song's own samples on SAMPLE4ALL and SAMPLER channels.
+- Docs: `sampler_settings` in `docs/daw4all.json`; the SAMPLER fields in `docs/song-format.json`; every source of a recording in `port/daw4all/licenses/RECORDINGS.txt`.
+
 ## 1.3.4
+
+Not published on its own: 1.3.5 is the first download with these changes.
 
 - LITE: new voice in `src/lite/`. 24 wavetables of 8 frames, band-limited per octave; up to 8 unison copies per oscillator; sub, noise, FM; a four-stage zero-delay ladder with saturation at twice the sample rate, 9 filter types; amp and filter envelopes; two LFOs with 6 targets, Hz or note lengths; pitch and position envelopes; chorus; glide. 96 sounds, 16 per bank, from `src/lite/presets.json`.
 - LITE: songs from before 1.3.4 keep the old voice and the old sound settings (`voice` in the song's `arm` line). They render the same samples as 1.3.1.

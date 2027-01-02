@@ -60,7 +60,7 @@ static void draw_strip(int ch, int x, int w) {
     char s[48];
     for (int i = 0; i < n; i++) {
         int r = rows[i], on = sel && g_ui.mix_row == r, axis = -1;
-        if (sel) for (int k = 0; k < 4; k++) if (q[k] == r) axis = k;
+        if (sel && mix_duck_button() < 0) for (int k = 0; k < 4; k++) if (q[k] == r) axis = k;
         const uint8_t *ref = mix_ref(ch, r);
         if (is_fx && r == MIX_FX_TYPE) {                       /* which effect: its name, over two lines if it has two words */
             int ty = g_song.fx_type[k_fx], bh = th * 2 + p * 2; const char *nm = FX_NAME[ty], *sp = strchr(nm, ' ');

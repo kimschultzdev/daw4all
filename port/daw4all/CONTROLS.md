@@ -74,6 +74,14 @@ Then **A arm · B delete · X add · Y copy · hold SELECT + up/down move the ch
 Hold SELECT and use the left stick for channel height and bar zoom.
 A new song starts with 4 channels; there can be up to 16, with 1024 clips of up to 512 notes each. Mute/Solo, ARM and meters are on every header.
 
+**ROLL / NOTES:** On a note, hold A and tap Y to cycle MICRO, CHANCE, RATCHET, WHEN, ACCENT and SLIDE. With A held, B decreases or disables; X increases or enables. Slide connects to the next pitch on a mono voice. Exported MIDI plays the first pass.
+
+**GEN / STEP SEQUENCER:** Pick a lane in the grid, then B and Left to focus its knobs. Set LENGTH with L2/R2. Tap X on the knobs to switch banks, then Down to HITS or ROTATION. Turning either replaces the active on/off pattern in that lane. Shortening LENGTH hides later steps without deleting them. X in the grid still mutes.
+
+**MIX / DUCK:** Tap A to pick the source. Hold A on DUCK and flick LX to select the whole channel, kick or another pad; recenter between steps. LY adjusts attack, RX hold and RY release. On a destination, A + D-pad sets depth. Muting the source stops pad triggers; a zero fader still triggers.
+
+**Mute a clip:** Hold A first, then SELECT and tap L3. Repeat to unmute. This affects only the clip under the cursor, not its linked copies. Older versions ignore clip mute.
+
 **Split at the playhead:** SELECT + L1 splits the selected clip at the nearest 1/16; hold A + L3 remains available for the existing split shortcut. MIDI notes across the cut are shortened; audio gets 3 ms fades; a linked clip is cut in every copy. One undo step.
 **Crop to loop:** SELECT + R1 keeps only the selected clip's overlap with the current song loop range. Notes and automation outside the range are removed; the action is undoable.
 **Song markers:** hold A + R3 puts a marker on the playhead's bar (INTRO, then the name
@@ -145,7 +153,7 @@ three, up from the top returns to ENGINE.
 ## SYNTH · sample4all
 
 1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLE4ALL** in the PLUGIN column, then a kit
-   (DRUM KITS) or a playable sound (PITCHED). FN + L2/R2 or left/right on the top row's second line also step through them.
+   (TECHNO to WORLD) or a playable sound (KEYS). FN + L2/R2 or left/right on the top row's second line also step through them.
 2. Below the name the page has five panels. The d-pad moves between them and the lit one has the sticks:
    **PADS** (a kit's 16 pads, or a keyboard for pitched sounds) · **SAMPLE** (TUNE, START, LENGTH, REVERSE, MODE) ·
    **ENVELOPE** (ATTACK, DECAY, SUSTAIN, RELEASE) · **TONE / LEVEL** (TONE, GAIN, VELOCITY, PAN) · the row of buttons.
@@ -163,13 +171,39 @@ three, up from the top returns to ENGINE.
 Replacements are saved with the song by file path, so keep those files in place. Missing files fall back to the factory
 sound and can be relinked in SETTINGS > SONG. Imports use the first three minutes and share the song's 48 audio files.
 
+## SYNTH · SAMPLER
+
+1. On any channel open SYNTH, press **A** on the top row, pick **SAMPLER** in the PLUGIN column, then a category: PIANO, ORGAN,
+   STRINGS, BRASS, WINDS, GUITAR, MALLETS, BASS, CHORDS, VOICE, LOOPS, FX, or YOUR FILES (the audio files of the song).
+2. **SAMPLE FILE** (bottom row), or X anywhere, opens the browser: a WAV, MP3 or FLAC becomes the instrument.
+3. The d-pad moves between the panels and the lit one has the sticks. A shows the next knobs, B gives the four knobs under
+   the sticks back to the sound, hold A + d-pad turns two of them, Y plays a note.
+4. **PLAY AS** (bottom row, A switches):
+   - **KEYBOARD**: the recording over the keys, as long as a key is held. LOOP repeats the green part: OFF, FORWARD or PING-PONG.
+   - **ONE SHOT**: every note plays to the end, however short it is.
+   - **SLICES**: the recording in up to 16 parts, one per key from C2, on sixteen pads.
+5. **SAMPLE**: START, END, LOOP, LOOP START, LOOP END and CROSSFADE, which blends the end of the loop into its start.
+   The white line is the newest note. Gray is what does not play.
+6. **KEYS**: every box is one recording, its keys across and how hard you play upwards. Hold A + d-pad picks a key and plays it
+   (up and down an octave). The sticks turn TUNE, FINE, REVERSE and PAN.
+7. **SLICES**: hold A + d-pad or L2 / R2 picks a slice and plays it. CUT sets where the parts begin: 16 ATTACKS, 16 EVEN,
+   8 ATTACKS or 8 EVEN. The SAMPLE panel then belongs to that slice: START, LENGTH, TUNE, GAIN, PAN, REVERSE. A dot marks a
+   slice with settings of its own.
+8. **ENVELOPE**: A changes between loudness and filter. **FILTER**: CUTOFF, RESO, ENV, DRIVE, TYPE, VELO. **LFO**: RATE, AMOUNT,
+   TO (PITCH, FILTER, LEVEL or PAN), FADE IN, and GLIDE.
+9. **VOICES**: POLYPHONIC, ONE AT A TIME, or LEGATO (a new note slides over without starting again).
+
+With the mouse or a finger: drag the marks in the recording, click the keys, the pads and the buttons.
+Instruments are read when you pick them, and the name of the instrument is saved in the song. If its file is missing the channel
+is silent, says which one it needs, and keeps the name. Songs from before 1.3.5 keep the old sampler until you pick a sound for it.
+
 ## SYNTH · wave4all, LITE and other instruments
 Each channel has its own instrument, saved with the song:
 
 - **WAVE4ALL LITE** — the built-in synth, light enough for every channel: 96 sounds.
 - **WAVE4ALL** — the full wave4all engine, 87 sounds: richer and much heavier. SETTINGS > SONG > **WAVE4ALL CHANNELS**
   sets how many channels can use it at once (default 3, up to 8; on the R36 keep it at 3 or less).
-- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — a file from the song · **MIDI** — channels 1-16.
+- **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — 104 instruments, or a file of your own (below) · **MIDI** — channels 1-16.
 
 **Left/right** on the first row changes the instrument, on the second row the sound. **A** on either opens the preset menu.
 
@@ -309,10 +343,36 @@ its MIX strip) adds a stick -> parameter pair and arms it. While recording, stic
 written into the clip under the playhead, or into the channel's AUTOMATION lane where it
 has no clip. MATRIX changes the source, destination and amount.
 
+## RENDER: clips and ranges to audio
+**START + X**, then **R1** to RENDER. Up/down picks a row, **A** does it. It works on the marked clips (hold A + R1 in
+ARRANGE), else on the clip under the cursor. Playback stops while it renders; undo takes everything back.
+
+| Row | Does |
+|---|---|
+| SOURCE | Left/right: CLIPS or LOOP RANGE (all channels). For the next three rows |
+| EXPORT AS WAV | Into `renders/`. Clips get 2 s for their echoes; the loop range has exactly its length, so it loops |
+| TO SAMPLER | The sound, with effects, on a new SAMPLER channel. C4 plays it at its own pitch |
+| TO DRUM PAD | Left/right picks the pad. Uses this channel's kit, else the first kit, else a new one |
+| BOUNCE IN PLACE | Each clip becomes an audio clip on its channel, without the notes |
+| FREEZE / UNFREEZE | Each clip plays as audio and keeps its notes. Saves CPU; EQ, fader, sends and DUCK stay live |
+| REMOVE LAST OVERDUB | Takes the newest overdub off the clip |
+
+A frozen clip can be moved, copied and muted. To edit it, unfreeze it. Changing the tempo unfreezes it. CHANCE and WHEN
+are fixed as they fall in the first pass. Renders are at most 3 minutes, except EXPORT. Freeze files are in
+`data/recordings/`; if one is missing, the clip plays its notes.
+
 ## Recording settings
 **SETTINGS > RECORD** is the one place for this. `RECORD SOURCE` can be:
 NOTES + STICKS (pads / MIDI notes, quantised to 1/16, and stick moves),
-THE MIX (resample the master into a new audio clip) or AUDIO INPUT (microphone / line in).
+THE MIX (resample the master into a new audio clip), AUDIO INPUT (microphone / line in) or ARMED CHANNELS.
+
+**ARMED CHANNELS** records every armed channel by itself, after its fader and before the effect returns. Each becomes an audio
+channel of its own, muted so nothing plays twice. The 3 minutes are shared: four channels get 45 seconds each.
+
+**Overdubs:** AUDIO INPUT over an audio clip that covers the take adds a layer and never changes the clip's own audio. With the
+loop on, every pass is added (LOOP RECORDING: OVERDUB) or replaces the one before (REPLACE). Take the last layer off with
+undo or RENDER > REMOVE LAST OVERDUB. CHOP TO PADS and the CUT settings use the clip's own audio: BOUNCE IN PLACE first
+to include the overdubs.
 A channel must be **armed** (R on its mixer strip) to record notes or stick automation.
 Turning REC on arms the current channel if none is armed. Add an automation mapping with
 A or X on the strip (or map it in MATRIX). With a MATRIX slot whose source is a stick,
@@ -334,9 +394,10 @@ SETTINGS opens on **SONG**. **L1 / R1** switch categories:
 - **SONG** — save/load slots, new, demo, export WAV, export stems, export / import MIDI file, tempo, key, swing (song and current
   channel), synth engine, AUDIO BUFFER (256 / 512 / 1024 frames from the next start, with a
   "late" counter), walkthrough, about.
-- **RECORD** — `RECORD SOURCE` (NOTES + STICKS / THE MIX / AUDIO INPUT), count-in, loop
+- **RECORD** — `RECORD SOURCE` (NOTES + STICKS / THE MIX / AUDIO INPUT / ARMED CHANNELS), count-in, loop
   recording (OVERDUB / REPLACE), record quantise and what each does.
   This is where to check or change the source that AUTO selects.
+- **RENDER** — clips and ranges to audio, freeze, overdubs: see above.
 - **THEME** — how it looks. **THEME**: DAW DARK, MIDNIGHT, FOREST, MONO, SUNSET, DAW LIGHT, PAPER, DAYLIGHT, NEON, LAVENDER, OCEAN, EMBER, NORDIC, VAPOR, TERMINAL, AMBER, BLACK, COLOUR SAFE, SAKURA, MATCHA.
   **UI SIZE**: from 25 to 200 %, as far as the screen allows. Small shows more channels, bars and notes at once, big reads from further away.
   **SPLIT VIEW**: on a big screen, or with a small UI SIZE, ARRANGE (or PERFORM) stays on top and the page you work on is below.

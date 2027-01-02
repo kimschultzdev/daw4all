@@ -86,7 +86,9 @@ static void stage_steps(const GenView *g, SDL_Rect a, Col c, int inside) {
     int from = inside ? g_ui.gen_step / 16 * 16 : 0;
     if (inside) snprintf(s, sizeof s, "STEPS %d-%d", from + 1, from + 16);
     else snprintf(s, sizeof s, "%d TRACKS", S4AV_TRACKS);
-    stage_title(a, c, s, g->info);
+    const char *hint = g->info;
+    if (!inside && g_ui.gen_row == 1) hint = v->kpage == 1 ? "X: LENGTH" : "X: EUCLID";
+    stage_title(a, c, s, hint);
     for (int i = 0; i < S4AV_TRACKS; i++) {
         int y = top + i * rh, bh = rh - 8, sel = i == (inside ? g_ui.gen_trk : v->sel), mute = v->tr[i].mute;
         int len = v->tr[i].len ? v->tr[i].len : 16, pos = v->play_live[i] ? v->play_pos[i] : -1;

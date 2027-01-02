@@ -13,7 +13,36 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.3.4
+## 1.4.1 (in development)
+
+Clips and ranges become audio. Everything is on one page: **START + X, then R1 to RENDER**.
+- **FREEZE** plays a clip as audio and keeps its notes, which takes most of the load of a WAVE4ALL channel away. The
+  channel's EQ, fader, sends and DUCK stay live. UNFREEZE brings the notes back.
+- **BOUNCE IN PLACE**, **TO SAMPLER** and **TO DRUM PAD** turn clips into an audio clip, an instrument or a pad.
+- **EXPORT AS WAV** writes the marked clips, or exactly the loop range.
+- **Recording:** ARMED CHANNELS records each armed channel into an audio channel of its own. Recording the audio input over
+  an audio clip makes an overdub, which can be taken off again.
+
+## 1.4.0 (in development)
+
+This version includes the 1.3.5 instruments, factory voicings, older song support and WAVE4ALL browser fix described below.
+- **ROLL:** Hold A on a note and tap Y to choose timing, chance, ratchet, condition, accent or slide. Adjust with B/X while holding A.
+- **GEN:** On the STEP SEQUENCER knobs, X switches to Euclidean hits and rotation for the selected lane.
+- **MIX:** Hold A on DUCK to choose a trigger pad and shape attack, hold and release with the sticks.
+- **ARRANGE:** Hold A first, then SELECT and tap L3 to mute or unmute just one clip. Linked copies keep playing.
+
+## 1.3.5
+
+- **SAMPLER is an instrument now.** 104 instruments in 12 categories: pianos, organs, strings, brass, winds, guitars, mallets, basses,
+  chords, voices, 19 loops cut into slices, and effects. The classic breaks (AMEN, THINK, FUNKY DRUMMER, APACHE, IMPEACH) are replayed
+  on our own drums: the patterns, not the records. Recorded at several pitches and strengths, or made for daw4all.
+- **A new SAMPLER page:** the recording with its start, end and loop points, the keys with every recording on them, envelopes for
+  loudness and filter, a filter and an LFO. KEYBOARD, ONE SHOT or SLICES; your own files work the same way.
+- **66 new drum kits, 84 in all,** in ten categories from TECHNO and HARD to ACOUSTIC and WORLD.
+- **Memory:** kits and instruments are read when you pick them and go again when nothing uses them.
+- Songs you already have sound the same. The download is larger: about 250 MB of recordings.
+
+Everything new in 1.3.4, which had no download of its own, comes with it:
 
 - **New WAVE4ALL LITE sound engine.** 24 wavetables, a 24 dB ladder filter with 9 types, FM, two envelopes, two LFOs, chorus and
   glide, and 96 new or remade sounds. Songs you already have keep the old voice and sound the same.
@@ -22,7 +51,7 @@ other size the handheld reports (landscape or portrait).
   flanger, phaser, drive, bit crush, gated reverb, resonator, auto pan and LFO filter.
 - **PERFORM:** choose the live effect on each stick direction, hold a stick with L3 / R3, set when clips launch, loop and pads on screen.
 - **MATRIX** starts with one row and takes as many routes as there are sources and settings.
-- **Drums:** all 18 SAMPLE4ALL kits are new, in stereo, with soft and hard hits and repeats that differ. On a kit, every GEN engine now plays drums with every note. Older songs keep their kits. To get the new one, open SYNTH, go down to the kit's name and step left, then right; choosing the same kit in the preset menu keeps the old one.
+- **Drums:** all 18 older SAMPLE4ALL kits are new, in stereo, with soft and hard hits and repeats that differ. On a kit, every GEN engine now plays drums with every note. Older songs keep their kits. To get the new one, open SYNTH, go down to the kit's name and step left, then right; choosing the same kit in the preset menu keeps the old one.
 - **SYNTH:** new pages for LITE, SAMPLE4ALL and WAVE4ALL. On WAVE4ALL every control you see now changes the sound.
 - **GEN:** GATE for MELODY, ALEATORIC, PARTICLES and HARMONY.
 - **Faster:** on one core the demo song renders 28 % faster than in 1.3.0, and three WAVE4ALL channels 52 % faster (measured on an Apple M1).
@@ -91,8 +120,8 @@ The first numbered release. Highlights:
   velocity and legato tools, audio editing with chop to pads, 64 undo steps
   with a history view.
 - **Sound:** a light wavetable synth (LITE, 72 presets) and wave4all (WAVE),
-  sample4all with 18 drum kits (stereo, velocity layers, alternating takes) and 4 pitched instruments (per-pad settings),
-  a sampler and MIDI OUT. seq4all's generators (GEN) play any channel and
+  sample4all with 84 drum kits (stereo, velocity layers, alternating takes) and 4 pitched instruments (per-pad settings),
+  a sampler with 104 instruments and MIDI OUT. seq4all's generators (GEN) play any channel and
   PRINT what they played into clips.
 - **Mix:** compressor, ducking, 3-band EQ, two sends (delay, reverb), master
   compressor; automation lanes and a modulation matrix.
@@ -101,7 +130,7 @@ The first numbered release. Highlights:
 - **In and out:** WAV export, stems, MIDI file export and import, recording
   from the mix or the audio input.
 
-**Engines inside:** seq4all 0.11 (GEN), wave4all 0.1 (WAVE) and sample4all 1.2
+**Engines inside:** seq4all 0.11 (GEN), wave4all 0.1 (WAVE) and sample4all 1.3
 (drum kits and instruments). Each is its own project; daw4all builds in a copy of each one
 (`third_party/`, versions in `third_party/ENGINES`, also in SETTINGS > SONG).
 
@@ -121,8 +150,8 @@ WAVE4ALL LITE is the built-in synth, written for the small cores of the R36 (Cor
   (32 on the R36, 96 to 240 on computers);
 - 96 sounds in six banks: SYNTH, BASS, KEYS, PAD, LEAD, PLUCK. They live in [`src/lite/presets.json`](src/lite/presets.json).
 
-SAMPLER plays the song's audio files with 8 starting points (ONE SHOT, LOOP, REVERSE, ...). SAMPLE4ALL has 18 drum kits and
-4 sampled instruments. MIDI sends the notes out.
+SAMPLER has 104 instruments and plays your own audio files over the keys, as a one shot or in slices. SAMPLE4ALL has 84 drum kits
+and 4 sampled instruments. MIDI sends the notes out.
 
 ## GEN, WAVE and WARP
 
@@ -183,17 +212,17 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.3.4-PortMaster.zip
+make port      # dist/daw4all-1.4.1-PortMaster.zip
 ```
 
 Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
 
 ```sh
-make windows   # dist/daw4all-1.3.4-Windows-x64.zip
-make macos     # dist/daw4all-1.3.4-macOS-AppleSilicon.zip and -Intel.zip
-make linux     # dist/daw4all-1.3.4-Linux-x86_64.tar.gz
-make android   # dist/daw4all-1.3.4-Android.apk (once before: make android-tools, 4.3 GB)
-make switch    # dist/daw4all-1.3.4-Switch.nro (Docker)
+make windows   # dist/daw4all-1.4.1-Windows-x64.zip
+make macos     # dist/daw4all-1.4.1-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.4.1-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.4.1-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.4.1-Switch.nro (Docker)
 ```
 
 ## Controls
@@ -259,6 +288,8 @@ quick health checks.
   `third_party/`.
 - daw4all began as a fork of **Twill Studio 0.9.6** by liminalkid (GPL-3.0-or-later).
   Today's code is a rewrite; Twill's layout was the inspiration. Thank you.
+- Recordings: **Versilian Studios**, **Karoryfer Samples**, **FreePats** and **sfzinstruments**, all CC0-1.0. The full list is in
+  [`RECORDINGS.txt`](port/daw4all/licenses/RECORDINGS.txt). Thank you for giving them away.
 - Fonts: Barlow Condensed (SIL Open Font License) — see
   `port/daw4all/LICENSE.font-barlow.txt`.
 - Sample decoding: dr_wav / dr_mp3 / dr_flac (public domain / MIT).

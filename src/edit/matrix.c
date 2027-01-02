@@ -79,7 +79,7 @@ static void matrix_action(int a) {
                 if (ok < 0) ui_toast("Every source already has its own route to every setting"); else ui_toast("Route %d: LFO -> %s +64", row + 1, track_param(t, tr->mod[ok].dst));
                 g_ui.mat_col = 0;
             } else if (col < 2) matrix_pick_open(col + 1);
-            else audition(t, track_note(t), 100);
+            else audition_sound(t, 100);
             break;
         case ACT_BACK: case ACT_DELETE:
             if (fresh) break;

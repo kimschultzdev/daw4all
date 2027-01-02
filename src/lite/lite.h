@@ -22,6 +22,7 @@ void lite_work(void);
 void lite_voices_max(int n);                        /* 4 .. LITE_POOL notes at once, all channels together */
 int  lite_voices_limit(void);
 void lite_note_on(int t, int note, int vel, int delay, int gate, int mono, const float *p);
+void lite_note_expr(int t, int note, int vel, int delay, int gate, int mono, const float *p, int accent);
 void lite_note_off(int t, int note);                /* note < 0: all of them */
 void lite_all_off(int t, int hard);                 /* t < 0: every channel */
 int  lite_active(int t);                            /* is there anything to render (notes or a chorus tail) */
