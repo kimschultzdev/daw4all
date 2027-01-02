@@ -112,7 +112,7 @@ static void plugins_load(void) {
         kits_ahead(near, 6);
     }
     kits_sync();
-    if (!plugins_full()) audition_sound(t, 100);
+    audition_stop();                          /* choosing is silent: Y plays the sound */
 }
 static void plugins_cancel(void) {
     song_lock(); g_song.tr[g_pb_track] = g_pb_saved; song_unlock();
@@ -195,7 +195,7 @@ static void step_preset(int t, int d) {
     kits_sync();
     if (plug == PLG_SAMPLER) { int next[2]; for (int i = 0; i < 2; i++) { const int k = plg_id(plug, cat, row + d * (i + 1)); next[i] = k < sounds_count() ? k : -1; } sounds_sync(0); sounds_ahead(next, 2); }
     if (plug == PLG_SA) { int next[2]; for (int i = 0; i < 2; i++) { const int k = plg_id(plug, cat, row + d * (i + 1)); next[i] = k < 0 ? -1 : k % 256; } kits_ahead(next, 2); }
-    audition_sound(t, 100);
+    audition_stop();                          /* silent, as in the menu */
     if (g_ui.tab != TAB_SYNTH) ui_toast("%s  /  %s", tr->name, plg_track_name(tr));
 }
 /* The next plugin: WAVE4ALL, WAVE4ALL LITE, SAMPLE4ALL, SAMPLER, MIDI. BASS stays BASS where the plugin
@@ -233,7 +233,7 @@ static void step_plugin(int t, int d) {
     if (to != PLG_WAVE) wave_park(t);
     g_ui.syn_col = 0;
     kits_sync();
-    audition_sound(t, 100);
+    audition_stop();
     if (skipped && !wave_free_for(t)) wave_full_toast();
 }
 static void assign_sample(int t, int si) {

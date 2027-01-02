@@ -207,6 +207,7 @@ Each channel has its own instrument, saved with the song:
 - **SAMPLE4ALL** — drum kits and sampled instruments (above) · **SAMPLER** — 104 instruments, or a file of your own (below) · **MIDI** — channels 1-16.
 
 **Left/right** on the first row changes the instrument, on the second row the sound. **A** on either opens the preset menu.
+Changing sounds is silent, here and in the menu: **Y** plays the one you are on.
 
 - **Preset menu: PLUGIN | CATEGORY | PRESET.** Left/right changes column, up/down moves, **L2/R2** jump 8. The sound loads
   and plays as you move. **A** keeps it (one undo step), **B** puts the channel back exactly as it was.

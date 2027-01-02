@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.4.3 (in development)
+## 1.4.4 (in development)
+
+- Going through presets no longer plays them: in PRESETS, with left/right on the SYNTH page, and with SELECT + L2 / R2. Y plays the sound you are on (SELECT + Y outside the SYNTH page). While the song plays, its notes use the sound you are on, as before.
+
+## 1.4.3
 
 Changing the instrument of a channel:
 - Notes of the old instrument went on ringing with the settings of the new one. They now fade out in 5 ms.

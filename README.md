@@ -13,7 +13,11 @@ The interface is a from-scratch 720x720 design: every position comes from the
 layout grid, so the same screens work at 640x480, 960x544, 1280x720 and any
 other size the handheld reports (landscape or portrait).
 
-## 1.4.3 (in development)
+## 1.4.4 (in development)
+
+Scrolling through presets is silent. **Y** plays the one you are on.
+
+## 1.4.3
 
 Changing instruments is clean: the old one stops at once, and nothing of it stays on the new one.
 
@@ -226,17 +230,17 @@ Handheld / PortMaster (aarch64, zig, glibc 2.29, Cortex-A35):
 
 ```sh
 make aarch64   # build/daw4all.aarch64
-make port      # dist/daw4all-1.4.3-PortMaster.zip
+make port      # dist/daw4all-1.4.4-PortMaster.zip
 ```
 
 Other systems, built on an Apple Silicon Mac with zig, Xcode's tools and CMake:
 
 ```sh
-make windows   # dist/daw4all-1.4.3-Windows-x64.zip
-make macos     # dist/daw4all-1.4.3-macOS-AppleSilicon.zip and -Intel.zip
-make linux     # dist/daw4all-1.4.3-Linux-x86_64.tar.gz
-make android   # dist/daw4all-1.4.3-Android.apk (once before: make android-tools, 4.3 GB)
-make switch    # dist/daw4all-1.4.3-Switch.nro (Docker)
+make windows   # dist/daw4all-1.4.4-Windows-x64.zip
+make macos     # dist/daw4all-1.4.4-macOS-AppleSilicon.zip and -Intel.zip
+make linux     # dist/daw4all-1.4.4-Linux-x86_64.tar.gz
+make android   # dist/daw4all-1.4.4-Android.apk (once before: make android-tools, 4.3 GB)
+make switch    # dist/daw4all-1.4.4-Switch.nro (Docker)
 ```
 
 ## Controls

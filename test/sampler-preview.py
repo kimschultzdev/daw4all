@@ -30,16 +30,16 @@ bad = [(q["name"], q["home"], min(q["roots"]), max(q["roots"])) for q in L if q[
 assert not bad, bad
 # LENGTH: one tap to each of these
 for n in ("CONCERT PIANO", "SOLO VIOLIN", "TROMBONE", "CLASSICAL GUITAR", "GLOCKENSPIEL", "SYNTH CHOIR"):
-    i = first(n); x = run("len" + str(i), f"0:new,0:track=0,0:sound={L[i - 1]['at']},{OPEN}1:tap=RIGHT", 8); top = max(rms(x, 1 + t / 10, 1.1 + t / 10) for t in range(15))
+    i = first(n); x = run("len" + str(i), f"0:new,0:track=0,0:sound={L[i - 1]['at']},{OPEN}0.8:tap=RIGHT,1:tap=Y", 8); top = max(rms(x, 1 + t / 10, 1.1 + t / 10) for t in range(15))
     assert top > 60, (n, "no preview", top)
     assert rms(x, 2, 2.3) > top * .04, (n, "the preview is over after a second", rms(x, 2, 2.3), top)
     assert rms(x, 6.5, 7.5) < top * .02, (n, "the preview does not end", rms(x, 6.5, 7.5), top)
 # NAME: the next one cannot be read (here: its file is gone), so whatever sounds after the tap is the last one
 i = first("CLARINET"); lib = D / "lib"; lib.mkdir()
 for f in LIB.iterdir(): (lib / f.name).symlink_to(f) if f.stem != L[i + 1]["file"] else None
-x = run("name", f"0:new,0:track=0,0:sound={L[i - 1]['at']},{OPEN}1:tap=RIGHT,1.8:tap=RIGHT", 4, lib)
+x = run("name", f"0:new,0:track=0,0:sound={L[i - 1]['at']},{OPEN}0.8:tap=RIGHT,1:tap=Y,1.8:tap=RIGHT,1.9:tap=Y", 4, lib)
 assert rms(x, 1.5, 1.75) > 60 and rms(x, 2.0, 2.2) < rms(x, 1.5, 1.75) * .03, ("the last sound rings under the next name", rms(x, 1.5, 1.75), rms(x, 2.0, 2.2))
 # LATE
-i = first("FRENCH HORN"); steps = ",".join(f"{1 + j * .1:.1f}:tap=RIGHT" for j in range(5)); x = run("late", f"0:new,0:track=0,0:sound={L[i]['at']},{OPEN}{steps}", 90, D4A_SOUNDLATE="1")
-assert max(rms(x, t, t + 1) for t in range(1, 89)) > 60, "nothing was heard after fast steps"
+i = first("FRENCH HORN"); steps = ",".join(f"{1 + j * .1:.1f}:tap=RIGHT" for j in range(5)) + ",1.6:tap=Y"; x = run("late", f"0:new,0:track=0,0:sound={L[i]['at']},{OPEN}{steps}", 90, D4A_SOUNDLATE="1")
+assert max(rms(x, t, t + 1) for t in range(1, 89)) > 60, "Y was not heard after fast steps"
 print("SAMPLER PREVIEW OK: long enough, never under the wrong name, inside the recorded range")
