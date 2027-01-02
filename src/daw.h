@@ -18,7 +18,7 @@
 #include "device.h"
 
 #define D4A_NAME    "daw4all"
-#define D4A_VERSION "1.3.5"
+#define D4A_VERSION "1.4.0"
 #ifndef D4A_ENGINES                       /* set by the Makefile from third_party/ENGINES */
 #define D4A_ENGINES "?"
 #endif
@@ -130,7 +130,8 @@ extern const char *LAYER_NAME[NLAYERS];
     X(PADS,        "Open performance pads",      0) \
     X(PANIC,       "Stop all voices",            0) \
     X(HOLD_LEFT,   "Hold left stick",            0) \
-    X(HOLD_RIGHT,  "Hold right stick",           0)
+    X(HOLD_RIGHT,  "Hold right stick",           0) \
+    X(CLIP_MUTE,   "Mute clip",                  0)
 /* new actions go at the END: midi.conf stores action numbers */
 #define X_ENUM(id, name, rep) ACT_##id,
 enum { ACTIONS(X_ENUM) NACT };
@@ -478,5 +479,7 @@ extern const char *CLICK_NAME[NCLICK];
 int marker_jump(int dir, double *to);   /* 1.25 song markers (edit/arrange.c) */
 void roll_tool(int a);                   /* 1.25 ROLL velocity scale / legato (edit/roll.c) */
 int undo_describe(int redo, int k, char *o, int n);   /* 1.25 undo history (song.c) */
+int mix_duck_button(void);
+void duck_note_on(int t, int note, int delay);
 int duck_source(const Song *s);          /* 1.25 (song.c) */
 extern int g_notelog;                     /* 1.26 tests: D4A_NOTELOG=1 logs every GEN / clip note-on */

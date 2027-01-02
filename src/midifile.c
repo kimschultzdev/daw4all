@@ -92,23 +92,25 @@ int midi_file_export(const char *path, char *msg, int n) {
         int ch = track_kit(trk) ? 9 : -1;
         for (int i = 0; i < g_song.clip_top; i++) {
             const Clip *c = &g_song.clip[i];
-            if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
+            if (!c->used || c->muted || c->track != t || c->kind != CLIP_MIDI) continue;
             for (int j = 0; j < c->nnotes; j++) {
                 const Note *no = &c->notes[j];
-                if (!clip_in_window(c, no->t)) continue;
-                int at = no->t - c->region_start, len = no->len;
-                if (at + len > c->len) len = c->len - at;
-                if (len < 1) len = 1;
-                if (ne + 2 > evcap) {
+                if (!clip_in_window(c, no->t) || !note_fires(c, no, 0)) continue;
+                NoteRun r = note_run(c, no);
+                if (ne + 2 * r.count > evcap) {
                     Ev *q = realloc(ev, sizeof(Ev) * evcap * 2);
                     if (!q) { free(ev); free(file.p); free(tr.p); snprintf(msg, n, "Out of memory"); return -1; }
                     ev = q; evcap *= 2;
                 }
-                double on = swing_warp((double)c->start + at, sw), off = swing_warp((double)c->start + at + len, sw);
-                int32_t ton = (int32_t)lround(on), toff = (int32_t)lround(off);
-                if (toff <= ton) toff = ton + 1;
-                ev[ne++] = (Ev){ ton, 0x90, no->pitch & 127, (uint8_t)(no->vel ? no->vel : 1) };
-                ev[ne++] = (Ev){ toff, 0x80, no->pitch & 127, 64 };
+                for (int hit = 0; hit < r.count; hit++) {
+                    double on = swing_warp((double)c->start + note_edge(r, hit), sw);
+                    double off = swing_warp((double)c->start + note_edge(r, hit + 1), sw);
+                    if (no->slide && hit + 1 == r.count) off = note_slide_off(c, j, 0, c->start, sw, on, off);
+                    int32_t ton = (int32_t)lround(on), toff = (int32_t)lround(off);
+                    if (toff <= ton) toff = ton + 1;
+                    ev[ne++] = (Ev){ ton, 0x90, no->pitch & 127, (uint8_t)(r.vel ? r.vel : 1) };
+                    ev[ne++] = (Ev){ toff, 0x80, no->pitch & 127, 64 };
+                }
             }
         }
         if (!ne) continue;
@@ -128,6 +130,9 @@ int midi_file_export(const char *path, char *msg, int n) {
     free(ev); free(tr.p);
     if (file.err) { free(file.p); snprintf(msg, n, "Out of memory"); return -1; }
     if (!written) { free(file.p); snprintf(msg, n, gen_only ? "No notes yet: PRINT the GEN channels first (Y on GEN)" : "No MIDI notes to export"); return 0; }
+    /* Muted or conditional-only channels may have produced no events. */
+    file.p[10] = (uint8_t)((written + 1) >> 8);
+    file.p[11] = (uint8_t)(written + 1);
     FILE *f = fopen(path, "wb");
     int ok = f && fwrite(file.p, 1, file.n, f) == file.n;
     if (f && fclose(f) != 0) ok = 0;

@@ -240,17 +240,44 @@ void mix_quad_rows(int ch, int row, int out[4]) {
 static void mix_stick_knobs(double t) {
     static double last; static Quad q;
     double dt = quad_dt(&last, t);
-    if (g_ui.tab != TAB_MIX || g_ui.overlay) { memset(&q, 0, sizeof q); if (g_ui.tab == TAB_MIX) g_ui.quad_on = 0; return; }
+    static int latched, wait_center;
+    if (g_ui.tab != TAB_MIX || g_ui.overlay) {
+        memset(&q, 0, sizeof q); latched = wait_center = 0;
+        if (g_ui.tab == TAB_MIX) g_ui.quad_on = 0;
+        return;
+    }
     int ch = g_ui.mix_ch, rows[4];
+    int button = mix_duck_button();
+    float axes[4]; quad_axes(axes);
+    if (fabsf(axes[0]) < .3f) latched = 0;
+    if (fabsf(axes[0]) < .1f && fabsf(axes[1]) < .1f && fabsf(axes[2]) < .1f && fabsf(axes[3]) < .1f) wait_center = 0;
+    if (button >= 0 || wait_center) {
+        atomic_store(&g_play.stick_edit, 1);
+        g_ui.quad_on = 0;
+        if (button < 0) return; /* releasing A first must not spill into COMP/EQ */
+        for (int i = 0; i < 4; i++) if (fabsf(axes[i]) > .3f) {
+            g_pad.pending_ok[button] = 0; /* even a short flick isn't a source tap */
+            wait_center = 1;
+        }
+        for (int i = 0; i < 4; i++) {
+            int step = i ? quad_step(&q, i, -1, axes[i], dt, i == 1 ? 240.f : 700.f) :
+                       latched ? 0 : axes[0] > .55f ? 1 : axes[0] < -.55f ? -1 : 0;
+            if (!step) continue;
+            if (!i) latched = 1;
+            wait_center = 1;
+            g_pad.pending_ok[button] = 0;
+            mix_duck_turn(i, step);
+        }
+        return;
+    }
     mix_quad_rows(ch, g_ui.mix_row, rows);
     if (rows[0] < 0 && rows[1] < 0) { memset(&q, 0, sizeof q); g_ui.quad_on = 0; return; }
     atomic_store(&g_play.stick_edit, 1);
     g_ui.quad_on = 1;
-    float ax[4]; quad_axes(ax);
     for (int i = 0; i < 4; i++) {
         int row = rows[i];
         if (row < 0) continue;
-        int st = quad_step(&q, i, (ch + 4) * 100 + row, ax[i], dt, 210.f);
+        int st = quad_step(&q, i, (ch + 4) * 100 + row, axes[i], dt, 210.f);
         if (!st) continue;
         uint8_t *ref = mix_ref(ch, row);
         if (ref && clampi(*ref + st, 0, 127) != *ref) mix_turn(ch, row, st);

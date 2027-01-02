@@ -38,8 +38,16 @@ static void gen_print_now(int t) {
 /* inside the picture: only while this channel plays the engine it was entered on */
 int gen_inside(void) { int m = gen_mode_of(g_ui.track); return m >= 0 && g_ui.tab == TAB_GEN && g_ui.gen_in == m + 1; }
 /* the engine's step cursor follows ours, and lets go when we are somewhere else */
+static int gen_euclid;   /* E_PRESET page 1 is for track edits only, never a held step */
+static void gen_steps_bank(int euclid) {
+    if (euclid == gen_euclid) return;
+    gen_turn(GM_STEPS, 6, euclid ? 1 : -1);
+    gen_euclid = euclid;
+}
 static void gen_sync(void) {
     int in = gen_inside();
+    if (in || g_ui.tab != TAB_GEN || g_ui.gen_row != GR_KNOBS || gen_mode_of(g_ui.track) != GM_STEPS)
+        gen_steps_bank(0);
     if (!in) g_ui.gen_in = 0;
     in = in && g_ui.gen_in == GM_STEPS + 1;
     gen_seq_focus(in ? g_ui.gen_trk : -1, in ? g_ui.gen_step : -1);
@@ -113,6 +121,10 @@ static void gen_do(int a) {
         return;
     }
     if (gen_inside()) { gen_picture_action(m, a); return; }
+    if (m == GM_STEPS && row == GR_KNOBS && a == ACT_ALT && pad_layer() == LAYER_PLAIN) {
+        gen_steps_bank(!gen_euclid);
+        return;
+    }
     if (held && row == GR_KNOBS && (a == ACT_LEFT || a == ACT_RIGHT || a == ACT_UP || a == ACT_DOWN)) {
         gen_turn(m, col, a == ACT_RIGHT || a == ACT_UP ? 1 : -1);    /* hold A + d-pad turns the knob */
         return;

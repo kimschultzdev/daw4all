@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 (in development)
+
+- ROLL: per-note timing, chance, ratchets, conditions, accent and slide. MIDI export renders the first pass.
+- MIX: trigger DUCK from a single pad such as the kick, or the entire source channel. Adjust attack, hold and release.
+- GEN: set Euclidean hits and rotation for each STEP SEQUENCER lane using its existing independent length.
+
+- Includes the 1.3.5 work below, including the sound library, compatibility settings and WAVE4ALL selection fix.
+- ARRANGE: mute individual audio and MIDI clips without deleting notes or muting linked copies. Undo, redo, playback and MIDI export respect clip mute.
+
 ## 1.3.5
 
 - New selections use individual factory settings for 87 WAVE4ALL sounds, 96 LITE sounds and the four pitched SAMPLE4ALL instruments. Tighter bass retriggers, shorter stabs and more velocity contrast. The original WAVE4ALL files, names and order are unchanged. An edited patch with the same name keeps its own settings.

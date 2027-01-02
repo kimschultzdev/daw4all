@@ -72,9 +72,9 @@ static void draw_perform(void) {
             int k = g_ui.perf_left + q, x = b.x + nw + q * cw;
             if (k >= n) { rbox(x + 1, y + 1, cw - 3, rh - 3, 3, alpha(PANEL, 130)); continue; }
             int ci = sl[k]; const Clip *c = &g_song.clip[ci];
-            int on = mode == ci || (mode == LAUNCH_FOLLOW && run && pt >= c->start && pt < c->start + c->len), next = pend == ci;
+            int on = !c->muted && (mode == ci || (mode == LAUNCH_FOLLOW && run && pt >= c->start && pt < c->start + c->len)), next = pend == ci;
             rbox(x + 1, y + 1, cw - 3, rh - 3, 3, on ? tc : mixc(BG, tc, next && blink ? 0.7f : 0.3f));
-            char s[8]; snprintf(s, sizeof s, "%d", c->start / BAR_TICKS + 1);
+            char s[8]; if (c->muted) snprintf(s, sizeof s, "M"); else snprintf(s, sizeof s, "%d", c->start / BAR_TICKS + 1);
             text(F_BOLD, S_SM, x + 4, y + 3, on ? BG : mixc(TEXT, tc, 0.4f), s);
             if (on) tri(x + cw - u * 3 / 4, y + rh / 2 - u / 4, x + cw - u * 3 / 4, y + rh / 2 + u / 4, x + cw - u / 4, y + rh / 2, BG);
             if (on && run && mode == LAUNCH_FOLLOW && c->len > 0) fill(x + 3, y + rh - 6, (int)((cw - 7) * (pt - c->start) / c->len), 3, BG);

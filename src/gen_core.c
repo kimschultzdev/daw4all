@@ -196,6 +196,10 @@ void gc_knobs(int m, char label[4][16], char value[4][16], int pct[4]) {
         s4_strncpy(value[i], kb.value[i], 15);
         pct[i] = kb.pct[i];
     }
+    if (m == M_STEPS && !strcmp(label[1], "EUCLID K")) {
+        s4_strncpy(label[1], "HITS", 15);
+        s4_strncpy(label[2], "ROTATION", 15);
+    }
     if (m == M_MOODS) {                   /* the progression by its degrees, not by its nickname */
         s4_strncpy(label[0], "PROGRESSION", 15);
         s4_strncpy(value[0], PROGS[MC.prog].nerd, 15);

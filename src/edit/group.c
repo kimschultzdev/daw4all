@@ -130,6 +130,7 @@ static void group_join(const ArrGroup *set) {
             continue;
         }
         if (c->kind != CLIP_MIDI || c->track != out.track) { ui_toast("Join MIDI clips on one channel"); return; }
+        if (c->muted != out.muted) { ui_toast("Match clip mutes before joining"); return; }
         int offset = c->start - set->start - c->region_start;
         for (int j = 0; j < c->nnotes; j++) {
             Note note = c->notes[j];

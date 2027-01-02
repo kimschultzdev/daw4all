@@ -64,6 +64,7 @@ extern float g_tp[MAX_TRACKS][NPARAMS];
 extern int   g_teng[MAX_TRACKS], g_tvoice[MAX_TRACKS];
 void synth_init(int rate);
 void synth_note_on(int t, int note, int vel, int delay, int gate);
+void synth_clip_note(int t, int note, int vel, int delay, int gate, int accent);
 void synth_note_off(int t, int note);
 void synth_all_off(int hard);
 int  synth_render_track(int t, float *l, float *r, int n);
@@ -109,6 +110,8 @@ typedef struct {
     uint8_t live_fx[LIVE_SLOTS], live_set[LIVE_SLOTS];
     uint8_t duck_rel;                                     /* the source is a channel from 1.3.4 or later */
     int8_t  duck_src;                                     /* 1.25: the channel DUCK follows */
+    Duck duck;
+    int duck_note;
 } MixState;
 static MixState mix_state;
 
@@ -127,6 +130,7 @@ static float *g_stem[MAX_TRACKS + 2]; static int g_stem_on, g_stem_off;
 static struct {
     int     playing, metronome, rec;
     double  bpm, spt;          /* samples per tick */
+    unsigned pass;             /* arrangement loop wraps since start / locate */
     double  tick, sched;       /* playhead, and how far notes have been scheduled */
     double  pre;               /* count-in ticks left: the playhead waits, only the click sounds */
     int     click_i, click_len, click_hi, click_test;   /* click_test: one click while stopped (settings preview) */
@@ -141,7 +145,39 @@ static struct {
     /* master */
     float   comp_env, lim_gain;
     int     rec_src;
+    struct {
+        uint8_t hit[BLK];
+        int rise, hold;
+        float level, step;
+    } key;
 } E;
+
+/* Called on the audio thread at note dispatch, not while rendering voice jobs.
+ * A silent fader can key a pad, but mute/solo still suppresses the trigger. */
+void duck_note_on(int t, int note, int delay) {
+    if (mix_state.duck.pad && t == mix_state.duck_src && note == mix_state.duck_note && !mix_state.muted[t])
+        E.key.hit[delay < 0 ? 0 : delay >= BLK ? BLK - 1 : delay] = 1;
+}
+
+/* One envelope shared by all destinations. Retrigger from the present depth. */
+static void duck_pad(const Duck *d, float *depth, int n) {
+    float fall = 1000.f / (d->release * g_rate);
+    for (int i = 0; i < n; i++) {
+        if (E.key.hit[i]) {
+            E.key.rise = d->attack * g_rate / 1000;
+            E.key.hold = d->hold * g_rate / 1000;
+            E.key.step = E.key.rise ? (1 - E.key.level) / E.key.rise : 0;
+            if (!E.key.rise) E.key.level = 1;
+        }
+        depth[i] = E.key.level;
+        if (E.key.rise) {
+            E.key.level += E.key.step;
+            if (!--E.key.rise) E.key.level = 1;
+        } else if (E.key.hold) E.key.hold--;
+        else if (E.key.level > 0) E.key.level = fmaxf(0, E.key.level - fall);
+    }
+    memset(E.key.hit, 0, sizeof E.key.hit);
+}
 
 /* recorder (REC_MIX / REC_INPUT): 16-bit stereo, buffer set up by the UI before arming */
 int16_t *g_rec_buf; int g_rec_cap; _Atomic int g_rec_frames; _Atomic int g_rec_on; double g_rec_start_tick;
@@ -190,15 +226,17 @@ static void apply(const Cmd *c) {
     switch (c->type) {
     case CMD_PLAY:
         if (!E.playing && E.pre <= 0) {
+            E.pass = 0;
             if (c->i > 0) E.pre = c->i;
             else { E.playing = 1; E.sched = E.tick; g_link_align = 1; }
         }
         break;
     case CMD_STOP:
+        memset(&E.key, 0, sizeof E.key);
         E.playing = 0; E.pre = 0; E.click_i = E.click_len; synth_all_off(0); g_link_align = 1;
         for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].pend = 0; }
         break;
-    case CMD_LOCATE: E.tick = E.sched = c->d < 0 ? 0 : c->d; synth_all_off(0); g_link_align = 1; if (E.playing) g_clk_reloc = 1; break;
+    case CMD_LOCATE: memset(&E.key, 0, sizeof E.key); E.pass = 0; E.tick = E.sched = c->d < 0 ? 0 : c->d; synth_all_off(0); g_link_align = 1; if (E.playing) g_clk_reloc = 1; break;
     case CMD_TEMPO: set_tempo(c->d); break;
     case CMD_METRONOME: E.metronome = c->i; break;
     case CMD_CLICK_TEST: E.click_i = 0; E.click_hi = 1; E.click_test = 1; break;
@@ -225,32 +263,34 @@ static int first_note(const Clip *c, int lt) {
 }
 /* start the notes of clip c whose clip-local time is in [l0, l1); song time
  * of local 0 is base. Notes before the block start (catch-up) start at 0. */
-static void sched_clip(int t, const Clip *c, double l0, double l1, double base, double blk_t0, int seg_off, int sw) {
+static void sched_clip(int t, const Clip *c, double l0, double l1, double base, double blk_t0, int seg_off, int sw, unsigned pass) {
     int source_start = c->region_start, source_end = clip_win_end(c);
     if (l0 < 0) l0 = 0;
     if (l1 > c->len) l1 = c->len;
     if (l1 <= l0) return;
     int lo = (int)ceil(l0 - 1e-9);
     if (sw > 50) lo -= STEP_TICKS;                    /* a swung note sounds up to half a 1/16 late */
+    lo -= MICRO_LIMIT + STEP_TICKS;                   /* delayed notes and later ratchets */
     int source_lo = source_start + (lo < 0 ? 0 : lo);
     for (int i = first_note(c, source_lo); i < c->nnotes; i++) {
         const Note *n = &c->notes[i];
-        if (n->t >= source_start + l1 || n->t >= source_end) break;
-        double local = n->t - source_start;
-        /* A swung note can sound up to one grid step after its source tick,
-         * so include that look-behind before testing its warped time below. */
-        if (local < l0 - (sw > 50 ? STEP_TICKS : 0) || local >= l1) continue;
-        double st = base + local;                      /* source window is rebased to clip start */
-        if (sw > 50) {                                /* choose notes by the time they sound */
-            st = swing_warp(st, sw);
-            if (st < base + l0 - 1e-9 || st >= base + l1) continue;
+        if (n->t >= source_start + l1 + MICRO_LIMIT || n->t >= source_end) break;
+        if (!note_fires(c, n, pass)) continue;
+        NoteRun r = note_run(c, n);
+        for (int k = 0; k < r.count; k++) {
+            int at = note_edge(r, k);
+            double st = swing_warp(base + at, sw);
+            if (st >= base + l1) break;
+            if (st < base + l0 - 1e-9) continue;
+            int delay = (int)((st - blk_t0) * E.spt);
+            if (delay < 0) delay = 0;
+            int end = note_edge(r, k + 1);
+            double len = end - at;
+            if (r.count > 1) len = swing_warp(base + end, sw) - st;
+            if (n->slide && k + 1 == r.count) len = note_slide_off(c, i, pass, base, sw, st, st + len) - st;
+            synth_clip_note(t, n->pitch, r.vel, delay + seg_off, (int)(len * E.spt) - 1, n->accent);
+            if (g_notelog) fprintf(stderr, "notelog clip %d %.2f %d\n", t, st, n->pitch);
         }
-        int delay = (int)((st - blk_t0) * E.spt);
-        if (delay < 0) delay = 0;
-        int len = n->len;
-        if (n->t + len > source_end) len = source_end - n->t;
-        synth_note_on(t, n->pitch, n->vel, delay + seg_off, (int)(len * E.spt) - 1);
-        if (g_notelog) fprintf(stderr, "notelog clip %d %.2f %d\n", t, st, n->pitch);
     }
 }
 
@@ -261,7 +301,7 @@ static void index_clips(const Song *s) {
     for (int t = 0; t < MAX_TRACKS; t++) first_clip[t] = -1;
     for (int i = s->clip_top - 1; i >= 0; i--) {
         const Clip *c = &s->clip[i];
-        if (!c->used || c->track >= s->track_count) continue;
+        if (!c->used || c->muted || c->track >= s->track_count) continue;
         next_clip[i] = first_clip[c->track];
         first_clip[c->track] = i;
     }
@@ -281,18 +321,18 @@ static void sched_range(double a, double b, double blk_t0, int seg_off) {
                 const Clip *c = &s->clip[ci];
                 if (!c->used || c->track != t || c->kind != CLIP_MIDI) continue;
                 if (c->start >= b || c->start + c->len + (sw > 50 ? STEP_TICKS : 0) <= a) continue;
-                sched_clip(t, c, a - c->start, b - c->start, c->start, blk_t0, seg_off, sw);
+                sched_clip(t, c, a - c->start, b - c->start, c->start, blk_t0, seg_off, sw, E.pass);
             }
         } else if (l->mode >= 0) {                       /* a launched clip, looping */
             const Clip *c = &s->clip[l->mode];
-            if (!c->used || c->kind != CLIP_MIDI || c->len <= 0) continue;
+            if (!c->used || c->muted || c->kind != CLIP_MIDI || c->len <= 0) continue;
             double la = a - l->t0, lb = b - l->t0;
             if (lb <= 0) continue;
             if (la < 0) la = 0;
             double k = floor(la / c->len), base = l->t0 + k * c->len;
             double x0 = la - k * c->len, x1 = lb - k * c->len;
-            if (x1 <= c->len) sched_clip(t, c, x0, x1, base, blk_t0, seg_off, sw);
-            else { sched_clip(t, c, x0, c->len, base, blk_t0, seg_off, sw); sched_clip(t, c, 0, x1 - c->len, base + c->len, blk_t0, seg_off, sw); }
+            sched_clip(t, c, x0, x1, base, blk_t0, seg_off, sw, (unsigned)k);
+            if (x1 > c->len) sched_clip(t, c, 0, x1 - c->len, base + c->len, blk_t0, seg_off, sw, (unsigned)k + 1);
         }
     }
 }
@@ -302,7 +342,7 @@ static int active_clip(int t, double tick, int kind, double *local) {
     Launch *l = &E.ln[t];
     if (l->mode >= 0) {
         const Clip *c = &g_song.clip[l->mode];
-        if (!c->used || c->len <= 0 || tick < l->t0) return -1;
+        if (!c->used || c->muted || c->len <= 0 || tick < l->t0) return -1;
         *local = fmod(tick - l->t0, c->len);
         return (kind < 0 || c->kind == kind) ? l->mode : -1;
     }
@@ -384,11 +424,16 @@ static void update_params(int locked, int n) {
     if (!locked) return;                       /* keep last block's values */
     const Song *s = &g_song;
     if (E.playing) index_clips(s);
+    int src = duck_source(s), note = s->duck.pad ? pad_note(&s->tr[src], s->duck.pad - 1) : -1;
+    if (src != mix_state.duck_src || note != mix_state.duck_note) {
+        memset(&E.key, 0, sizeof E.key);
+        if (mix_state.duck.pad || s->duck.pad) E.duck_env = E.duck_ref = 0;
+    }
     mix_state = (MixState){ .track_count = s->track_count, .master_vol = s->master_vol,
         .comp = s->comp, .ret_a = s->ret_a, .ret_b = s->ret_b,
         .fx = { { .type = s->fx_type[0], .p = { s->dly_time, s->dly_fb, s->fx_p3[0] }, .key = s->key, .major = s->scale },
                 { .type = s->fx_type[1], .p = { s->rev_size, s->rev_damp, s->fx_p3[1] }, .key = s->key, .major = s->scale } },
-        .duck_src = (int8_t)duck_source(s), .duck_rel = s->tr[duck_source(s)].voice };
+        .duck_src = (int8_t)src, .duck_rel = s->tr[src].voice, .duck = s->duck, .duck_note = note };
     if (E.playing && s->menv.n) {                 /* master lane */
         uint8_t v = (uint8_t)(env_value(&s->menv, E.tick) + 0.5f);
         if (s->menv.param == MENV_VOL) mix_state.master_vol = v;
@@ -612,7 +657,8 @@ static void render_seg(float *out, int n) {
     PART(PT_VOICES);
     memset(mix, 0, sizeof mix); memset(snda, 0, sizeof snda); memset(sndb, 0, sizeof sndb);
     int duck_src = s->duck_src;
-    float duck_pk = 0;
+    float duck_pk = 0, depth[BLK];
+    if (s->duck.pad) duck_pad(&s->duck, depth, n);
     static float kl, kh, mg, c_rl; static int at_rate;          /* the same for every channel, for ever */
     if (at_rate != g_rate) { at_rate = g_rate; kl = 1 - expf(-6.2832f * 250 / g_rate); kh = 1 - expf(-6.2832f * 4000 / g_rate); mg = tanf(3.14159f * 1000 / g_rate); c_rl = expf(-1.f / (0.120f * g_rate)); }
     for (int t = 0; t < s->track_count; t++) {
@@ -668,7 +714,12 @@ static void render_seg(float *out, int n) {
         int eqm_on = fabsf(gm) > 0.01f;
         /* 1.25 DUCK: the gain follows the source channel's level (one segment behind, ~1 ms) */
         float dk = p[P_DUCK], dg0 = E.duck_g[t] > 0 ? E.duck_g[t] : 1, dg1 = 1;
-        if (dk > 0.004f && t != duck_src) { float lv = s->duck_rel ? E.duck_ref > 0.003f ? 1.25f * E.duck_env / E.duck_ref : 0 : E.duck_env * 2.5f; if (lv > 1) lv = 1; dg1 = 1 - dk * 0.9f * lv; }
+        if (!s->duck.pad && dk > 0.004f && t != duck_src) {
+            float lv = s->duck_rel ? E.duck_ref > 0.003f ? 1.25f * E.duck_env / E.duck_ref : 0 : E.duck_env * 2.5f;
+            if (lv > 1) lv = 1;
+            dg1 = 1 - dk * 0.9f * lv;
+            if (s->duck.attack && dg1 < dg0) dg1 += (dg0 - dg1) * expf(-n / (0.001f * s->duck.attack * g_rate));
+        }
         float ddg = (dg1 - dg0) / n;
         float *stem = g_stem_on && g_stem[t] ? g_stem[t] + 2 * g_stem_off : NULL;
         /* One thing at a time over the whole segment, so each loop keeps its state in registers and the
@@ -713,7 +764,12 @@ static void render_seg(float *out, int n) {
         }
         for (int i = 0; i < n; i++) y[0][i] *= pl;
         for (int i = 0; i < n; i++) y[1][i] *= pr;
-        if (dk > 0.004f) for (int i = 0; i < n; i++) { dg0 += ddg; y[0][i] *= dg0; y[1][i] *= dg0; }
+        if (s->duck.pad && dk > 0.004f && t != duck_src) {
+            for (int i = 0; i < n; i++) {
+                float gain = 1 - dk * 0.9f * depth[i];
+                y[0][i] *= gain; y[1][i] *= gain;
+            }
+        } else if (dk > 0.004f) for (int i = 0; i < n; i++) { dg0 += ddg; y[0][i] *= dg0; y[1][i] *= dg0; }
         scope_put(t, y[0], y[1], n);
         if (stem) for (int i = 0; i < n; i++) { stem[2 * i] = y[0][i]; stem[2 * i + 1] = y[1][i]; }
         int32_t top = 0;                                      /* the highest |sample|, compared as integers: same order, and vectorises */
@@ -731,9 +787,18 @@ static void render_seg(float *out, int n) {
         if (t == duck_src) duck_pk = pk;
         if (pk > E.peak[t]) E.peak[t] = pk;
     }
-    {   /* 1.25 DUCK: the source's level, instant attack, 150 ms release, for the next segment */
-        float rl = expf(-n / (0.150f * g_rate));
-        E.duck_env = duck_pk > E.duck_env ? duck_pk : E.duck_env * rl;
+    if (!s->duck.pad) {   /* Channel detector; preserve the original follower at default settings. */
+        const Duck *d = &s->duck;
+        if (!d->attack && !d->hold && d->release == DUCK_RELEASE) {
+            float rl = expf(-n / (0.150f * g_rate));
+            E.duck_env = duck_pk > E.duck_env ? duck_pk : E.duck_env * rl;
+        } else {
+            if (duck_pk > E.duck_env) {
+                E.duck_env = duck_pk;
+                E.key.hold = d->hold * g_rate / 1000;
+            } else if (E.key.hold > 0) E.key.hold -= n;
+            else E.duck_env *= expf(-n / (0.001f * d->release * g_rate));
+        }
         /* 1.3.4: against the source's own peaks of the last seconds, so a quiet kick ducks as deep as a loud one */
         E.duck_ref = E.duck_env > E.duck_ref ? E.duck_env : E.duck_ref * expf(-n / (4.f * g_rate));
     }
@@ -944,7 +1009,7 @@ void audio_render(float *out, int frames) {
         /* loop region: cut the segment at the loop end */
         int looping = locked && E.playing && s->loop_on && s->loop_len > 0;
         double lend = looping ? s->loop_start + s->loop_len : 0;
-        if (looping && t0 >= lend) { E.tick = E.sched = t0 = s->loop_start; }
+        if (looping && t0 >= lend) { E.pass++; E.tick = E.sched = t0 = s->loop_start; }
         if (looping && t0 + n / E.spt > lend) { int m = (int)((lend - t0) * E.spt); n = m < 1 ? 1 : m; }
         double t1 = t0 + n / E.spt * trim;
         int tracks = locked ? s->track_count : mix_state.track_count;
@@ -1085,11 +1150,12 @@ void audio_offline_start(double tick) {
     g_offline = 1; midi_out_mute(1);
     synth_all_off(1);
     set_tempo(g_song.bpm);
+    memset(&E.key, 0, sizeof E.key);
     memset(E.eqlo, 0, sizeof E.eqlo);
     memset(E.eqhi, 0, sizeof E.eqhi);
     memset(E.tc_env, 0, sizeof E.tc_env);
     memset(E.tc_gain, 0, sizeof E.tc_gain);
-    E.playing = 1; E.pre = 0; E.tick = E.sched = tick; E.metronome = 0;
+    E.pass = 0; E.playing = 1; E.pre = 0; E.tick = E.sched = tick; E.metronome = 0;
     for (int t = 0; t < MAX_TRACKS; t++) { E.ln[t].mode = LAUNCH_FOLLOW; E.ln[t].pend = 0; }
     fx_init(g_rate); live_init(g_rate); E.lim_gain = 1; E.comp_env = 0;
 }

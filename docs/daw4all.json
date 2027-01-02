@@ -1,6 +1,6 @@
 {
   "name": "daw4all",
-  "version": "1.3.5",
+  "version": "1.4.0",
   "about": "Written by the program from its own tables: make docs-json. Numbers are what songs store. CTRL is CMD on a Mac. The gamepad table is what a button does where the page has nothing special for it.",
   "song_format": "song-format.json",
   "limits": {
@@ -276,7 +276,8 @@
     {"number": 57, "key": "PADS", "name": "Open performance pads", "repeats": 0},
     {"number": 58, "key": "PANIC", "name": "Stop all voices", "repeats": 0},
     {"number": 59, "key": "HOLD_LEFT", "name": "Hold left stick", "repeats": 0},
-    {"number": 60, "key": "HOLD_RIGHT", "name": "Hold right stick", "repeats": 0}
+    {"number": 60, "key": "HOLD_RIGHT", "name": "Hold right stick", "repeats": 0},
+    {"number": 61, "key": "CLIP_MUTE", "name": "Mute clip", "repeats": 0}
   ],
   "gamepad": [
     {"layer": "plain", "buttons": {"A": "Select / place", "B": "Back / erase", "X": "Alternate (X)", "Y": "Options (Y)", "L1": "Previous tab", "R1": "Next tab", "L2": "Zoom out", "R2": "Zoom in", "L3": "Previous track", "R3": "Next track", "UP": "Cursor up", "DOWN": "Cursor down", "LEFT": "Cursor left", "RIGHT": "Cursor right"}},

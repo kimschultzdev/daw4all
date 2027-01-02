@@ -74,6 +74,14 @@ Then **A arm · B delete · X add · Y copy · hold SELECT + up/down move the ch
 Hold SELECT and use the left stick for channel height and bar zoom.
 A new song starts with 4 channels; there can be up to 16, with 1024 clips of up to 512 notes each. Mute/Solo, ARM and meters are on every header.
 
+**ROLL / NOTES:** On a note, hold A and tap Y to cycle MICRO, CHANCE, RATCHET, WHEN, ACCENT and SLIDE. With A held, B decreases or disables; X increases or enables. Slide connects to the next pitch on a mono voice. Exported MIDI plays the first pass.
+
+**GEN / STEP SEQUENCER:** Pick a lane in the grid, then B and Left to focus its knobs. Set LENGTH with L2/R2. Tap X on the knobs to switch banks, then Down to HITS or ROTATION. Turning either replaces the active on/off pattern in that lane. Shortening LENGTH hides later steps without deleting them. X in the grid still mutes.
+
+**MIX / DUCK:** Tap A to pick the source. Hold A on DUCK and flick LX to select the whole channel, kick or another pad; recenter between steps. LY adjusts attack, RX hold and RY release. On a destination, A + D-pad sets depth. Muting the source stops pad triggers; a zero fader still triggers.
+
+**Mute a clip:** Hold A first, then SELECT and tap L3. Repeat to unmute. This affects only the clip under the cursor, not its linked copies. Older versions ignore clip mute.
+
 **Split at the playhead:** SELECT + L1 splits the selected clip at the nearest 1/16; hold A + L3 remains available for the existing split shortcut. MIDI notes across the cut are shortened; audio gets 3 ms fades; a linked clip is cut in every copy. One undo step.
 **Crop to loop:** SELECT + R1 keeps only the selected clip's overlap with the current song loop range. Notes and automation outside the range are removed; the action is undoable.
 **Song markers:** hold A + R3 puts a marker on the playhead's bar (INTRO, then the name

@@ -55,8 +55,9 @@
     {
       "tag": "duck",
       "count": "none or one",
-      "fields": ["channel + 1"],
-      "about": "DUCK source, only when one was chosen."
+      "fields": ["channel + 1 (0 auto)"],
+      "added_later": [{"since": "1.4.0", "fields": ["pad index", "attack ms", "hold ms", "release ms"]}],
+      "about": "1.4.0 appends the four settings together unless at defaults 0 0 0 150. Pad 0 follows the channel, 6 is kick, 5 snare. Attack 0–500, hold 0–1000, release 1–2000 ms."
     },
     {
       "tag": "mark",
@@ -140,6 +141,7 @@
       "tag": "clip",
       "count": "any",
       "fields": ["number", "channel", "kind: 0 notes, 1 audio", "start tick", "length in ticks", "audio file number"],
+      "added_later": [{"since": "1.4.0", "fields": ["optional mute: 1 muted, absent or 0 plays"]}],
       "about": "Starts a clip; the lines up to the next clip belong to it. Tracks and channels count from 0."
     },
     {
@@ -184,7 +186,8 @@
       "tag": "n",
       "count": "any",
       "fields": ["tick", "length in ticks", "MIDI pitch", "velocity"],
-      "about": "A note, counted from the start of the clip's notes.",
+      "added_later": [{"since": "1.4.0", "fields": ["micro -12..12 ticks", "chance 0..100", "hits 1..8", "condition 0..5", "accent 0..1", "slide 0..1"]}],
+      "about": "Tick is relative to the clip's notes. 1.4.0 appends all six extra fields unless at defaults 0 100 1 0 0 0. Conditions: always, first, after first, odd, even, every fourth. MIDI exports the first pass.",
       "example": "n 0 24 60 100"
     },
     {

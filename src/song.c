@@ -268,6 +268,7 @@ static void song_defaults(Song *s) {
     for (int i = 0; i < s->clip_top; i++) s->clip[i].used = 0;
     memset(s, 0, offsetof(Song, clip));
     snprintf(s->name, sizeof s->name, "SONG");
+    s->duck.release = DUCK_RELEASE;
     s->bpm = 124; s->key = 9; s->scale = 0;
     s->loop_start = 0; s->loop_len = 4 * BAR_TICKS;
     s->master_vol = 100; s->dly_time = 40; s->dly_fb = 50; s->rev_size = 80; s->rev_damp = 60; s->comp = 30;
@@ -417,6 +418,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         if (x->used != y->used) k = y->used ? 1 : 2;
         else if (!x->used) continue;
         else if (x->start != y->start || x->len != y->len || x->track != y->track || x->region_start != y->region_start) k = 3;
+        else if (x->muted != y->muted) k = y->muted ? 7 : 8;
         else if (x->nnotes != y->nnotes || memcmp(x->notes, y->notes, sizeof(Note) * x->nnotes)) k = 4;
         else if (memcmp(x->lane, y->lane, sizeof x->lane) || memcmp(x->lane_param, y->lane_param, sizeof x->lane_param)) k = 5;
         else if (memcmp(&x->ed, &y->ed, sizeof x->ed) || x->link != y->link || x->sample != y->sample) k = 6;
@@ -424,7 +426,7 @@ static void song_diff(const Song *a, const Song *b, char *o, int n) {
         if (!nc++) { first = i; kind = k; }
     }
     if (nc) {
-        static const char *K[] = { "", "CLIP ADDED", "CLIP DELETED", "CLIP MOVED", "NOTES", "LANE", "CLIP EDIT" };
+        static const char *K[] = { "", "CLIP ADDED", "CLIP DELETED", "CLIP MOVED", "NOTES", "LANE", "CLIP EDIT", "MUTE CLIP", "UNMUTE CLIP" };
         const Clip *c = first < b->clip_top && b->clip[first].used ? &b->clip[first] : &a->clip[first];
         if (nc > 1) snprintf(o, n, "%s +%d CLIPS", K[kind], nc - 1);
         else snprintf(o, n, "%s  %s", K[kind], tname(b, c->track));
@@ -872,7 +874,9 @@ int song_save(const char *path) {
     for (int k = 0; k < 8; k++) fprintf(f, " %d %d", s->live_fx[k], s->live_set[k]);
     fprintf(f, " %d\n", s->launch_q);
     if (s->swing > 50) fprintf(f, "swing %d\n", s->swing);
-    if (s->duck_src) fprintf(f, "duck %d\n", s->duck_src);
+    if (s->duck.pad || s->duck.attack || s->duck.hold || s->duck.release != DUCK_RELEASE)
+        fprintf(f, "duck %d %d %d %d %d\n", s->duck_src, s->duck.pad, s->duck.attack, s->duck.hold, s->duck.release);
+    else if (s->duck_src) fprintf(f, "duck %d\n", s->duck_src);
     for (int m = 0; m < s->mark_n && m < MAX_MARKS; m++) fprintf(f, "mark %d %d\n", s->mark_t[m], s->mark_name[m]);
     if (s->menv.n) env_write(f, "menv", -1, &s->menv);
     for (int t = 0; t < s->track_count; t++) {
@@ -908,7 +912,7 @@ int song_save(const char *path) {
     for (int i = 0; i < g_song.clip_top; i++) {
         const Clip *c = &s->clip[i];
         if (!c->used) continue;
-        fprintf(f, "clip %d %d %d %d %d %d\n", i, c->track, c->kind, c->start, c->len, c->sample);
+        fprintf(f, "clip %d %d %d %d %d %d%s\n", i, c->track, c->kind, c->start, c->len, c->sample, c->muted ? " 1" : "");
         if (c->source_len > c->len)
             fprintf(f, "source %d %d\n", i, c->source_len);
         if (c->region_start > 0)
@@ -928,7 +932,10 @@ int song_save(const char *path) {
         }
         for (int k = 0; k < c->nnotes; k++) {
             const Note *n = &c->notes[k];
-            fprintf(f, "n %d %d %d %d\n", n->t, n->len, n->pitch, n->vel);
+            fprintf(f, "n %d %d %d %d", n->t, n->len, n->pitch, n->vel);
+            if (n->micro || n->miss || n->repeats || n->condition || n->accent || n->slide)
+                fprintf(f, " %d %d %d %d %d %d", n->micro, 100 - n->miss, 1 + n->repeats, n->condition, n->accent, n->slide);
+            fputc('\n', f);
             /* Optional companion record: old readers still play the effective note. */
             if (n->q.mode) fprintf(f, "nq %d %d %d %d %d\n", k, n->q.mode,
                 n->t == n->q.applied_t ? n->q.t : n->t,
@@ -1010,7 +1017,13 @@ static int project_parse(FILE *f, Project *pr) {
             declared = a[0]; s->track_count = (uint8_t)declared;
         }
         else if (sscanf(line, "swing %d", &a[0]) == 1) { s->swing = (uint8_t)clampi(a[0], 50, 75); }
-        else if (sscanf(line, "duck %d", &a[0]) == 1) { s->duck_src = (uint8_t)clampi(a[0], 0, MAX_TRACKS); }
+        else if (!strncmp(line, "duck ", 5)) {
+            int n = sscanf(line, "duck %d %d %d %d %d %c", &a[0], &a[1], &a[2], &a[3], &a[4], &extra);
+            if (n != 1 && n != 5) return -1;
+            s->duck_src = (uint8_t)clampi(a[0], 0, MAX_TRACKS);
+            s->duck = (Duck){ clampi(a[1], 0, SA_PADS), clampi(a[2], 0, DUCK_ATTACK_MAX),
+                              clampi(a[3], 0, DUCK_HOLD_MAX), n == 1 ? DUCK_RELEASE : clampi(a[4], 1, DUCK_RELEASE_MAX) };
+        }
         else if (sscanf(line, "mark %d %d", &a[0], &a[1]) == 2) {
             if (s->mark_n < MAX_MARKS && (unsigned)a[0] <= 100000000) { s->mark_t[s->mark_n] = a[0] * tk; s->mark_name[s->mark_n] = (uint8_t)clampi(a[1], 0, NMARKNAME - 1); s->mark_n++; }
         }
@@ -1099,12 +1112,14 @@ static int project_parse(FILE *f, Project *pr) {
             strcpy(pr->path[a[0]], str);
         } else if (sscanf(line, "clip %d %d %d %d %d %d", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6 && a[0] >= 0 && a[0] < MAX_CLIPS) {
             c = &s->clip[a[0]];
+            int mute = 0;
+            if (sscanf(line, "clip %*d %*d %*d %*d %*d %*d %d", &mute) == 1 && (unsigned)mute > 1) return -1;
             if (c->used || (unsigned)a[1] >= s->track_count || (unsigned)a[2] > CLIP_AUDIO ||
                 (unsigned)a[3] > 100000000 || a[4] <= 0 || a[4] > MAX_CLIP_BARS * BAR_TICKS / tk ||
                 a[5] < -1 || a[5] >= MAX_SAMPLES) return -1;
             memset(c, 0, sizeof *c);
             if (a[0] >= s->clip_top) s->clip_top = (uint16_t)(a[0] + 1);
-            c->used = 1; c->track = a[1]; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->source_len = c->len; c->sample = (int16_t)a[5];
+            c->used = 1; c->muted = (uint8_t)mute; c->track = a[1]; c->kind = a[2]; c->start = a[3] * tk; c->len = a[4] * tk; c->source_len = c->len; c->sample = (int16_t)a[5];
             memset(c->lane, LANE_EMPTY, sizeof c->lane);
             c->ed.end = 1; c->ed.stretch = 1;
         } else if (sscanf(line, "source %d %d", &a[0], &a[1]) == 2 &&
@@ -1136,9 +1151,17 @@ static int project_parse(FILE *f, Project *pr) {
             n->q.mode = (uint8_t)a[1];
             n->q.t = (uint16_t)a[2]; n->q.len = (uint16_t)a[3]; n->q.vel = (uint8_t)a[4];
             n->q.applied_t = n->t; n->q.applied_len = n->len; n->q.applied_vel = n->vel;
-        } else if (c && sscanf(line, "n %d %d %d %d", &a[0], &a[1], &a[2], &a[3]) == 4 && c->nnotes < MAX_NOTES) {
+        } else if (c && sscanf(line, "n %d %d %d %d %n", &a[0], &a[1], &a[2], &a[3], &used) == 4 && c->nnotes < MAX_NOTES) {
             if ((unsigned)a[0] > 65535 / tk || (unsigned)a[1] > 65535 / tk) return -1;
             c->notes[c->nnotes++] = (Note){ (uint16_t)clampi(a[0] * tk, 0, 65535), (uint16_t)clampi(a[1] * tk, 1, 65535), (uint8_t)clampi(a[2], 0, 127), (uint8_t)clampi(a[3], 0, 127) };
+            if (line[used]) {
+                if (sscanf(line + used, "%d %d %d %d %d %d %c", &a[4], &a[5], &a[6], &a[7], &a[8], &a[9], &extra) != 6 ||
+                    a[4] < -MICRO_LIMIT || a[4] > MICRO_LIMIT || (unsigned)a[5] > 100 || a[6] < 1 || a[6] > NOTE_HITS ||
+                    (unsigned)a[7] >= NOTE_CONDITIONS || (unsigned)a[8] > 1 || (unsigned)a[9] > 1) return -1;
+                Note *n = &c->notes[c->nnotes - 1];
+                n->micro = a[4]; n->miss = 100 - a[5]; n->repeats = a[6] - 1;
+                n->condition = a[7]; n->accent = a[8]; n->slide = a[9];
+            }
         } else return -1;
     }
     if (ferror(f) || !end || !tempo || !tracks || (declared && tracks != (1 << declared) - 1)) return -1;

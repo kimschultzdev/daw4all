@@ -90,7 +90,7 @@ static int clip_split_one(int ci, int32_t off, int new_link) {
     int ni = clip_alloc(c->track, c->start + off, c->len - off, c->kind);
     if (ni < 0) return -1;
     Clip *d = &g_song.clip[ni];
-    d->link = (uint8_t)new_link;
+    d->link = (uint8_t)new_link; d->muted = c->muted;
     d->sample = c->sample; d->ed = c->ed;
     memcpy(d->lane_param, c->lane_param, sizeof d->lane_param);
     int cut_t = c->region_start + off;                    /* cut in note and automation source time */
@@ -540,6 +540,13 @@ static void arrange_action(int a) {
     }
     if (g_ui.arr_edge || a == ACT_TRIM_LEFT || a == ACT_TRIM_RIGHT || a == ACT_FADE_IN || a == ACT_FADE_OUT) {
         arrange_edge(a, ci); return;
+    }
+    if (a == ACT_CLIP_MUTE) {
+        if (!c) { ui_toast("No clip here"); return; }
+        undo_push(0);
+        song_lock(); c->muted ^= 1; song_unlock();
+        ui_toast(c->muted ? "Clip muted" : "Clip unmuted");
+        return;
     }
     if (group_action(a, ci, held)) return;
     if (!held && g_ui.arr_sel_clip >= 0) {

@@ -258,12 +258,22 @@ static void draw_hints(void) {
         if (pad_grid()) tip = "LX wider / finer   LY up adaptive · down fixed   RX straight / triplet   RY up on · down off";
         else if (g_ui.arr_edge && layer == LAYER_PLAIN)
             tip = "LEFT / RIGHT adjust   A or B finish";
-        else if (held && layer == LAYER_EDIT) tip = "X snap   Y follow   L2 fade in   R2 fade out";
+        else if (held && layer == LAYER_EDIT) tip = "X snap   Y follow   L2 fade in   R2 fade out   L3 mute clip";
         else if (held && layer == LAYER_PLAIN) tip = "L1 join   R1 mark   L2/R2 trim   L3 split   SELECT tools";
         else if (layer == LAYER_PLAIN && g_pad_map[layer][B_L1] == ACT_TAB_PREV && g_pad_map[layer][B_R1] == ACT_TAB_NEXT &&
                  pad_action_for(layer, B_L2) == ACT_COPY && pad_action_for(layer, B_R2) == ACT_PASTE)
             tip = g_ui.arr_preview ? "D-pad destination   R2 paste   B cancel" : "A clip   B delete   X import   Y dup   L2 copy   R2 paste   hold R2 grid";
         if (tip) { text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - 2*x, TEXT, tip); return; }
+    }
+    if (mix_duck_button() >= 0) {
+        const Duck *d = &g_song.duck;
+        char tip[128], key[24];
+        if (!d->pad) snprintf(key, sizeof key, "CHANNEL");
+        else if (smp_slices(&g_song.tr[duck_source(&g_song)])) snprintf(key, sizeof key, "SLICE %d", d->pad);
+        else snprintf(key, sizeof key, "%s %d", sa_pad_names[d->pad - 1], sa_notes[d->pad - 1]);
+        snprintf(tip, sizeof tip, "D-pad depth   LX %s   LY attack %d   RX hold %d   RY release %d ms", key, d->attack, d->hold, d->release);
+        text_fit(F_SEMI, S_SM, x, vcen(S_SM, cy, ch), W - 2*x, TEXT, tip);
+        return;
     }
     if (layer == LAYER_PLAIN) {
         /* what A B X Y mean on this tab; "hold A" = change values with the d-pad */
@@ -282,7 +292,7 @@ static void draw_hints(void) {
         case TAB_ROLL:
             if (audio) { a = "apply"; bb = "reset"; xx = "chop to pads"; yy = "play"; ha = "change"; }
             else if (g_ui.lane != LANE_NOTES) { a = "lane param"; bb = "clear"; xx = "lane"; ha = "draw"; }
-            else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch"; }
+            else { a = "note"; bb = "delete"; xx = "lane"; yy = "listen"; ha = "len/pitch   A+Y groove"; }
             break;
         case TAB_SYNTH: {
             int surface = g_ui.syn_row >= 2 && synth_surface(&g_song.tr[g_ui.track]), sa = surface && g_song.tr[g_ui.track].engine == ENG_SA, pn = g_ui.syn_panel, kit = track_kit(&g_song.tr[g_ui.track]);
@@ -319,7 +329,7 @@ static void draw_hints(void) {
             int r = g_ui.mix_row, ch = g_ui.mix_ch;
             int knob = r < 7 || r >= 11;
             a = ch == MIX_ADD ? "add channel" : ch < 0 ? (r == MIX_FX_TYPE && ch != MIX_MASTER ? "next effect" : "") : r == 7 ? "arm" : r == 8 ? "mute" : r == 9 ? "solo" : r == 10 ? "automation" : r == 12 ? "duck source" : "";
-            bb = ch == MIX_ADD ? "" : knob ? "reset" : ""; xx = ch >= 0 ? "automation" : ch == MIX_FX_A || ch == MIX_FX_B ? "next effect" : ""; yy = ch >= 0 ? "listen" : ""; ha = ch == MIX_ADD ? NULL : knob || ch < 0 ? "change" : NULL;
+            bb = ch == MIX_ADD ? "" : knob ? "reset" : ""; xx = ch >= 0 ? "automation" : ch == MIX_FX_A || ch == MIX_FX_B ? "next effect" : ""; yy = ch >= 0 ? "listen" : ""; ha = ch == MIX_ADD ? NULL : ch >= 0 && r == 12 ? "depth / sticks key" : knob || ch < 0 ? "change" : NULL;
             break;
         }
         case TAB_PERFORM:

@@ -75,6 +75,29 @@ void mix_select(int ch) {
     if (ch >= 0) g_ui.track = ch;
     g_ui.dirty = 1;
 }
+/* A + sticks on DUCK edits the shared key. Leave a tap and A + arrows alone. */
+int mix_duck_button(void) {
+    if (g_ui.tab == TAB_MIX && !g_ui.overlay && g_ui.mix_ch >= 0 && g_ui.mix_row == 12 && pad_layer() == LAYER_PLAIN)
+        for (int b = 0; b < B_COUNT; b++)
+            if (g_pad.down[b] && g_pad.action[b] == ACT_OK && g_pad.layer_at_press[b] == LAYER_PLAIN) return b;
+    return -1;
+}
+static void mix_duck_turn(int i, int step) {
+    Duck *d = &g_song.duck;
+    uint16_t *v[] = { &d->pad, &d->attack, &d->hold, &d->release };
+    const int max[] = { SA_PADS, DUCK_ATTACK_MAX, DUCK_HOLD_MAX, DUCK_RELEASE_MAX };
+    int next = clampi(*v[i] + step, i == 3, max[i]);
+    if (!i && !smp_slices(&g_song.tr[duck_source(&g_song)])) { /* channel, kick, then remaining pads in bank order */
+        int kick = sa_pad(36) + 1;
+        int at = d->pad == kick ? 1 : d->pad && d->pad < kick ? d->pad + 1 : d->pad;
+        at = clampi(at + step, 0, SA_PADS);
+        next = at == 1 ? kick : at && at <= kick ? at - 1 : at;
+    }
+    if (next == *v[i]) return;
+    static const char *const label[] = { "Duck key", "Duck attack", "Duck hold", "Duck release" };
+    undo_named(30000 + i, label[i]); song_lock(); *v[i] = (uint16_t)next; song_unlock();
+    g_ui.dirty = 1;
+}
 static void mix_action(int a) {
     if (g_ui.mix_ch >= g_song.track_count || (g_ui.mix_ch == MIX_ADD && g_song.track_count >= MAX_TRACKS)) g_ui.mix_ch = g_song.track_count - 1;
     int ch = g_ui.mix_ch, row = g_ui.mix_row, held = ok_held(), rows[MIX_ROWS], n = mix_rows(ch, rows), at = 0;

@@ -271,6 +271,7 @@ void pad_press(int b, double t) {
             if (b == B_R2 && g_pad_map[l][b] == ACT_SELECT_MODE) a = ACT_FADE_OUT;
             if (b == B_X && a == ACT_REDO) a = ACT_SNAP;
             if (b == B_Y && a == ACT_UNDO) a = ACT_FOLLOW;
+            if (b == B_L3 && a == ACT_RESET_ZOOM) a = ACT_CLIP_MUTE;
         }
     }
     g_pad.action[b] = a;

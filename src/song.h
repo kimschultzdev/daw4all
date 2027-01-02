@@ -101,7 +101,14 @@ typedef struct {
         uint8_t vel, applied_vel;
         uint16_t mode;                    /* 0 = unprocessed; otherwise 1-based quantise preset */
     } q;                                 /* travels with this note through sorting, copies and undo */
+    int8_t micro;                         /* relative ticks, never changes source window membership */
+    uint8_t miss, repeats;                /* 100 - chance, hits - 1: zero is legacy playback */
+    uint8_t condition:4, accent:1, slide:1;
 } Note;
+
+enum { NOTE_ALWAYS, NOTE_FIRST, NOTE_LATER, NOTE_ODD, NOTE_EVEN, NOTE_FOURTH, NOTE_CONDITIONS };
+#define MICRO_LIMIT (STEP_TICKS / 2)
+#define NOTE_HITS 8
 
 /* ---- modulation matrix ---------------------------------------------------------------
  * A slot adds `amount` (-127..127) of `src` to the normalized value of track
@@ -158,7 +165,7 @@ static inline float env_value(const Envelope *e, double t) {   /* -1 = no points
 
 enum { CLIP_MIDI, CLIP_AUDIO };
 typedef struct {
-    uint8_t  used, track, kind;
+    uint8_t  used, track, kind, muted;    /* per placement, never mirrored to linked copies */
     uint8_t  link;                       /* linked copies share 1..255 (0 = own notes): edit one, all change */
     int32_t  start, len;                 /* ticks, song time */
     int32_t  region_start;               /* MIDI: source tick heard at the clip's start; the PLAY WINDOW is [region_start, region_start + len) */
@@ -224,6 +231,9 @@ void kits_close(void);
 SaSource kits_source(const Track *tr, int pad);
 SaSource kits_hit(int p, int bank, int pad, int vel, unsigned turn);
 
+/* Song-wide sidechain key. Pad zero follows the channel audio, 1..16 key on pad note-ons. */
+typedef struct { uint16_t pad, attack, hold, release; } Duck; /* times in ms */
+enum { DUCK_ATTACK_MAX = 500, DUCK_HOLD_MAX = 1000, DUCK_RELEASE_MAX = 2000, DUCK_RELEASE = 150 };
 #define MAX_MARKS 16
 enum { NMARKNAME = 9 };
 extern const char *MARK_NAME[NMARKNAME];
@@ -247,6 +257,7 @@ typedef struct {
     uint8_t swing;                       /* 50..75 % (0 in old files = 50, straight) */
     uint8_t live_fx[8], live_set[8];     /* PERFORM: the effect on each stick direction and its setting (live.h) */
     uint8_t launch_q;                    /* PERFORM: when a launched clip starts (LAUNCH_TICKS) */
+    Duck duck;
     uint8_t duck_src;                    /* 1.25: the channel DUCK follows, + 1 (0 = the first drum kit, else channel 1) */
     uint8_t mark_n;                      /* 1.25 song markers, sorted by tick, on bar lines */
     int32_t mark_t[MAX_MARKS];
@@ -303,6 +314,56 @@ static inline double swing_unwarp(double tick, int pct) {
     const double P = 2 * STEP_TICKS, S = STEP_TICKS, mid = P * pct / 100.0;
     double b = P * __builtin_floor(tick / P), x = tick - b;
     return b + (x < mid ? x * S / mid : S + (x - mid) * S / (P - mid));
+}
+
+/* A stateless draw per source note and pass: block size, lock catch-up and
+ * MIDI export must never change the result or reroll individual ratchets. */
+static inline int note_fires(const Clip *c, const Note *n, unsigned pass) {
+    switch (n->condition) {
+    case NOTE_FIRST: if (pass) return 0; break;
+    case NOTE_LATER: if (!pass) return 0; break;
+    case NOTE_ODD: if (pass & 1) return 0; break;
+    case NOTE_EVEN: if (!(pass & 1)) return 0; break;
+    case NOTE_FOURTH: if ((pass & 3) != 3) return 0; break;
+    }
+    if (!n->miss) return 1;
+    uint32_t x = (pass + 1) * 2654435761u ^ (uint32_t)c->start * 7919u ^
+                 ((uint32_t)c->track << 24) ^ ((uint32_t)n->pitch << 16) ^ n->t;
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x % 100 >= n->miss;
+}
+
+typedef struct { int at, span, count, vel; } NoteRun;
+static inline NoteRun note_run(const Clip *c, const Note *n) {
+    int at = n->t - c->region_start + n->micro;
+    if (at < 0) at = 0;
+    if (at >= c->len) at = c->len - 1;
+    int span = n->len, vel = n->vel + (n->accent ? 24 : 0);
+    if (span > c->len - at) span = c->len - at;
+    /* A roll occupies at most one grid step, keeping audio look-behind bounded. */
+    if (n->repeats && span > STEP_TICKS) span = STEP_TICKS;
+    int count = n->repeats + 1;
+    NoteRun r = { at, span, count > span ? span : count, vel > 127 ? 127 : vel };
+    return r;
+}
+static inline int note_edge(NoteRun r, int k) { return r.at + r.span * k / r.count; }
+
+/* Slide OUT: let the mono voice glide instead of retriggering. The one-tick
+ * overlap also works on external legato synths. Never tie repeated keys or
+ * bridge a rest longer than a step, a skipped trigger, or the clip end. */
+static inline double note_slide_off(const Clip *c, int i, unsigned pass, double base, int sw,
+                                    double on, double off) {
+    const Note *n = &c->notes[i];
+    for (int j = i + 1; j < c->nnotes; j++) {
+        const Note *next = &c->notes[j];
+        if (next->t == n->t) continue;
+        if (next->t >= clip_win_end(c) || next->t > n->t + n->len + STEP_TICKS ||
+            next->pitch == n->pitch || !note_fires(c, next, pass)) break;
+        double to = swing_warp(base + note_run(c, next).at, sw);
+        if (to > on && to + 1 <= base + c->len) return to + 1;
+        break;
+    }
+    return off;
 }
 
 void song_lock(void);

@@ -626,7 +626,7 @@ typedef struct {
     int32_t  delay;            /* samples until the note starts inside the block */
     int32_t  gate;             /* samples until release; < 0 = held */
     uint32_t age, rng;
-    float    vel, freq, freq_to;
+    float    vel, freq, freq_to, accent;
     float    env, att_inc, dec_c, rel_c, sus;
     float    lfo;
     float    ph[2][4];         /* oscillator 1/2, up to 4 unison phases */
@@ -747,16 +747,17 @@ static void hit_start(Voice *v, int note, int vel, const float *m, int instant) 
     if (ringing > 2) sa_choke(&oldest->sa, v->delay > oldest->delay ? v->delay - oldest->delay : 0);
 }
 
-void synth_note_on(int t, int note, int vel, int delay, int gate) {
+void synth_clip_note(int t, int note, int vel, int delay, int gate, int accent) {
     int e = g_teng[t];
     if (note < 0 || note > 127) return;
+    if (vel > 0) duck_note_on(t, note, delay);    /* clip, GEN or live pad, after scheduling */
     if (wave_on(t)) {
         wave_note(t, note, vel, delay, 1);
         if (gate >= 0) wave_note(t, note, 0, delay + gate, 0);
         return;
     }
     if (smp_on(t)) { smp_note_on(t, note, vel, delay, gate, g_tp[t]); return; }
-    if (lite_on(t)) { lite_note_on(t, note, vel, delay, gate, is_mono(e), g_tp[t]); return; }
+    if (lite_on(t)) { lite_note_expr(t, note, vel, delay, gate, is_mono(e), g_tp[t], accent); return; }
     const float *p = g_tp[t];
     if (e == ENG_MIDI) {
         int ch = 1 + (int)(p[P_M1] * 15);
@@ -782,7 +783,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
             Voice *v = &V[i];
             if (v->st != ST_OFF && v->track == t && v->eng == e && v->st != ST_REL && v->delay == 0) {
                 v->freq_to = note_hz[note];
-                v->note = (uint8_t)note; v->gate = gate; v->vel = vel / 127.f;
+                v->note = (uint8_t)note; v->gate = gate; v->vel = vel / 127.f; v->accent = accent;
                 return;
             }
         }
@@ -801,6 +802,7 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
     v->st = ST_ATT; v->track = (uint8_t)t; v->note = (uint8_t)note; v->eng = (uint8_t)e;
     v->delay = delay; v->gate = gate; v->age = ++g_age;
     v->vel = vel / 127.f;
+    v->accent = accent;
     v->freq = v->freq_to = note_hz[note];
     v->sus = p[P_SUS];
     v->fenv = 1; v->subph = 0; v->ic3 = v->ic4 = 0;
@@ -869,6 +871,10 @@ void synth_note_on(int t, int note, int vel, int delay, int gate) {
         int rev = p[P_M8] > 0.5f;
         v->sp = rev ? g_samples[at].frames - 2 : p[P_M2] * g_samples[at].frames;
     }
+}
+
+void synth_note_on(int t, int note, int vel, int delay, int gate) {
+    synth_clip_note(t, note, vel, delay, gate, 0);
 }
 
 void synth_note_off(int t, int note) {
@@ -1062,6 +1068,7 @@ static void render_wave(Voice *v, const float *p, float *out, float *side, int n
         float lfo_val = lfo_shape(v->lfo, lfo_shape1) * lfo_amt;
         if ((s & 15) == 0) {
             float cut = p[P_M5] + envamt * fe * 0.25f + velf;
+            if (v->accent) cut += .16f * fe;
             if (cut < 0) cut = 0; if (cut > 1) cut = 1;
             float hz = knob_hz(cut) * keytrack;
             if (lfo_dest == 0) hz *= exp2f(lfo_val * 3.f);
